@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2300bcd4' width='16' height='16'/%3E%3C/svg%3E">
     <title>ACTIVE THEATER</title>
-    <link rel="stylesheet" href="css/style.css?v=boot2">
+    <link rel="stylesheet" href="css/style.css?v=modes1">
 </head>
 <body class="theme-red startup-lock">
     <!-- 1. Boot splash (QR + language + Enter) then catalog / match-setup -->
-    <div id="startup-screen" class="is-boot">
+    <div id="startup-screen" class="is-boot" data-play-mode="pve">
         <div id="startup-scroll">
             <div id="startup-shell">
                 <div id="boot-splash">
@@ -32,14 +32,19 @@
                         <button type="button" id="btn-boot-enter" class="boot-enter-btn" data-i18n="boot.enter">進入</button>
                     </div>
                 </div>
-                <div id="match-setup-panel" hidden>
+                <div id="match-setup-panel" hidden data-play-mode="pve">
                     <div class="match-setup-title" id="match-setup-title" data-i18n="catalog.title">目錄</div>
                     <div class="match-setup-version" id="match-setup-version" aria-label="version"></div>
                     <div class="catalog-lang-row" id="catalog-lang" role="group" data-i18n-aria="boot.langAria" aria-label="語言">
                         <button type="button" class="catalog-lang-btn is-active" data-lang="zh" aria-pressed="true">中</button>
                         <button type="button" class="catalog-lang-btn" data-lang="en" aria-pressed="false">英</button>
                     </div>
-                    <div class="match-setup-section">
+                    <div class="catalog-play-mode-row" id="catalog-play-mode" role="tablist" data-i18n-aria="catalog.playModeAria" aria-label="對戰類型">
+                        <button type="button" class="catalog-play-mode-btn" data-play-mode="pvp" data-i18n="catalog.playModePvp" role="tab" aria-selected="false">PVP</button>
+                        <button type="button" class="catalog-play-mode-btn is-active" data-play-mode="pve" data-i18n="catalog.playModePve" role="tab" aria-selected="true">PVE</button>
+                        <button type="button" class="catalog-play-mode-btn" data-play-mode="lab" data-i18n="catalog.playModeLab" role="tab" aria-selected="false">測試</button>
+                    </div>
+                    <div class="match-setup-section" data-catalog-modes="pve" id="catalog-challenge-section">
                         <div class="match-setup-label" data-i18n="catalog.challengeLabel">目錄 · 挑戰</div>
                         <select id="match-challenge-select" data-i18n-aria="catalog.challengeAria" aria-label="挑戰"></select>
                         <div id="match-challenge-hint" class="match-setup-hint">自由交戰：自選地圖與模式。挑戰會帶入建議地圖／人數（勝負條件尚未強制裁判）。</div>
@@ -50,7 +55,7 @@
                             <button type="button" class="match-mode-btn is-active" data-mode="1v1">1 vs 1</button>
                             <button type="button" class="match-mode-btn" data-mode="2v2">2 vs 2</button>
                         </div>
-                        <div class="match-faction-row" role="group" data-i18n-aria="catalog.factionAria" aria-label="本機陣營">
+                        <div class="match-faction-row" data-catalog-modes="pvp pve" role="group" data-i18n-aria="catalog.factionAria" aria-label="本機陣營">
                             <span class="match-setup-label" style="margin:0;" data-i18n="catalog.faction">本機陣營</span>
                             <button type="button" class="match-faction-btn is-active" data-faction="red" data-i18n="catalog.factionRed">紅</button>
                             <button type="button" class="match-faction-btn" data-faction="blue" data-i18n="catalog.factionBlue">藍</button>
@@ -92,7 +97,7 @@
                     <div class="match-setup-section match-setup-section-seats">
                         <div class="match-setup-label-row">
                             <div class="match-setup-label" data-i18n="catalog.crewLabel">機組配置</div>
-                            <button type="button" id="btn-pilot-random" class="match-map-btn" data-i18n="catalog.randomCallsign">隨機呼號</button>
+                            <button type="button" id="btn-pilot-random" class="match-map-btn" data-catalog-modes="pve" data-i18n="catalog.randomCallsign">隨機呼號</button>
                         </div>
                         <div id="match-seat-list" class="match-seat-list"></div>
                     </div>
@@ -100,26 +105,28 @@
             </div>
         </div>
         <div id="startup-setup-footer" hidden>
-            <div class="match-net-row">
-                <button type="button" id="btn-match-host" class="match-map-btn" data-i18n="catalog.netHost" data-i18n-title="catalog.hostTitle" title="建立私人房間">建立房間</button>
-                <button type="button" id="btn-match-join" class="match-map-btn" data-i18n="catalog.netJoin" data-i18n-title="catalog.joinTitle" title="用下方邀請碼加入">加入</button>
-                <button type="button" id="btn-match-queue" class="match-map-btn" data-i18n="catalog.netQueue" data-i18n-title="catalog.queueTitle" title="公開 1v1 排隊配對">快速配對</button>
-                <button type="button" id="btn-match-reconnect" class="match-map-btn" data-i18n="catalog.netReconnect" data-i18n-title="catalog.reconnectTitle" title="用上次 seat token 重連" hidden>重連</button>
+            <div id="catalog-net-block" data-catalog-modes="pvp">
+                <div class="match-net-row">
+                    <button type="button" id="btn-match-host" class="match-map-btn" data-i18n="catalog.netHost" data-i18n-title="catalog.hostTitle" title="建立私人房間">建立房間</button>
+                    <button type="button" id="btn-match-join" class="match-map-btn" data-i18n="catalog.netJoin" data-i18n-title="catalog.joinTitle" title="用下方邀請碼加入">加入</button>
+                    <button type="button" id="btn-match-queue" class="match-map-btn" data-i18n="catalog.netQueue" data-i18n-title="catalog.queueTitle" title="公開 1v1 排隊配對">快速配對</button>
+                    <button type="button" id="btn-match-reconnect" class="match-map-btn" data-i18n="catalog.netReconnect" data-i18n-title="catalog.reconnectTitle" title="用上次 seat token 重連" hidden>重連</button>
+                </div>
+                <div class="match-net-mode-row">
+                    <label class="match-net-mode-label"><span data-i18n="catalog.netLink">連線</span>
+                        <select id="match-net-mode" class="match-join-input match-net-mode-select" data-i18n-aria="catalog.netModeAria" aria-label="連線模式">
+                            <option value="lan" data-i18n="catalog.netLan">LAN（電腦開服）</option>
+                            <option value="cloud" data-i18n="catalog.netCloud">雲端 BaaS（Supabase）</option>
+                        </select>
+                    </label>
+                    <button type="button" id="btn-match-cloud-cfg" class="match-map-btn" data-i18n="catalog.netCloudCfg" data-i18n-title="catalog.cloudCfgTitle" title="設定 Supabase URL／anon key">雲端設定</button>
+                </div>
+                <div class="match-net-join-row">
+                    <input type="text" id="match-join-code" class="match-join-input" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-placeholder="catalog.netInvitePlaceholder" placeholder="邀請碼" inputmode="text" data-i18n-aria="catalog.netInviteAria" aria-label="房間邀請碼">
+                    <button type="button" id="btn-match-copy-invite" class="match-map-btn" data-i18n="catalog.netCopy" data-i18n-title="catalog.copyTitle" title="複製給手機開啟的邀請連結" hidden>複製連結</button>
+                </div>
+                <div id="match-net-status" class="match-setup-hint match-net-status" hidden></div>
             </div>
-            <div class="match-net-mode-row">
-                <label class="match-net-mode-label"><span data-i18n="catalog.netLink">連線</span>
-                    <select id="match-net-mode" class="match-join-input match-net-mode-select" data-i18n-aria="catalog.netModeAria" aria-label="連線模式">
-                        <option value="lan" data-i18n="catalog.netLan">LAN（電腦開服）</option>
-                        <option value="cloud" data-i18n="catalog.netCloud">雲端 BaaS（Supabase）</option>
-                    </select>
-                </label>
-                <button type="button" id="btn-match-cloud-cfg" class="match-map-btn" data-i18n="catalog.netCloudCfg" data-i18n-title="catalog.cloudCfgTitle" title="設定 Supabase URL／anon key">雲端設定</button>
-            </div>
-            <div class="match-net-join-row">
-                <input type="text" id="match-join-code" class="match-join-input" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-placeholder="catalog.netInvitePlaceholder" placeholder="邀請碼" inputmode="text" data-i18n-aria="catalog.netInviteAria" aria-label="房間邀請碼">
-                <button type="button" id="btn-match-copy-invite" class="match-map-btn" data-i18n="catalog.netCopy" data-i18n-title="catalog.copyTitle" title="複製給手機開啟的邀請連結" hidden>複製連結</button>
-            </div>
-            <div id="match-net-status" class="match-setup-hint match-net-status" hidden></div>
             <button type="button" id="btn-match-engage" class="match-engage-btn" data-i18n="catalog.engage">ENGAGE</button>
         </div>
     </div>
@@ -660,7 +667,7 @@
 
     <!-- 模組化遊戲組件 -->
     <script src="js/core/config.js?v=boot1"></script>
-    <script src="js/core/locale.js?v=boot2"></script>
+    <script src="js/core/locale.js?v=modes1"></script>
     <script src="js/core/combat-airspace.js"></script>
     <script src="js/core/arena-envelope.js"></script>
     <script src="js/ai/weapon-envelope.js"></script>
@@ -675,7 +682,7 @@
     <script src="js/core/context.js"></script>
     <script src="js/core/pilot-roster.js"></script>
     <script src="js/core/radio-cues.js"></script>
-    <script src="js/core/match-challenges.js"></script>
+    <script src="js/core/match-challenges.js?v=modes1"></script>
     <script src="js/core/turn-log-serialize.js?v=stall1"></script>
     <script src="js/core/netplay-protocol.js?v=salvo1"></script>
     <script src="js/core/supabase-config.js"></script>
@@ -720,7 +727,7 @@
     <script src="js/view/replay-director.js?v=rdir1"></script>
     <script src="js/view/replay-hud.js?v=rhud1"></script>
     <script src="js/view/ops-radial-ui.js?v=salvo2"></script>
-    <script src="js/view/ui.js?v=boot1"></script>
+    <script src="js/view/ui.js?v=modes1"></script>
     <script src="js/view/hover-help.js?v=boot2"></script>
     <script src="js/core/batch-ai-run.js"></script>
     <script src="js/game.js?v=rhud1"></script>

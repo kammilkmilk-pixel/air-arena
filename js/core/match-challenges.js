@@ -77,5 +77,13 @@
         return !!(ch && ch.lab);
     }
 
-    return { list, get, applyToDraft, isLab, BUILTIN };
+    function listForPlayMode(playMode) {
+        const items = list();
+        const mode = String(playMode || '').toLowerCase();
+        if (mode === 'lab') return items.filter((c) => c.lab);
+        if (mode === 'pve') return items.filter((c) => !c.lab);
+        return [];
+    }
+
+    return { list, get, applyToDraft, isLab, listForPlayMode, BUILTIN };
 });

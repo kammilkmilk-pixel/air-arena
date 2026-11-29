@@ -246,7 +246,9 @@ let uiMatchSetupState = {
     spawnAltitude: 45,
     spawnSeparation: 100,
     playerFaction: 'red',
+    playMode: 'pve',
     challengeId: 'skirmish',
+    lastPveChallengeId: 'skirmish',
     seats: {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
         'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
@@ -296,12 +298,54 @@ function uiMatchSeatDefs(mode) {
     ];
 }
 
+function uiSanitizePlayMode(mode) {
+    const m = String(mode || '').toLowerCase();
+    if (m === 'pvp' || m === 'lab') return m;
+    return 'pve';
+}
+
 function uiIsLabCatalog() {
+    if (uiSanitizePlayMode(uiMatchSetupState.playMode) === 'lab') return true;
     const id = uiMatchSetupState.challengeId || 'skirmish';
     if (typeof AirArenaChallenges !== 'undefined' && AirArenaChallenges.isLab) {
         return AirArenaChallenges.isLab(id);
     }
     return id === 'lab';
+}
+
+function uiApplyCatalogPlayMode() {
+    const mode = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    uiMatchSetupState.playMode = mode;
+    const panel = document.getElementById('match-setup-panel');
+    const screen = document.getElementById('startup-screen');
+    if (panel) panel.setAttribute('data-play-mode', mode);
+    if (screen) screen.setAttribute('data-play-mode', mode);
+    document.querySelectorAll('.catalog-play-mode-btn').forEach((btn) => {
+        const on = btn.getAttribute('data-play-mode') === mode;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+}
+
+function uiSetCatalogPlayMode(next) {
+    const mode = uiSanitizePlayMode(next);
+    const prev = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    if (prev === 'pve' && uiMatchSetupState.challengeId && uiMatchSetupState.challengeId !== 'lab') {
+        uiMatchSetupState.lastPveChallengeId = uiMatchSetupState.challengeId;
+    }
+    uiMatchSetupState.playMode = mode;
+    if (mode === 'lab') {
+        uiMatchSetupState.challengeId = 'lab';
+    } else if (mode === 'pve') {
+        const keep = uiMatchSetupState.lastPveChallengeId || uiMatchSetupState.challengeId;
+        uiMatchSetupState.challengeId = (keep && keep !== 'lab') ? keep : 'skirmish';
+    } else {
+        uiMatchSetupState.challengeId = 'skirmish';
+    }
+    uiApplyCatalogPlayMode();
+    uiRefreshChallengeSelect();
+    uiApplyCatalogChrome();
+    uiRenderMatchSeatList();
 }
 
 function uiCatalogDisplayVersion() {
@@ -348,6 +392,7 @@ function uiOnLocaleChange() {
 
 function uiApplyCatalogChrome() {
     uiApplyLocaleChrome();
+    uiApplyCatalogPlayMode();
     const panel = document.getElementById('match-setup-panel');
     const screen = document.getElementById('startup-screen');
     const title = document.getElementById('match-setup-title');
@@ -361,7 +406,10 @@ function uiApplyCatalogChrome() {
 function uiRefreshChallengeSelect() {
     const select = document.getElementById('match-challenge-select');
     if (!select || typeof AirArenaChallenges === 'undefined') return;
-    const items = AirArenaChallenges.list();
+    const playMode = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    const items = (typeof AirArenaChallenges.listForPlayMode === 'function')
+        ? AirArenaChallenges.listForPlayMode(playMode)
+        : AirArenaChallenges.list();
     const cur = uiMatchSetupState.challengeId || 'skirmish';
     select.innerHTML = '';
     items.forEach((ch) => {
@@ -370,10 +418,16 @@ function uiRefreshChallengeSelect() {
         opt.textContent = uiT('challenge.' + ch.id + '.name') || ch.name;
         select.appendChild(opt);
     });
-    select.value = items.some((c) => c.id === cur) ? cur : 'skirmish';
-    uiMatchSetupState.challengeId = select.value;
+    if (playMode === 'lab') {
+        uiMatchSetupState.challengeId = 'lab';
+        if (items.some((c) => c.id === 'lab')) select.value = 'lab';
+    } else if (items.length) {
+        select.value = items.some((c) => c.id === cur) ? cur : items[0].id;
+        uiMatchSetupState.challengeId = select.value;
+    }
     const hint = document.getElementById('match-challenge-hint');
-    const ch = AirArenaChallenges.get(select.value);
+    const hintId = playMode === 'pve' ? (select.value || uiMatchSetupState.challengeId) : uiMatchSetupState.challengeId;
+    const ch = AirArenaChallenges.get(hintId);
     if (hint && ch) {
         hint.textContent = uiT('challenge.' + ch.id + '.hint') || ch.hint || '';
     }
@@ -469,8 +523,13 @@ function uiReadMatchSetupFromDom() {
     const sepEl = document.getElementById('match-spawn-sep');
     const spawnAltitude = uiSanitizeSpawnAltitude(altEl ? altEl.value : uiMatchSetupState.spawnAltitude);
     const spawnSeparation = uiSanitizeSpawnSeparation(sepEl ? sepEl.value : uiMatchSetupState.spawnSeparation);
+    const playBtn = document.querySelector('.catalog-play-mode-btn.is-active');
+    const playMode = uiSanitizePlayMode((playBtn && playBtn.getAttribute('data-play-mode')) || uiMatchSetupState.playMode);
     const challengeEl = document.getElementById('match-challenge-select');
-    const challengeId = (challengeEl && challengeEl.value) || uiMatchSetupState.challengeId || 'skirmish';
+    let challengeId = (challengeEl && challengeEl.value) || uiMatchSetupState.challengeId || 'skirmish';
+    if (playMode === 'lab') challengeId = 'lab';
+    else if (playMode === 'pvp') challengeId = 'skirmish';
+    else if (challengeId === 'lab') challengeId = uiMatchSetupState.lastPveChallengeId || 'skirmish';
     const facBtn = document.querySelector('.match-faction-btn.is-active');
     const playerFaction = (facBtn && facBtn.getAttribute('data-faction') === 'blue') ? 'blue' : 'red';
     const seats = {
@@ -507,7 +566,19 @@ function uiReadMatchSetupFromDom() {
             })
         };
     });
-    uiMatchSetupState = { mode, mapId, spawnAltitude, spawnSeparation, playerFaction, challengeId, seats };
+    uiMatchSetupState = {
+        mode,
+        mapId,
+        spawnAltitude,
+        spawnSeparation,
+        playerFaction,
+        playMode,
+        challengeId,
+        lastPveChallengeId: playMode === 'pve' && challengeId !== 'lab'
+            ? challengeId
+            : (uiMatchSetupState.lastPveChallengeId || 'skirmish'),
+        seats
+    };
     if (typeof AirArenaChallenges === 'undefined' || !AirArenaChallenges.isLab || !AirArenaChallenges.isLab(challengeId)) {
         if (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.assignCatalogPilots) {
             AirArenaPilotRoster.assignCatalogPilots(seats, uiMatchSeatDefs(mode).map((d) => d.id));
@@ -605,6 +676,12 @@ function uiBindMatchSetupOnce() {
     uiMatchSetupBound = true;
 
     panel.addEventListener('click', (e) => {
+        const playBtn = e.target.closest('.catalog-play-mode-btn');
+        if (playBtn) {
+            uiReadMatchSetupFromDom();
+            uiSetCatalogPlayMode(playBtn.getAttribute('data-play-mode'));
+            return;
+        }
         const modeBtn = e.target.closest('.match-mode-btn');
         if (modeBtn) {
             uiReadMatchSetupFromDom();
@@ -1085,6 +1162,7 @@ function uiShowMatchSetup() {
     try {
         const q = new URLSearchParams(window.location.search);
         if (q.get('lab') === '1' || q.get('lab') === 'true') {
+            uiMatchSetupState.playMode = 'lab';
             uiMatchSetupState.challengeId = 'lab';
         }
     } catch (e) { /* ignore */ }
@@ -1095,7 +1173,9 @@ function uiShowMatchSetup() {
             spawnAltitude: 45,
             spawnSeparation: 100,
             playerFaction: 'red',
+            playMode: uiMatchSetupState.playMode || 'pve',
             challengeId: uiMatchSetupState.challengeId || 'skirmish',
+            lastPveChallengeId: uiMatchSetupState.lastPveChallengeId || 'skirmish',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard' },
                 'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard' },
@@ -1107,6 +1187,7 @@ function uiShowMatchSetup() {
     document.querySelectorAll('.match-mode-btn').forEach((btn) => {
         btn.classList.toggle('is-active', btn.getAttribute('data-mode') === uiMatchSetupState.mode);
     });
+    uiApplyCatalogPlayMode();
     uiRefreshMapSelect();
     uiRefreshChallengeSelect();
     uiSyncFactionButtons();
@@ -1376,6 +1457,7 @@ function uiShowBootSplash() {
 }
 
 window.uiShowMatchSetup = uiShowMatchSetup;
+window.uiSetCatalogPlayMode = uiSetCatalogPlayMode;
 window.uiConfirmMatchSetup = uiConfirmMatchSetup;
 window.uiBeginMatchOrShowSetup = uiBeginMatchOrShowSetup;
 window.uiDismissStartupScreen = uiDismissStartupScreen;

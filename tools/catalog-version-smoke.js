@@ -34,9 +34,9 @@ function testMarkupAndFill() {
     assert.ok(versionAt > titleAt, 'version sits after 目錄 title');
     const between = html.slice(titleAt, versionAt);
     assert.ok(!/match-setup-section/.test(between), 'version is directly under 目錄, before catalog sections');
-    assert.ok(/css\/style\.css\?v=boot2/.test(html), 'style cache-bust boot2');
+    assert.ok(/css\/style\.css\?v=modes1/.test(html), 'style cache-bust modes1');
     assert.ok(/js\/core\/config\.js\?v=boot1/.test(html), 'config cache-bust boot1');
-    assert.ok(/js\/view\/ui\.js\?v=boot1/.test(html), 'ui cache-bust boot1');
+    assert.ok(/js\/view\/ui\.js\?v=modes1/.test(html), 'ui cache-bust modes1');
 
     const uiSrc = read('js/view/ui.js');
     assert.ok(/function uiApplyCatalogVersion/.test(uiSrc), 'uiApplyCatalogVersion exists');
@@ -64,7 +64,7 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=boot2');
+        html = await httpGet(base + '/?v=modes1');
     } catch (err) {
         console.log('catalog-version-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
@@ -72,14 +72,14 @@ async function testLiveServer() {
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/js\/core\/config\.js\?v=boot1/.test(html.body), 'live HTML cache-busts config');
-    assert.ok(/js\/view\/ui\.js\?v=boot1/.test(html.body), 'live HTML cache-busts ui');
+    assert.ok(/js\/view\/ui\.js\?v=modes1/.test(html.body), 'live HTML cache-busts ui');
 
     const cfg = await httpGet(base + '/js/core/config.js?v=boot1');
     assert.strictEqual(cfg.status, 200, 'config.js 200');
     assert.ok(/version:\s*'3\.0\.0'/.test(cfg.body), 'live config.js serves 3.0.0');
     assert.ok(/getDisplayVersion/.test(cfg.body), 'live config.js serves getDisplayVersion');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=boot1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=modes1');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiApplyCatalogVersion/.test(ui.body), 'live ui.js fills catalog version');
     return true;

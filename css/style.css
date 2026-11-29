@@ -637,6 +637,34 @@ html.startup-lock body {
     border-bottom: 1px solid #2c2c2c;
     padding-bottom: 10px;
 }
+.catalog-play-mode-row {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 16px;
+}
+.catalog-play-mode-btn {
+    flex: 1;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    padding: 10px 8px;
+    cursor: pointer;
+    color: #ccc;
+    background: #1a1a1a;
+    border: 1px solid #444;
+}
+.catalog-play-mode-btn.is-active {
+    color: #041016;
+    background: #00bcd4;
+    border-color: #7fe8f4;
+    box-shadow: 0 0 10px rgba(0, 188, 212, 0.35);
+}
+#startup-screen[data-play-mode="pvp"] [data-catalog-modes]:not([data-catalog-modes~="pvp"]),
+#startup-screen[data-play-mode="pve"] [data-catalog-modes]:not([data-catalog-modes~="pve"]),
+#startup-screen[data-play-mode="lab"] [data-catalog-modes]:not([data-catalog-modes~="lab"]) {
+    display: none !important;
+}
 .match-setup-section { margin-bottom: 16px; }
 .match-setup-label {
     font-size: 11px; letter-spacing: 2px; color: #8a8a8a;
@@ -793,14 +821,6 @@ html.startup-lock body {
     padding: 8px;
     background: #121212;
     border: 1px solid #2a2a2a;
-}
-#match-setup-panel.is-lab-catalog .match-faction-row,
-#match-setup-panel.is-lab-catalog #btn-pilot-random,
-#btn-pilot-random {
-    display: none;
-}
-#startup-screen.is-lab-catalog .match-net-row {
-    display: none;
 }
 #match-setup-panel.is-lab-catalog .match-seat-row {
     grid-template-columns: 72px minmax(96px, 1.15fr) 1.2fr;
