@@ -40,7 +40,7 @@ function testMarkup() {
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
     assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=clear2/.test(html), 'style cache-bust clear2');
+    assert.ok(/css\/style\.css\?v=clear3/.test(html), 'style cache-bust clear3');
     assert.ok(/js\/core\/locale\.js\?v=modes1/.test(html), 'locale cache-bust modes1');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
 }
