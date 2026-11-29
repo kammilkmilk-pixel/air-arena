@@ -548,17 +548,43 @@ window.updateAircraftDebris = updateAircraftDebris;
 // 🚀 動態連續絲帶 (Ribbon) 專用材質
 // ============================================================================
 function genRibbonTexture() {
-    const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+    if (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.makeTrailSoftMap === 'function') {
+        const tex = AirArenaRocket.makeTrailSoftMap({ rgbFromAlpha: true });
+        if (tex) return tex;
+    }
+    const W = 64;
+    const H = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
     const ctx = canvas.getContext('2d');
-    const grad = ctx.createLinearGradient(0, 0, 128, 0);
-    grad.addColorStop(0.0, 'rgba(0,0,0,1)');   
-    grad.addColorStop(0.3, 'rgba(128,128,128,1)');
-    grad.addColorStop(0.5, 'rgba(255,255,255,1)'); 
-    grad.addColorStop(0.7, 'rgba(128,128,128,1)');
-    grad.addColorStop(1.0, 'rgba(0,0,0,1)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(canvas);
+    const img = ctx.createImageData(W, H);
+    for (let y = 0; y < H; y++) {
+        const v = 1 - (y + 0.5) / H;
+        const tailFade = v < 0.22
+            ? 1
+            : Math.pow(Math.max(0, 1 - (v - 0.22) / 0.78), 1.85);
+        const sharpness = 1.8 + 5.4 * (1 - v);
+        for (let x = 0; x < W; x++) {
+            const u = (x + 0.5) / W;
+            const d = Math.abs(u - 0.5) * 2;
+            const a = Math.exp(-d * d * sharpness) * tailFade;
+            const i = (y * W + x) * 4;
+            const a8 = Math.max(0, Math.min(255, Math.round(a * 255)));
+            img.data[i] = a8;
+            img.data[i + 1] = a8;
+            img.data[i + 2] = a8;
+            img.data[i + 3] = a8;
+        }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    if (tex.minFilter != null && THREE.LinearFilter != null) {
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+    }
+    return tex;
 }
 const ribbonTexShared = genRibbonTexture();
 const mslTrailMatShared = new THREE.MeshBasicMaterial({ map: ribbonTexShared, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
@@ -1906,7 +1932,9 @@ function renderCombatFrame(currentLog, animProgress) {
                     }
                     
                     const maxPts = 65; 
-                    if (p.trailMesh && !p.trailMesh.isAAA_V3) { scene.remove(p.trailMesh); p.trailMesh = null; }
+                    if (p.trailMesh && (!p.trailMesh.isAAA_V3 || !p.trailMesh.userData.tailFeather)) {
+                        scene.remove(p.trailMesh); p.trailMesh = null;
+                    }
                     
                     if (!p.trailMesh) {
                         const tGeo = new THREE.BufferGeometry();
@@ -1916,6 +1944,7 @@ function renderCombatFrame(currentLog, animProgress) {
                         const indices = []; for (let i = 0; i < maxPts - 1; i++) { indices.push(i*2, i*2+1, i*2+2); indices.push(i*2+2, i*2+1, i*2+3); } tGeo.setIndex(indices);
                         p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared.clone());
                         p.trailMesh.frustumCulled = false; p.trailMesh.isAAA_V3 = true;
+                        p.trailMesh.userData.tailFeather = true;
                         scene.add(p.trailMesh);
                     }
                     

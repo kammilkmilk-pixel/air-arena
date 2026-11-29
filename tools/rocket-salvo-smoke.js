@@ -83,8 +83,13 @@ assert.ok(/commitHot \? 0xff0055 : \(enclosed \? 0xd0d0d0/.test(rocketSrc), '3D 
 assert.ok(!/showCommitX/.test(rocketSrc), '3D VT disc has no commit X');
 assert.ok(/function rocketTrailColor/.test(rocketSrc), 'trail yellow-brown then black smoke');
 assert.ok(/function rocketTrailSoftMap/.test(rocketSrc), 'soft/smoky trail map');
+assert.ok(/function makeTrailSoftMap/.test(rocketSrc), 'shared trail-feather map for FOX + rockets');
 assert.ok(/tailFade/.test(rocketSrc), 'trail tail feathers out (not uniform)');
 assert.ok(/tailFeather/.test(rocketSrc), 'trail rebuilds with tail feather map');
+const renderSrc = fs.readFileSync(path.join(__dirname, '../js/view/render.js'), 'utf8');
+assert.ok(/makeTrailSoftMap\(\{ rgbFromAlpha: true \}\)/.test(renderSrc), 'FOX-1/FOX-2 trails use the same tail-feather map');
+assert.ok(/userData\.tailFeather = true/.test(renderSrc), 'FOX trail meshes rebuild with tail feather');
+assert.ok(!/createLinearGradient\(0, 0, 128, 0\)/.test(renderSrc), 'FOX trail must not use the old hard ribbon gradient');
 assert.ok(/flightTrailPts: 16/.test(fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8')), 'short exhaust ribbon');
 assert.ok(!/armExclusivePod/.test(rocketSrc), 'nests may be armed together');
 

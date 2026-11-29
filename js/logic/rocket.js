@@ -1185,8 +1185,15 @@
         return (typeof window !== 'undefined' && window.sparkTexShared) ? window.sparkTexShared : null;
     }
 
-    function rocketTrailSoftMap() {
-        if (Rocket._trailSoftMap) return Rocket._trailSoftMap;
+    /**
+     * Shared exhaust-ribbon map: gaussian across the width, tailFade along V
+     * (nozzle solid, far end feathers out). RGB-from-alpha is for additive FOX
+     * glow; rockets keep white RGB + alpha for NormalBlending smoke.
+     */
+    function makeTrailSoftMap(opts) {
+        const rgbFromAlpha = !!(opts && opts.rgbFromAlpha);
+        const key = rgbFromAlpha ? '_trailSoftMapAdd' : '_trailSoftMap';
+        if (Rocket[key]) return Rocket[key];
         if (typeof document === 'undefined' || typeof THREE === 'undefined' || !THREE.CanvasTexture) return null;
         const W = 64;
         const H = 64;
@@ -1208,10 +1215,12 @@
                 const d = Math.abs(u - 0.5) * 2;
                 const a = Math.exp(-d * d * sharpness) * tailFade;
                 const i = (y * W + x) * 4;
-                img.data[i] = 255;
-                img.data[i + 1] = 255;
-                img.data[i + 2] = 255;
-                img.data[i + 3] = Math.max(0, Math.min(255, Math.round(a * 255)));
+                const a8 = Math.max(0, Math.min(255, Math.round(a * 255)));
+                const rgb = rgbFromAlpha ? a8 : 255;
+                img.data[i] = rgb;
+                img.data[i + 1] = rgb;
+                img.data[i + 2] = rgb;
+                img.data[i + 3] = a8;
             }
         }
         ctx.putImageData(img, 0, 0);
@@ -1221,8 +1230,12 @@
             tex.minFilter = THREE.LinearFilter;
             tex.magFilter = THREE.LinearFilter;
         }
-        Rocket._trailSoftMap = tex;
+        Rocket[key] = tex;
         return tex;
+    }
+
+    function rocketTrailSoftMap() {
+        return makeTrailSoftMap({ rgbFromAlpha: false });
     }
 
     function trailMat() {
@@ -1795,6 +1808,7 @@
         });
     }
 
+    Rocket.makeTrailSoftMap = makeTrailSoftMap;
     Rocket.isRocketType = isRocketType;
     Rocket.sanitizeFuzeMode = sanitizeFuzeMode;
     Rocket.getTeamFuzeMode = getTeamFuzeMode;
