@@ -18,12 +18,15 @@ function testMarkup() {
     assert.ok(/<title>ACTIVE THEATER<\/title>/.test(html), 'document title stays ACTIVE THEATER');
     assert.ok(/id="theater-clearance"/.test(html), 'theater-clearance overlay exists');
     assert.ok(/id="theater-clearance-text"/.test(html), 'typewriter text node exists');
+    assert.ok(/id="theater-clearance-cyan"/.test(html) && /id="theater-clearance-red"/.test(html),
+        'chromatic glitch layers exist');
+    assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
     assert.ok(/id="boot-splash"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/id="catalog-play-mode"/.test(html), 'catalog play-mode tabs kept');
     assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html), 'GUN reticle cache-bust unchanged');
-    assert.ok(/js\/view\/theater-clearance\.js\?v=clear3/.test(html), 'theater-clearance cache-bust clear3');
+    assert.ok(/js\/view\/theater-clearance\.js\?v=clear4/.test(html), 'theater-clearance cache-bust clear4');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
-    assert.ok(/css\/style\.css\?v=clear3/.test(html), 'style cache-bust clear3');
+    assert.ok(/css\/style\.css\?v=clear4/.test(html), 'style cache-bust clear4');
     const overlayAt = html.indexOf('id="theater-clearance"');
     const splashAt = html.indexOf('id="boot-splash"');
     const catalogAt = html.indexOf('id="match-setup-title"');
@@ -51,8 +54,9 @@ function testScript() {
     assert.ok(/align-items:\s*center/.test(overlayCss) && /justify-content:\s*center/.test(overlayCss),
         'block is centered on the battlefield');
     assert.ok(/text-align:\s*center/.test(overlayCss), 'lines are centered');
-    assert.ok(/Courier New/.test(read('css/style.css').slice(read('css/style.css').indexOf('#theater-clearance-text'))),
-        'typewriter / monospace font');
+    assert.ok(/Rubik Glitch/.test(overlayCss), 'uses Rubik Glitch');
+    assert.ok(/theater-glitch-cyan/.test(overlayCss) && /clip-path/.test(overlayCss),
+        'chromatic slice jitter');
     assert.ok(/AirArenaTheaterClearance/.test(src), 'AirArena* id');
     assert.ok(/AirArenaBatchRun/.test(src), 'batch matches skip the player intro');
 }
@@ -89,16 +93,17 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=clear3');
+        html = await httpGet(base + '/?v=clear4');
     } catch (err) {
         console.log('theater-clearance-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(/id="theater-clearance"/.test(html.body), 'live overlay');
-    assert.ok(/js\/view\/theater-clearance\.js\?v=clear3/.test(html.body), 'live clearance cache-bust');
+    assert.ok(/js\/view\/theater-clearance\.js\?v=clear4/.test(html.body), 'live clearance cache-bust');
+    assert.ok(/family=Rubik\+Glitch/.test(html.body), 'live HTML loads Rubik Glitch');
     assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html.body), 'live GUN cache-bust kept');
-    const js = await httpGet(base + '/js/view/theater-clearance.js?v=clear3');
+    const js = await httpGet(base + '/js/view/theater-clearance.js?v=clear4');
     assert.strictEqual(js.status, 200, 'theater-clearance.js 200');
     assert.ok(js.body.indexOf('AIRSPACE CLEARANCE GRANTED\\nENTER THE THEATER') >= 0, 'live serves both lines');
     assert.ok(!/GRANTED\./.test(js.body) && !/THEATER\./.test(js.body), 'live has no periods');

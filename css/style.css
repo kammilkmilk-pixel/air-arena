@@ -2682,7 +2682,7 @@ body.is-split-panes #tactical-computer-module {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
-/* Battlefield entry typewriter — never capture clicks / flight stick */
+/* Battlefield entry typewriter — Rubik Glitch + chromatic slice, never capture clicks */
 #theater-clearance {
     position: fixed;
     inset: 0;
@@ -2702,17 +2702,79 @@ body.is-split-panes #tactical-computer-module {
     display: flex;
     opacity: 0;
 }
-#theater-clearance-text {
+#theater-clearance-stage {
+    position: relative;
+    pointer-events: none;
+}
+.theater-clearance-layer {
     margin: 0;
-    padding: 0;
-    font-family: "Courier New", Courier, "American Typewriter", ui-monospace, monospace;
-    font-size: clamp(16px, 2.4vw, 28px);
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    line-height: 1.7;
-    color: #e7f6ea;
-    text-shadow: 0 0 14px rgba(0, 255, 136, 0.4), 0 1px 2px #000;
+    padding: 0 4vw;
+    font-family: "Rubik Glitch", "Courier New", Courier, ui-monospace, monospace;
+    font-size: clamp(22px, 3.6vw, 44px);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    line-height: 1.35;
     white-space: pre;
     text-align: center;
     pointer-events: none;
+}
+.theater-clearance-layer.is-main {
+    position: relative;
+    color: #f3fff6;
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.25), 0 1px 2px #000;
+}
+#theater-clearance.is-on .theater-clearance-layer.is-main,
+#theater-clearance.is-leaving .theater-clearance-layer.is-main {
+    animation: theater-glitch-main 0.32s steps(2, jump-none) infinite;
+}
+.theater-clearance-layer.is-cyan,
+.theater-clearance-layer.is-red {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    margin: 0;
+    mix-blend-mode: screen;
+}
+.theater-clearance-layer.is-cyan {
+    color: #00e8ff;
+    animation: theater-glitch-cyan 0.28s steps(2, jump-none) infinite;
+}
+.theater-clearance-layer.is-red {
+    color: #ff2a4a;
+    animation: theater-glitch-red 0.22s steps(2, jump-none) infinite;
+}
+@keyframes theater-glitch-main {
+    0%, 82%, 100% { transform: translate(0, 0); }
+    84% { transform: translate(-3px, 1px); }
+    90% { transform: translate(4px, -2px); }
+    94% { transform: translate(-2px, 0); }
+}
+@keyframes theater-glitch-cyan {
+    0%, 72%, 100% {
+        clip-path: inset(0 0 58% 0);
+        transform: translate(-4px, 0);
+    }
+    76% {
+        clip-path: inset(10% 0 36% 0);
+        transform: translate(7px, -3px);
+    }
+    88% {
+        clip-path: inset(50% 0 6% 0);
+        transform: translate(-8px, 2px);
+    }
+}
+@keyframes theater-glitch-red {
+    0%, 68%, 100% {
+        clip-path: inset(46% 0 0 0);
+        transform: translate(4px, 0);
+    }
+    72% {
+        clip-path: inset(6% 0 52% 0);
+        transform: translate(-6px, 3px);
+    }
+    86% {
+        clip-path: inset(28% 0 22% 0);
+        transform: translate(9px, -2px);
+    }
 }

@@ -6,6 +6,8 @@
     const FADE_MS = 200;
     const ROOT_ID = 'theater-clearance';
     const TEXT_ID = 'theater-clearance-text';
+    const CYAN_ID = 'theater-clearance-cyan';
+    const RED_ID = 'theater-clearance-red';
     const CARET = '\u258c';
 
     let charRaf = null;
@@ -14,10 +16,14 @@
     let index = 0;
     let overlay = null;
     let textEl = null;
+    let cyanEl = null;
+    let redEl = null;
 
     function els() {
         if (!overlay) overlay = document.getElementById(ROOT_ID);
         if (!textEl) textEl = document.getElementById(TEXT_ID);
+        if (!cyanEl) cyanEl = document.getElementById(CYAN_ID);
+        if (!redEl) redEl = document.getElementById(RED_ID);
         return overlay && textEl;
     }
 
@@ -37,9 +43,11 @@
     }
 
     function paint(done) {
-        if (!textEl) return;
         const slice = TEXT.slice(0, index);
-        textEl.textContent = done ? slice : slice + CARET;
+        const shown = done ? slice : slice + CARET;
+        if (textEl) textEl.textContent = shown;
+        if (cyanEl) cyanEl.textContent = shown;
+        if (redEl) redEl.textContent = shown;
     }
 
     function hideNow() {
@@ -47,7 +55,9 @@
         if (!els()) return;
         overlay.classList.remove('is-on', 'is-leaving');
         overlay.setAttribute('aria-hidden', 'true');
-        textEl.textContent = '';
+        if (textEl) textEl.textContent = '';
+        if (cyanEl) cyanEl.textContent = '';
+        if (redEl) redEl.textContent = '';
         index = 0;
     }
 
