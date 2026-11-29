@@ -304,6 +304,23 @@ function uiIsLabCatalog() {
     return id === 'lab';
 }
 
+function uiCatalogDisplayVersion() {
+    if (typeof CONFIG !== 'undefined' && typeof CONFIG.getDisplayVersion === 'function') {
+        return CONFIG.getDisplayVersion();
+    }
+    if (typeof CONFIG !== 'undefined' && CONFIG.version) {
+        const m = String(CONFIG.version).match(/^(\d+)\.(\d+)/);
+        if (m) return m[1] + '.' + m[2];
+        return String(CONFIG.version);
+    }
+    return '3.0';
+}
+
+function uiApplyCatalogVersion() {
+    const el = document.getElementById('match-setup-version');
+    if (el) el.textContent = uiCatalogDisplayVersion();
+}
+
 function uiApplyCatalogChrome() {
     const panel = document.getElementById('match-setup-panel');
     const screen = document.getElementById('startup-screen');
@@ -312,6 +329,7 @@ function uiApplyCatalogChrome() {
     if (panel) panel.classList.toggle('is-lab-catalog', lab);
     if (screen) screen.classList.toggle('is-lab-catalog', lab);
     if (title) title.textContent = lab ? 'MATCH SETUP' : '目錄';
+    uiApplyCatalogVersion();
 }
 
 function uiRefreshChallengeSelect() {

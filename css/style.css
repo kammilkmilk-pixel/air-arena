@@ -471,8 +471,13 @@ html.startup-lock body {
 .match-setup-section-seats { margin-bottom: 4px; }
 .match-setup-title {
     font-size: 15px; font-weight: bold; letter-spacing: 3px;
-    color: #e6e6e6; margin-bottom: 14px; text-align: center;
-    border-bottom: 1px solid #2c2c2c; padding-bottom: 10px;
+    color: #e6e6e6; margin-bottom: 4px; text-align: center;
+    padding-bottom: 0;
+}
+.match-setup-version {
+    font-size: 10px; letter-spacing: 2px; color: #666;
+    text-align: center; margin: 0 0 14px; padding-bottom: 10px;
+    border-bottom: 1px solid #2c2c2c;
 }
 .match-setup-section { margin-bottom: 16px; }
 .match-setup-label {

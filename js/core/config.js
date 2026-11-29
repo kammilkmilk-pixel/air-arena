@@ -5,6 +5,9 @@
 const CONFIG = {
     debug: typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('dev'),
 
+    /** Keep in sync with package.json "version". Catalog chrome shows major.minor, no v-prefix. */
+    version: '3.0.0',
+
     assets: {
         models: {
             red: 'assets/models/mig21_red.glb',
@@ -742,6 +745,12 @@ function _resolveCfgRoot(overrideCfg) {
 }
 
 const AirArenaConfig = {
+    getDisplayVersion(overrideCfg) {
+        const c = _resolveCfgRoot(overrideCfg);
+        const v = String((c && c.version) || '3.0.0');
+        const m = v.match(/^(\d+)\.(\d+)/);
+        return m ? (m[1] + '.' + m[2]) : v;
+    },
     getStepsPerTurn(overrideCfg) {
         const c = _resolveCfgRoot(overrideCfg);
         const n = Number(c.rules && c.rules.stepsPerTurn);
