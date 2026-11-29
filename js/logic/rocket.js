@@ -116,18 +116,21 @@
         return Math.max(1, Math.min(cap, v));
     }
 
-    /** The single powered nest used for aim / fire / ammo (nests do not share a pool). */
-    function firingPod(team) {
-        const pods = teamRocketPylons(team);
-        const armed = pods.filter((p) => p && p.state === 'armed' && ensurePodAmmo(p) > 0);
-        if (armed.length > 1) return armExclusivePod(team, armed[0].id);
-        return armed[0] || null;
+    /** Armed nests with ammo. Independent 9-round magazines; standby nests are unused. */
+    function firingPods(team) {
+        return teamRocketPylons(team).filter((p) => p && p.state === 'armed' && ensurePodAmmo(p) > 0);
     }
 
-    /** Remaining rounds in the powered nest only. Other nests keep their own 9. */
+    function firingPod(team) {
+        return firingPods(team)[0] || null;
+    }
+
+    /** Stepper cap: max remaining among armed nests (not the sum — magazines stay separate). */
     function remainingFiringPodAmmo(team) {
-        const armed = firingPod(team);
-        return armed ? ensurePodAmmo(armed) : 0;
+        const pods = firingPods(team);
+        let max = 0;
+        for (let i = 0; i < pods.length; i++) max = Math.max(max, ensurePodAmmo(pods[i]));
+        return max;
     }
 
     function matchSeatMeta(team) {
@@ -253,46 +256,16 @@
         return Number(pylon.ammo);
     }
 
-    /**
-     * Power exactly one nest. Other rocket pylons with ammo go standby.
-     * Each nest keeps its own 9-round magazine.
-     */
-    function armExclusivePod(team, pylonId) {
-        const pods = teamRocketPylons(team);
-        let chosen = null;
-        pods.forEach((p) => {
+    function armRocketPylons(team) {
+        teamRocketPylons(team).forEach((p) => {
             ensurePodAmmo(p);
             if (p.ammo <= 0) {
                 p.state = 'empty';
                 if (p.mesh) p.mesh.visible = true;
                 return;
             }
-            if (pylonId != null && p.id === pylonId) {
-                p.state = 'armed';
-                chosen = p;
-            } else if (p.state === 'armed' || p.state === 'powering') {
-                p.state = 'standby';
-            }
+            if (p.state === 'standby' || p.state === 'powering') p.state = 'armed';
         });
-        return chosen;
-    }
-
-    function armRocketPylons(team) {
-        const pods = teamRocketPylons(team);
-        pods.forEach((p) => {
-            ensurePodAmmo(p);
-            if (p.ammo <= 0) {
-                p.state = 'empty';
-                if (p.mesh) p.mesh.visible = true;
-            }
-        });
-        const live = firingPod(team);
-        if (live) {
-            armExclusivePod(team, live.id);
-            return;
-        }
-        const next = pods.find((p) => p && p.state !== 'empty' && ensurePodAmmo(p) > 0);
-        if (next) armExclusivePod(team, next.id);
     }
 
     function standbyRocketPylons(team) {
@@ -603,12 +576,12 @@
      */
     function computeRocketAimSolution(team, enemy) {
         if (!team || !team.wrapper || team.isDestroyed) return null;
-        const pod = firingPod(team);
-        if (!pod) return null;
+        const pods = firingPods(team);
+        if (!pods.length) return null;
 
         const fuze = getTeamFuzeMode(team);
-        const ammo = ensurePodAmmo(pod);
-        const salvo = getTeamSalvoCount(team, ammo > 0 ? ammo : 1);
+        const ammo = pods.reduce((s, p) => s + ensurePodAmmo(p), 0);
+        const salvo = getTeamSalvoCount(team);
         const cfg = rocketConfig();
         const knobs = ballisticKnobs();
         const stepsPerTurn = knobs.stepsPerTurn;
@@ -630,7 +603,7 @@
             ? team.pathPoints[team.pathPoints.length - 1]
             : tp;
         const sig = [
-            team.id, fuze, pod.id, salvo,
+            team.id, fuze, pods.map((p) => `${p.id}:${ensurePodAmmo(p)}`).join(','), salvo,
             stepsPerTurn, vtR.toFixed(2), blastR.toFixed(2), airRange.toFixed(1), knobs.g.toFixed(2),
             tp.x.toFixed(2), tp.y.toFixed(2), tp.z.toFixed(2),
             endPt.x.toFixed(2), endPt.y.toFixed(2), endPt.z.toFixed(2),
@@ -675,8 +648,11 @@
             const maxAirDist = airRange * 1.15;
             const maxSteps = cfg.maxFlightSteps != null ? Math.min(Number(cfg.maxFlightSteps), 180) : 150;
 
-            for (let i = 0; i < salvo; i++) {
-                const launchStep = Math.min(stepsPerTurn, launchStepForIndex(i, salvo));
+            for (let p = 0; p < pods.length; p++) {
+            const pod = pods[p];
+            const nestSalvo = getTeamSalvoCount(team, ensurePodAmmo(pod));
+            for (let i = 0; i < nestSalvo; i++) {
+                const launchStep = Math.min(stepsPerTurn, launchStepForIndex(i, nestSalvo));
                 const ratio = Math.min(1, launchStep / Math.max(1, stepsPerTurn));
                 const rel = estimateLaunchState(team, pod, {
                     ratio,
@@ -782,6 +758,7 @@
                     grounded: true
                 });
             }
+            }
 
             const midIdx = Math.floor((shots.length - 1) * 0.5);
             const lead = shots[midIdx] || shots[0];
@@ -806,8 +783,11 @@
         // IMPACT fuze: true ground / building collision + salvo impact centroid.
         const groundedImpacts = [];
         let hitBuilding = false;
-        for (let i = 0; i < salvo; i++) {
-            const launchStep = Math.min(stepsPerTurn, launchStepForIndex(i, salvo));
+        for (let p = 0; p < pods.length; p++) {
+        const pod = pods[p];
+        const nestSalvo = getTeamSalvoCount(team, ensurePodAmmo(pod));
+        for (let i = 0; i < nestSalvo; i++) {
+            const launchStep = Math.min(stepsPerTurn, launchStepForIndex(i, nestSalvo));
             const ratio = Math.min(1, launchStep / Math.max(1, stepsPerTurn));
             const rel = estimateLaunchState(team, pod, {
                 ratio,
@@ -832,6 +812,7 @@
                 grounded: pred.grounded,
                 hitKind: pred.hitKind
             });
+        }
         }
 
         let centroid = null;
@@ -923,7 +904,7 @@
         }
     }
 
-    /** Queue a salvo from the first armed rocket pod that still has ammo. */
+    /** Queue a salvo from each armed rocket nest (independent magazines). */
     function processRocketSalvos(ctx) {
         if (!ctx || !ctx.log) return;
         const ids = (typeof combatActiveIds === 'function')
@@ -947,59 +928,56 @@
             if (!t.pylons) return;
             if (!(t.wpnQueued && t.weapon === 'rocket' && t.queuedAction === 'rocket')) return;
 
-            const pod = firingPod(t);
-            if (!pod) {
+            const pods = firingPods(t);
+            if (!pods.length) {
                 t.wpnQueued = false;
                 t.queuedAction = 'none';
                 return;
             }
 
             const fuze = getTeamFuzeMode(t);
-            const ammo = ensurePodAmmo(pod);
-            const fireCount = getTeamSalvoCount(t, ammo);
             const turn = Math.max(
                 1,
                 Number((typeof GameContext !== 'undefined' && GameContext.state && GameContext.state.currentTurn) || 1)
             );
-            const seqBase = (Number(t._rocketSeq) || 0);
             const stepsPerTurn = ballisticKnobs().stepsPerTurn;
-            for (let i = 0; i < fireCount; i++) {
-                t._rocketSeq = seqBase + i + 1;
-                const trackId = `r${id}_p${pod.id}_t${turn}_${t._rocketSeq}`;
-                const launchStep = Math.min(stepsPerTurn, launchStepForIndex(i, fireCount));
-                const rocket = {
-                    pylonId: pod.id,
-                    trackId,
-                    weaponType: 'rocket',
-                    active: false,
-                    launchStep,
-                    launchRatio: Math.min(1, launchStep / Math.max(1, stepsPerTurn)),
-                    salvoIndex: i,
-                    dispersion: dispersionForIndex(i),
-                    ageSteps: 0,
-                    pos: new THREE.Vector3(),
-                    vel: new THREE.Vector3(),
-                    quat: new THREE.Quaternion(),
-                    exploded: false,
-                    fuze,
-                    vt: fuze === 'vt'
-                };
-                t.activeRockets.push(rocket);
-                ctx.log[`${id}RktTracks`][trackId] = [];
-                pod.ammo = Math.max(0, ensurePodAmmo(pod) - 1);
-            }
+            pods.forEach((pod) => {
+                const fireCount = getTeamSalvoCount(t, ensurePodAmmo(pod));
+                const seqBase = (Number(t._rocketSeq) || 0);
+                for (let i = 0; i < fireCount; i++) {
+                    t._rocketSeq = seqBase + i + 1;
+                    const trackId = `r${id}_p${pod.id}_t${turn}_${t._rocketSeq}`;
+                    const launchStep = Math.min(stepsPerTurn, launchStepForIndex(i, fireCount));
+                    const rocket = {
+                        pylonId: pod.id,
+                        trackId,
+                        weaponType: 'rocket',
+                        active: false,
+                        launchStep,
+                        launchRatio: Math.min(1, launchStep / Math.max(1, stepsPerTurn)),
+                        salvoIndex: i,
+                        dispersion: dispersionForIndex(i),
+                        ageSteps: 0,
+                        pos: new THREE.Vector3(),
+                        vel: new THREE.Vector3(),
+                        quat: new THREE.Quaternion(),
+                        exploded: false,
+                        fuze,
+                        vt: fuze === 'vt'
+                    };
+                    t.activeRockets.push(rocket);
+                    ctx.log[`${id}RktTracks`][trackId] = [];
+                    pod.ammo = Math.max(0, ensurePodAmmo(pod) - 1);
+                }
 
-            if (pod.ammo <= 0) {
-                pod.state = 'empty';
-                pod.emptySinceTurn = Math.max(
-                    1,
-                    Number((typeof GameContext !== 'undefined' && GameContext.state && GameContext.state.currentTurn) || 1)
-                );
-                // Keep pod mesh visible as empty nest; individual rockets are depleted.
-                pod.emptyPod = true;
-                if (pod.mesh) pod.mesh.visible = true;
-                pod.mesh && (pod.mesh.userData.emptyPod = true);
-            }
+                if (pod.ammo <= 0) {
+                    pod.state = 'empty';
+                    pod.emptySinceTurn = turn;
+                    pod.emptyPod = true;
+                    if (pod.mesh) pod.mesh.visible = true;
+                    pod.mesh && (pod.mesh.userData.emptyPod = true);
+                }
+            });
 
             t.wpnQueued = false;
             t.queuedAction = 'none';
@@ -1202,12 +1180,46 @@
         return (typeof window !== 'undefined' && window.sparkTexShared) ? window.sparkTexShared : null;
     }
 
+    function rocketTrailSoftMap() {
+        if (Rocket._trailSoftMap) return Rocket._trailSoftMap;
+        if (typeof document === 'undefined' || typeof THREE === 'undefined' || !THREE.CanvasTexture) return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 16;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        const img = ctx.createImageData(64, 16);
+        for (let y = 0; y < 16; y++) {
+            for (let x = 0; x < 64; x++) {
+                const u = (x + 0.5) / 64;
+                const d = Math.abs(u - 0.5) * 2;
+                const a = Math.exp(-d * d * 5.4);
+                const i = (y * 64 + x) * 4;
+                img.data[i] = 255;
+                img.data[i + 1] = 255;
+                img.data[i + 2] = 255;
+                img.data[i + 3] = Math.max(0, Math.min(255, Math.round(a * 255)));
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        if (tex.minFilter != null && THREE.LinearFilter != null) {
+            tex.minFilter = THREE.LinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+        }
+        Rocket._trailSoftMap = tex;
+        return tex;
+    }
+
     function trailMat() {
         const blending = (typeof THREE !== 'undefined' && THREE.NormalBlending != null)
             ? THREE.NormalBlending
             : 1;
+        const map = rocketTrailSoftMap();
         return new THREE.MeshBasicMaterial({
-            color: 0xffffff, transparent: true, opacity: 0.88,
+            map: map || undefined,
+            color: 0xffffff, transparent: true, opacity: 0.78,
             blending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true
         });
     }
@@ -1311,6 +1323,7 @@
         const mesh = new THREE.Mesh(tGeo, trailMat());
         mesh.frustumCulled = false;
         mesh.userData.maxPts = n;
+        mesh.userData.softTrail = true;
         mesh.visible = false;
         return mesh;
     }
@@ -1367,7 +1380,7 @@
             const q = tr.quat;
             const nozzlePos = tr.pos.clone().add(nozzle.clone().applyQuaternion(q));
             const life = h / Math.max(1, maxPts - 1);
-            const width = 0.028 + life * 0.22;
+            const width = 0.055 + life * 0.42;
             const toCam = new THREE.Vector3().subVectors(camera.position, nozzlePos).normalize();
             const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
             let right = new THREE.Vector3().crossVectors(fwd, toCam);
@@ -1500,7 +1513,7 @@
 
                 let mesh = Rocket._flightMeshes[trackId];
                 // Rebuild pre-aft / pre-white meshes.
-                if (mesh && (!mesh.userData.nozzleOffset || !mesh.userData.bodyPaintedWhite)) {
+                if (mesh && (!mesh.userData.nozzleOffset || !mesh.userData.bodyPaintedWhite || !(mesh.userData.smoke && mesh.userData.smoke.userData.softTrail))) {
                     scene.remove(mesh);
                     if (mesh.userData.smoke) scene.remove(mesh.userData.smoke);
                     delete Rocket._flightMeshes[trackId];
@@ -1779,7 +1792,7 @@
     Rocket.salvoPickerMax = salvoPickerMax;
     Rocket.sanitizeSalvoCount = sanitizeSalvoCount;
     Rocket.firingPod = firingPod;
-    Rocket.armExclusivePod = armExclusivePod;
+    Rocket.firingPods = firingPods;
     Rocket.remainingFiringPodAmmo = remainingFiringPodAmmo;
     Rocket.getTeamSalvoCount = getTeamSalvoCount;
     Rocket.setTeamSalvoCount = setTeamSalvoCount;

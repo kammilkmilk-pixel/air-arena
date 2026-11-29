@@ -82,7 +82,9 @@ assert.ok(/Nest flame waits for actual launch/.test(rocketSrc), 'flame comment d
 assert.ok(/commitHot \? 0xff0055 : \(enclosed \? 0xd0d0d0/.test(rocketSrc), '3D VT ring darker white until ENT');
 assert.ok(!/showCommitX/.test(rocketSrc), '3D VT disc has no commit X');
 assert.ok(/function rocketTrailColor/.test(rocketSrc), 'trail yellow-brown then black smoke');
+assert.ok(/function rocketTrailSoftMap/.test(rocketSrc), 'soft/smoky trail map');
 assert.ok(/flightTrailPts: 16/.test(fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8')), 'short exhaust ribbon');
+assert.ok(!/armExclusivePod/.test(rocketSrc), 'nests may be armed together');
 
 const dual = {
     id: 'red',
@@ -94,19 +96,18 @@ const dual = {
     ]
 };
 R.armRocketPylons(dual);
-assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 1, 'rocket mode arms one nest');
-assert.strictEqual(R.firingPod(dual).id, 1);
-assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'ammo is that nest’s 9, not 18');
+assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 2, 'rocket mode may arm both nests');
+assert.strictEqual(R.firingPods(dual).length, 2);
+assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'magazines stay 9 each — cap is not 18');
 assert.strictEqual(R.getTeamSalvoCount(dual), 9);
-R.armExclusivePod(dual, 4);
-assert.strictEqual(dual.pylons[0].state, 'standby');
-assert.strictEqual(dual.pylons[1].state, 'armed');
-assert.strictEqual(R.remainingFiringPodAmmo(dual), 9);
+dual.pylons[0].state = 'standby';
+assert.strictEqual(R.firingPods(dual).length, 1, 'standby nest is not used');
+assert.strictEqual(R.firingPod(dual).id, 4);
 dual.pylons[1].ammo = 4;
-assert.strictEqual(R.getTeamSalvoCount(dual), 4, 'cap is the powered nest only');
+assert.strictEqual(R.getTeamSalvoCount(dual), 4, 'cap is the armed nest’s remaining');
 dual.pylons[0].state = 'armed';
 dual.pylons[0].ammo = 9;
-assert.strictEqual(R.firingPod(dual).id, 1, 'illegal dual-armed collapses to one nest');
-assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 1);
+assert.strictEqual(R.firingPods(dual).length, 2, 'both nests may stay armed');
+assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'stepper cap is max remaining among armed nests');
 
 console.log('rocket-salvo-smoke: PASS');
