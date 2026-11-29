@@ -817,6 +817,14 @@ function uiBindNetplayControlsOnce() {
         if (engage) engage.disabled = false;
     });
 
+    function uiPageCanUseLanRoom() {
+        const host = String((window.location && window.location.hostname) || '').toLowerCase();
+        if (!host || host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+        if (/^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return true;
+        if (host.endsWith('.local')) return true;
+        return false;
+    }
+
     const modeSel = document.getElementById('match-net-mode');
     if (modeSel) {
         try {
@@ -824,7 +832,10 @@ function uiBindNetplayControlsOnce() {
             const urlCloud = new URLSearchParams(window.location.search || '').get('cloud') === '1';
             const configured = !!(window.AirArenaNetplay && AirArenaNetplay.isCloudConfigured
                 && AirArenaNetplay.isCloudConfigured());
-            if (urlCloud || stored === '1' || (stored !== '0' && configured)) {
+            const lanOk = uiPageCanUseLanRoom();
+            const lanOpt = modeSel.querySelector('option[value="lan"]');
+            if (lanOpt) lanOpt.disabled = !lanOk;
+            if (!lanOk || urlCloud || stored === '1' || (stored !== '0' && configured)) {
                 modeSel.value = 'cloud';
             }
         } catch (_) { /* ignore */ }

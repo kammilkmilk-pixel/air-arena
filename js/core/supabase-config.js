@@ -30,8 +30,22 @@
         return null;
     }
 
+    // Publishable key only. Used when the page is opened from a host that
+    // cannot run the LAN room server (for example GitHub Pages).
+    const DEFAULTS = {
+        url: 'https://ljwhetwynkgauhbpjqnk.supabase.co',
+        anonKey: 'sb_publishable_k6KrvRAUdKoOMkkE4iYJDg_cP3UNFse'
+    };
+
+    function fromDefaults() {
+        if (DEFAULTS.url && DEFAULTS.anonKey) {
+            return { url: DEFAULTS.url, anonKey: DEFAULTS.anonKey, source: 'default' };
+        }
+        return null;
+    }
+
     function resolve() {
-        return fromUrl() || fromWindow() || fromStorage() || null;
+        return fromUrl() || fromWindow() || fromStorage() || fromDefaults() || null;
     }
 
     function isConfigured() {

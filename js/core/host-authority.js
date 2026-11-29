@@ -712,7 +712,7 @@
         }).catch((err) => {
             const hint = kind === 'supabase'
                 ? `無法連線 Supabase：${String(err && err.message || err)}。請檢查專案 URL／anon key，並啟用 Anonymous Auth + Realtime。`
-                : `無法連線房間伺服器（${url}）。請在電腦執行 npm start，手機用同一 Wi‑Fi 開啟電腦顯示的 http://LAN-IP:埠/ ，不要用 127.0.0.1。`;
+                : `無法連線房間伺服器（${url}）。這個網址沒有房間伺服器。請把「連線」改成雲端；只有電腦執行 npm start 時才用 LAN。`;
             lastError = String(err && err.message || err);
             setStatus(hint, { error: true });
             try { stop(); } catch (e) { /* ignore */ }
