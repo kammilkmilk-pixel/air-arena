@@ -37,9 +37,9 @@ function testMarkup() {
     assert.ok(/id="btn-match-host"/.test(html) && /id="btn-match-engage"/.test(html),
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
-    assert.ok(/css\/style\.css\?v=modes1/.test(html), 'style cache-bust modes1');
+    assert.ok(/css\/style\.css\?v=clear1/.test(html), 'style cache-bust clear1');
     assert.ok(/js\/core\/locale\.js\?v=modes1/.test(html), 'locale cache-bust modes1');
-    assert.ok(/js\/view\/ui\.js\?v=modes1/.test(html), 'ui cache-bust modes1');
+    assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes1/.test(html), 'challenges cache-bust modes1');
 }
 
@@ -112,7 +112,7 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=modes1');
+        html = await httpGet(base + '/?v=clear1');
     } catch (err) {
         console.log('catalog-modes-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
@@ -121,9 +121,9 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=modes1/.test(html.body), 'live ui cache-bust modes1');
+    assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html.body), 'live ui cache-bust clear1');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=modes1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=clear1');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
 

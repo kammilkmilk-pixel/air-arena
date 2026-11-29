@@ -1211,9 +1211,18 @@ function uiShowMatchSetup() {
     return true;
 }
 
+function uiPlayTheaterClearanceOnEntry() {
+    if (window.AirArenaTheaterClearance && typeof AirArenaTheaterClearance.play === 'function') {
+        AirArenaTheaterClearance.play();
+    }
+}
+
 function uiDismissStartupScreen() {
     const startup = document.getElementById('startup-screen');
-    if (!startup) return;
+    if (!startup) {
+        uiPlayTheaterClearanceOnEntry();
+        return;
+    }
     startup.style.opacity = '0';
     document.documentElement.classList.remove('startup-lock');
     document.body.classList.remove('startup-lock');
@@ -1222,6 +1231,7 @@ function uiDismissStartupScreen() {
         startup.classList.remove('is-setup', 'is-entering', 'is-boot');
         const footer = document.getElementById('startup-setup-footer');
         if (footer) footer.hidden = true;
+        uiPlayTheaterClearanceOnEntry();
     }, 1200);
 }
 

@@ -40,9 +40,9 @@ function testMarkup() {
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
     assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=modes1/.test(html), 'style cache-bust modes1');
+    assert.ok(/css\/style\.css\?v=clear1/.test(html), 'style cache-bust clear1');
     assert.ok(/js\/core\/locale\.js\?v=modes1/.test(html), 'locale cache-bust modes1');
-    assert.ok(/js\/view\/ui\.js\?v=modes1/.test(html), 'ui cache-bust modes1');
+    assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
 }
 
 function testLocaleModule() {
@@ -112,7 +112,7 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=modes1');
+        html = await httpGet(base + '/?v=clear1');
     } catch (err) {
         console.log('boot-splash-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
@@ -134,7 +134,7 @@ async function testLiveServer() {
     assert.ok(/airArenaLocale/.test(locale.body), 'live locale storage key');
     assert.ok(/ACTIVE THEATER/.test(locale.body), 'live locale product title');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=modes1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=clear1');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiShowBootSplash/.test(ui.body), 'live ui serves boot splash');
     assert.ok(!/setTimeout\(\s*\(\)\s*=>\s*\{\s*uiShowMatchSetup\(\);\s*\},\s*1000\)/.test(ui.body),

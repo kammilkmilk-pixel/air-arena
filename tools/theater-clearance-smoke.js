@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const assert = require('assert');
+
+const ROOT = path.resolve(__dirname, '..');
+const EXPECTED = 'AIRSPACE CLEARANCE GRANTED.\n            ENTER THE THEATER.';
+
+function read(rel) {
+    return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function testMarkup() {
+    const html = read('index.html');
+    assert.ok(/<title>ACTIVE THEATER<\/title>/.test(html), 'document title stays ACTIVE THEATER');
+    assert.ok(/id="theater-clearance"/.test(html), 'theater-clearance overlay exists');
+    assert.ok(/id="theater-clearance-text"/.test(html), 'typewriter text node exists');
+    assert.ok(/id="boot-splash"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
+    assert.ok(/id="catalog-play-mode"/.test(html), 'catalog play-mode tabs kept');
+    assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html), 'GUN reticle cache-bust unchanged');
+    assert.ok(/js\/view\/theater-clearance\.js\?v=clear1/.test(html), 'theater-clearance cache-bust clear1');
+    assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
+    assert.ok(/css\/style\.css\?v=clear1/.test(html), 'style cache-bust clear1');
+    const overlayAt = html.indexOf('id="theater-clearance"');
+    const splashAt = html.indexOf('id="boot-splash"');
+    const catalogAt = html.indexOf('id="match-setup-title"');
+    assert.ok(overlayAt > splashAt && overlayAt > catalogAt, 'typewriter overlay is not on boot/catalog markup');
+}
+
+function testScript() {
+    const src = read('js/view/theater-clearance.js');
+    assert.ok(src.indexOf("AIRSPACE CLEARANCE GRANTED.\\n            ENTER THE THEATER.") >= 0,
+        'exact two-line clearance text');
+    const quoted = src.match(/const TEXT = '([^']*)'/);
+    assert.ok(quoted, 'TEXT constant');
+    const text = quoted[1].replace(/\\n/g, '\n');
+    assert.strictEqual(text, EXPECTED, 'TEXT matches both lines including indent');
+    const lines = text.split('\n');
+    assert.strictEqual(lines[0], 'AIRSPACE CLEARANCE GRANTED.');
+    assert.strictEqual(lines[1], '            ENTER THE THEATER.');
+    assert.strictEqual((lines[1].match(/^ */) || [''])[0].length, 12, 'second line has 12 leading spaces');
+    assert.ok(/CHAR_MS = 42/.test(src), 'typewriter interval');
+    assert.ok(/pointer-events/.test(read('css/style.css')), 'CSS mentions pointer-events');
+    assert.ok(/#theater-clearance[\s\S]*pointer-events:\s*none/.test(read('css/style.css')),
+        'overlay does not capture clicks');
+    assert.ok(/Courier New/.test(read('css/style.css').slice(read('css/style.css').indexOf('#theater-clearance-text'))),
+        'typewriter / monospace font');
+    assert.ok(/AirArenaTheaterClearance/.test(src), 'AirArena* id');
+    assert.ok(/AirArenaBatchRun/.test(src), 'batch matches skip the player intro');
+}
+
+function testWiring() {
+    const ui = read('js/view/ui.js');
+    assert.ok(/function uiPlayTheaterClearanceOnEntry/.test(ui), 'entry helper exists');
+    assert.ok(/uiDismissStartupScreen[\s\S]*uiPlayTheaterClearanceOnEntry\(\)/.test(ui),
+        'plays after startup screen leaves');
+    assert.ok(/uiShowBootSplash\(\)/.test(ui), 'boot splash still gates 目錄');
+    assert.ok(/function uiSetCatalogPlayMode/.test(ui), 'catalog modes untouched');
+    const hud = read('js/view/hud.js');
+    assert.ok(/name = 'GUN'/.test(hud), 'aiming-ring GUN label untouched');
+    assert.ok(!/name = '準星'/.test(hud), 'GUN was not reverted');
+}
+
+function httpGet(url) {
+    return new Promise((resolve, reject) => {
+        const req = http.get(url, { timeout: 3000 }, (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (c) => { body += c; });
+            res.on('end', () => resolve({ status: res.statusCode, body }));
+        });
+        req.on('error', reject);
+        req.on('timeout', () => {
+            req.destroy();
+            reject(new Error('timeout ' + url));
+        });
+    });
+}
+
+async function testLiveServer() {
+    const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
+    let html;
+    try {
+        html = await httpGet(base + '/?v=clear1');
+    } catch (err) {
+        console.log('theater-clearance-smoke: :8080 not reachable (' + err.message + ') — skip live check');
+        return false;
+    }
+    assert.strictEqual(html.status, 200, 'index.html 200');
+    assert.ok(/id="theater-clearance"/.test(html.body), 'live overlay');
+    assert.ok(/js\/view\/theater-clearance\.js\?v=clear1/.test(html.body), 'live clearance cache-bust');
+    assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html.body), 'live GUN cache-bust kept');
+    const js = await httpGet(base + '/js/view/theater-clearance.js?v=clear1');
+    assert.strictEqual(js.status, 200, 'theater-clearance.js 200');
+    assert.ok(js.body.indexOf('AIRSPACE CLEARANCE GRANTED.') >= 0, 'live serves line 1');
+    assert.ok(js.body.indexOf('            ENTER THE THEATER.') >= 0, 'live serves indented line 2');
+    return true;
+}
+
+(async function main() {
+    testMarkup();
+    testScript();
+    testWiring();
+    const live = await testLiveServer();
+    console.log('theater-clearance-smoke: PASS' + (live ? ' (live :8080)' : ' (files only)'));
+})().catch((err) => {
+    console.error('theater-clearance-smoke: FAIL', err && err.message ? err.message : err);
+    process.exit(1);
+});

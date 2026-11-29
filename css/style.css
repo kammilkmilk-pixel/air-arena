@@ -2681,3 +2681,40 @@ body.is-split-panes #tactical-computer-module {
     pointer-events: none;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
+
+/* Battlefield entry typewriter — never capture clicks / flight stick */
+#theater-clearance {
+    position: fixed;
+    inset: 0;
+    z-index: 9400;
+    display: none;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.42s ease-out;
+}
+#theater-clearance.is-on {
+    display: block;
+    opacity: 1;
+}
+#theater-clearance.is-leaving {
+    display: block;
+    opacity: 0;
+}
+#theater-clearance-text {
+    position: absolute;
+    top: 34%;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 0;
+    font-family: "Courier New", Courier, "American Typewriter", ui-monospace, monospace;
+    font-size: clamp(16px, 2.4vw, 28px);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    line-height: 1.7;
+    color: #e7f6ea;
+    text-shadow: 0 0 14px rgba(0, 255, 136, 0.4), 0 1px 2px #000;
+    white-space: pre;
+    text-align: left;
+    pointer-events: none;
+}

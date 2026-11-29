@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2300bcd4' width='16' height='16'/%3E%3C/svg%3E">
     <title>ACTIVE THEATER</title>
-    <link rel="stylesheet" href="css/style.css?v=modes1">
+    <link rel="stylesheet" href="css/style.css?v=clear1">
 </head>
 <body class="theme-red startup-lock">
     <!-- 1. Boot splash (QR + language + Enter) then catalog / match-setup -->
@@ -220,6 +220,9 @@
     <!-- Transparent input lock while computing; feedback lives in #replay-status-row -->
     <div id="combat-lock-screen" aria-live="polite" aria-busy="false"></div>
     <div id="phase-banner" style="position: absolute; top: 30%; left: 0; width: 100vw; text-align: center; color: #fff; font-size: 38px; font-weight: bold; letter-spacing: 8px; text-shadow: 0 0 20px #ffeb3b, 0 0 10px #000; pointer-events: none; opacity: 0; transition: opacity 0.4s ease-in-out; z-index: 8500; font-family: 'Courier New', monospace;"></div>
+    <div id="theater-clearance" aria-hidden="true">
+        <pre id="theater-clearance-text"></pre>
+    </div>
 
     <div id="sensor-panel">
         <div class="sensor-header">📡 本機狀態儀</div>
@@ -727,7 +730,8 @@
     <script src="js/view/replay-director.js?v=rdir1"></script>
     <script src="js/view/replay-hud.js?v=rhud1"></script>
     <script src="js/view/ops-radial-ui.js?v=salvo2"></script>
-    <script src="js/view/ui.js?v=modes1"></script>
+    <script src="js/view/theater-clearance.js?v=clear1"></script>
+    <script src="js/view/ui.js?v=clear1"></script>
     <script src="js/view/hover-help.js?v=boot2"></script>
     <script src="js/core/batch-ai-run.js"></script>
     <script src="js/game.js?v=rhud1"></script>
