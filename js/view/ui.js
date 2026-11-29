@@ -3592,9 +3592,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     nextState === 'armed' ? '#ff9966' : '#aaa'
                 );
             } else if (nextState === 'powering' && prevState === 'standby') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 開始開機通電`, "#ffbb00");
-            } else if (nextState === 'powering' || nextState === 'armed') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 已通電（不可斷電）`, "#ffbb00");
+                showSMSAlert(`⚡ PYLON ${pylonId} 通電中`, "#ffbb00");
+            } else if (nextState === 'standby' && prevState === 'powering') {
+                showSMSAlert(`⚡ PYLON ${pylonId} 已斷電`, "#aaa");
+            } else if (nextState === 'armed') {
+                showSMSAlert(`⚡ PYLON ${pylonId} 已通電（不可斷電）`, "#00e676");
             }
             updateDashboardUI(t); 
             uiRefreshPreview(t);

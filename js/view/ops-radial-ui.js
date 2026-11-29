@@ -917,16 +917,10 @@
             false);
         mk(15, 45, wedgeColor(chaffN <= 0 ? 'empty' : (chaffArmed ? 'active' : 'idle')), 'chaff', chaffArmed, 'chaff',
             ['CHAFF', String(chaffN)], chaffN <= 0);
-        // Bottom 270°: four pylons (45 → 315)
+        // Bottom 270°: four pylons, screen left → right = 1 → 4 (same as 戰術電腦).
         const pylons = (team && Array.isArray(team.pylons)) ? team.pylons : [];
-        const spans = [
-            [45, 112.5, 0],
-            [112.5, 180, 1],
-            [180, 247.5, 2],
-            [247.5, 315, 3]
-        ];
-        spans.forEach(([a0, a1, idx]) => {
-            const p = pylons[idx];
+        pylonRingSpans().forEach(([a0, a1, pylonId]) => {
+            const p = pylons.find((x) => x && x.id === pylonId);
             const st = p && p.state;
             const empty = !p || st === 'empty';
             const wt = p && (typeof pylonWeaponType === 'function' ? pylonWeaponType(p) : p.weaponType);
@@ -937,8 +931,8 @@
             const colorState = empty
                 ? 'empty'
                 : (modeMatch ? st : ((st === 'armed' || st === 'powering') ? 'idle' : st));
-            const kind = weaponIconKind(`pylon-${idx + 1}`, team, p);
-            mk(a0, a1, wedgeColor(colorState), `pylon-${idx + 1}`, selected, kind, pylonWedgeLines(p, team), empty);
+            const kind = weaponIconKind(`pylon-${pylonId}`, team, p);
+            mk(a0, a1, wedgeColor(colorState), `pylon-${pylonId}`, selected, kind, pylonWedgeLines(p, team), empty);
         });
     }
 
@@ -1104,14 +1098,18 @@
         return rows;
     }
 
-    function pylonSpanForId(pylonId) {
-        const spans = [
-            [45, 112.5, 1],
-            [112.5, 180, 2],
-            [180, 247.5, 3],
-            [247.5, 315, 4]
+    /** Bottom ring angles. Screen left → right is pylon 1 → 4, matching 戰術電腦. */
+    function pylonRingSpans() {
+        return [
+            [45, 112.5, 4],
+            [112.5, 180, 3],
+            [180, 247.5, 2],
+            [247.5, 315, 1]
         ];
-        return spans.find((s) => s[2] === pylonId) || null;
+    }
+
+    function pylonSpanForId(pylonId) {
+        return pylonRingSpans().find((s) => s[2] === pylonId) || null;
     }
 
     function hideWeaponDetail() {
@@ -1343,7 +1341,7 @@
         if (teamId && typeof selectTeam === 'function') {
             try { selectTeam(teamId); } catch (_) { /* ignore */ }
         }
-        // One-way power-up via classic pylon path (SMS alerts + mode switch).
+        // Toggle power via classic pylon path (orange cuts; green stays locked).
         clickPylon(pylonId);
         const t = teams && teams[teamId];
         syncWeaponDetail(t);

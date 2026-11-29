@@ -1094,8 +1094,8 @@ GameContext.stateMachine = {
     },
 
     /**
-     * One-way pylon power: standby → powering/armed. Never powers off on a second press.
-     * (Empty stays empty; armed/powering are no-ops that return current state.)
+     * Human pylon power: standby → powering (orange, 通電中).
+     * A second press while powering cuts power (standby). Armed (green, 已通電) cannot be cut.
      */
     togglePylonPower(teamId, pylonId) {
         const t = this.getTeamOrNull(teamId);
@@ -1124,8 +1124,20 @@ GameContext.stateMachine = {
                 : 0;
             p.state = 'powering';
             if (dropped > 0 && t.wpnQueued && t.queuedAction === 'missile') this.clearQueuedAction(teamId);
+            return p.state;
         }
-        // powering | armed: keep powered — second press does not cut power.
+        if (p.state === 'powering') {
+            p.state = 'standby';
+            const stillHot = t.pylons.some((x) => {
+                if (!x || x.id === p.id) return false;
+                if (x.state !== 'powering' && x.state !== 'armed') return false;
+                const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(x) : x.weaponType;
+                return wt !== 'bomb' && wt !== 'rocket';
+            });
+            if (!stillHot && t.wpnQueued && t.queuedAction === 'missile') this.clearQueuedAction(teamId);
+            return 'standby';
+        }
+        // armed: 已通電 — 不可斷電
         return p.state;
     },
 

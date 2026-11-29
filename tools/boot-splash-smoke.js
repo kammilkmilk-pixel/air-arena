@@ -45,7 +45,7 @@ function testMarkup() {
     assert.ok(/boot-title-en is-cyan/.test(html) && /boot-title-en is-red/.test(html),
         'boot ACTIVE THEATER has cyan/red glitch layers');
     assert.ok(/js\/core\/locale\.js\?v=help1/.test(html), 'locale cache-bust help1');
-    assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
+    assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
 }
 
 function testLocaleModule() {
@@ -142,7 +142,7 @@ async function testLiveServer() {
     assert.ok(/airArenaLocale/.test(locale.body), 'live locale storage key');
     assert.ok(/ACTIVE THEATER/.test(locale.body), 'live locale product title');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=clear1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=wr1');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiShowBootSplash/.test(ui.body), 'live ui serves boot splash');
     assert.ok(!/setTimeout\(\s*\(\)\s*=>\s*\{\s*uiShowMatchSetup\(\);\s*\},\s*1000\)/.test(ui.body),
