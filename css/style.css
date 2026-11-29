@@ -2692,7 +2692,6 @@ body.is-split-panes #tactical-computer-module {
     justify-content: center;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.2s ease-out;
 }
 #theater-clearance.is-on {
     display: flex;
@@ -2700,7 +2699,8 @@ body.is-split-panes #tactical-computer-module {
 }
 #theater-clearance.is-leaving {
     display: flex;
-    opacity: 0;
+    opacity: 1;
+    transition: opacity 1s ease-out;
 }
 #theater-clearance-stage {
     position: relative;
