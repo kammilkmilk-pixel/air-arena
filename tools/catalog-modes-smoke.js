@@ -37,7 +37,7 @@ function testMarkup() {
     assert.ok(/id="btn-match-host"/.test(html) && /id="btn-match-engage"/.test(html),
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
-    assert.ok(/css\/style\.css\?v=bootg2/.test(html), 'style cache-bust bootg2');
+    assert.ok(/css\/style\.css\?v=bootw1/.test(html), 'style cache-bust bootw1');
     assert.ok(/js\/core\/locale\.js\?v=help1/.test(html), 'locale cache-bust help1');
     assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes1/.test(html), 'challenges cache-bust modes1');

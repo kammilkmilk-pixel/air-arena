@@ -40,10 +40,10 @@ function testMarkup() {
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
     assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=bootg2/.test(html), 'style cache-bust bootg2');
-    assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
-    assert.ok(/boot-title-en is-cyan/.test(html) && /boot-title-en is-red/.test(html),
-        'boot ACTIVE THEATER has cyan/red glitch layers');
+    assert.ok(/css\/style\.css\?v=bootw1/.test(html), 'style cache-bust bootw1');
+    assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts still loads Rubik Glitch for clearance');
+    assert.ok(!/boot-title-en is-cyan/.test(html) && !/boot-title-en is-red/.test(html),
+        'boot ACTIVE THEATER has no cyan/red glitch layers');
     assert.ok(/js\/core\/locale\.js\?v=help1/.test(html), 'locale cache-bust help1');
     assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
 }
@@ -90,9 +90,15 @@ function testCss() {
     assert.ok(/#startup-screen\.is-boot/.test(css), 'boot splash CSS');
     assert.ok(/#boot-qr/.test(css), 'QR image CSS');
     assert.ok(/\.boot-title-en/.test(css) && /\.boot-title-zh/.test(css), 'two-line title CSS');
-    assert.ok(/Rubik Glitch/.test(css), 'boot ACTIVE THEATER uses Rubik Glitch');
-    assert.ok(/\.boot-title-en\.is-cyan/.test(css) && /theater-glitch-cyan/.test(css),
-        'boot title reuses clearance cyan/red slice jitter');
+    const enBlock = css.match(/\.boot-title-en \{[^}]+\}/);
+    assert.ok(enBlock, 'boot-title-en rule exists');
+    assert.ok(/background:\s*#fff/.test(enBlock[0]), 'ACTIVE THEATER sits on a white plate');
+    assert.ok(/color:\s*#000/.test(enBlock[0]), 'ACTIVE THEATER is black on white');
+    assert.ok(!/Rubik Glitch/.test(enBlock[0]), 'boot title drops Rubik Glitch');
+    assert.ok(!/\.boot-title-en\.is-cyan/.test(css) && !/\.boot-title-en\.is-main/.test(css),
+        'boot title has no cyan/red glitch layers');
+    assert.ok(/theater-glitch-cyan/.test(css) && /theater-clearance-layer\.is-cyan/.test(css),
+        'battlefield clearance keeps cyan/red glitch');
     assert.ok(/clamp\(22px,\s*5\.2vw,\s*32px\)/.test(css), '戰術空域 is enlarged');
     assert.ok(/clamp\(30px,\s*min\(12vw,\s*8vh\),\s*64px\)/.test(css), 'ACTIVE THEATER fills the splash panel');
     assert.ok(/\.boot-frame/.test(css), 'HUD boot frame');

@@ -17,7 +17,7 @@ function testMarkup() {
     assert.ok(!/id="ghost-steer-role"/.test(html), 'on-stick 搖桿 label element is gone');
     assert.ok(!/>搖桿</.test(html), 'no 搖桿 text painted on the stick');
     assert.ok(/js\/view\/hover-help\.js\?v=wr1/.test(html), 'hover-help cache-bust wr1');
-    assert.ok(/css\/style\.css\?v=bootg2/.test(html), 'style cache-bust bootg2');
+    assert.ok(/css\/style\.css\?v=bootw1/.test(html), 'style cache-bust bootw1');
 }
 
 function testHoverHelp() {
