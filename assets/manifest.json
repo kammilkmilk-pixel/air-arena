@@ -22,7 +22,8 @@
     ],
     "interface": [
       { "path": "assets/interface/ui_l.png", "fallback": "solid cockpit panel color" },
-      { "path": "assets/interface/ui_s.png", "fallback": "solid cockpit panel color" }
+      { "path": "assets/interface/ui_s.png", "fallback": "solid cockpit panel color" },
+      { "path": "assets/interface/qr-code.png", "note": "boot splash QR" }
     ],
     "optional": [
       { "path": "assets/models/fox_two.glb", "fallback": "procedural missile mesh" }

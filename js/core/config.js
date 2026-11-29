@@ -25,7 +25,8 @@ const CONFIG = {
         },
         interface: {
             uiLarge: 'assets/interface/ui_l.png',
-            uiSmall: 'assets/interface/ui_s.png'
+            uiSmall: 'assets/interface/ui_s.png',
+            qr: 'assets/interface/qr-code.png'
         }
     },
 

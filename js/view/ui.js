@@ -321,14 +321,40 @@ function uiApplyCatalogVersion() {
     if (el) el.textContent = uiCatalogDisplayVersion();
 }
 
+function uiT(key) {
+    if (window.AirArenaLocale && typeof AirArenaLocale.t === 'function') {
+        return AirArenaLocale.t(key);
+    }
+    return key;
+}
+
+function uiApplyLocaleChrome() {
+    if (window.AirArenaLocale && typeof AirArenaLocale.applyDom === 'function') {
+        AirArenaLocale.applyDom();
+    } else if (document && document.title !== 'ACTIVE THEATER') {
+        document.title = 'ACTIVE THEATER';
+    }
+}
+
+function uiOnLocaleChange() {
+    uiApplyLocaleChrome();
+    uiApplyCatalogChrome();
+    const panel = document.getElementById('match-setup-panel');
+    if (panel && !panel.hidden) {
+        uiRefreshChallengeSelect();
+        uiRenderMatchSeatList();
+    }
+}
+
 function uiApplyCatalogChrome() {
+    uiApplyLocaleChrome();
     const panel = document.getElementById('match-setup-panel');
     const screen = document.getElementById('startup-screen');
     const title = document.getElementById('match-setup-title');
     const lab = uiIsLabCatalog();
     if (panel) panel.classList.toggle('is-lab-catalog', lab);
     if (screen) screen.classList.toggle('is-lab-catalog', lab);
-    if (title) title.textContent = lab ? 'MATCH SETUP' : '目錄';
+    if (title) title.textContent = lab ? uiT('catalog.labTitle') : uiT('catalog.title');
     uiApplyCatalogVersion();
 }
 
@@ -341,14 +367,16 @@ function uiRefreshChallengeSelect() {
     items.forEach((ch) => {
         const opt = document.createElement('option');
         opt.value = ch.id;
-        opt.textContent = ch.name;
+        opt.textContent = uiT('challenge.' + ch.id + '.name') || ch.name;
         select.appendChild(opt);
     });
     select.value = items.some((c) => c.id === cur) ? cur : 'skirmish';
     uiMatchSetupState.challengeId = select.value;
     const hint = document.getElementById('match-challenge-hint');
     const ch = AirArenaChallenges.get(select.value);
-    if (hint && ch) hint.textContent = ch.hint || '';
+    if (hint && ch) {
+        hint.textContent = uiT('challenge.' + ch.id + '.hint') || ch.hint || '';
+    }
     uiApplyCatalogChrome();
 }
 
@@ -507,22 +535,24 @@ function uiRenderMatchSeatList() {
             ? sanitizePylonLoadout(seat.pylons)
             : (seat.pylons || ['fox1', 'fox2', 'fox2', 'fox1']);
         const disabled = def.live ? '' : ' is-disabled';
-        const note = def.live ? '' : ' title="此座位尚未啟用"';
+        const note = def.live ? '' : ` title="${uiT('seat.inactive')}"`;
         const controlValue = (window.AirArenaAIRegistry && window.AirArenaAIRegistry.controlSelectValue)
             ? window.AirArenaAIRegistry.controlSelectValue(seat)
             : (seat.control === 'ai' ? (seat.aiModel || 'test_01') : 'human');
         const playerAiValue = (controlValue === 'human') ? 'test_01' : controlValue;
+        const humanLabel = uiT('seat.human');
+        const aiLabel = uiT('seat.ai');
         const controlSelect = lab
             ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
-                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>人工</option>
+                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
                     <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
                     <option value="Rei_02"${controlValue === 'Rei_02' ? ' selected' : ''}>Rei_02</option>
                     <option value="Rei_01"${controlValue === 'Rei_01' ? ' selected' : ''}>Rei_01</option>
                     <option value="test_01"${controlValue === 'test_01' ? ' selected' : ''}>test_01</option>
                 </select>`
             : `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
-                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>人工</option>
-                    <option value="${playerAiValue}"${controlValue !== 'human' ? ' selected' : ''}>AI</option>
+                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
+                    <option value="${playerAiValue}"${controlValue !== 'human' ? ' selected' : ''}>${aiLabel}</option>
                 </select>`;
         const pilotSelect = '';
         const pylonSelects = [0, 1, 2, 3].map((i) => {
@@ -531,11 +561,11 @@ function uiRenderMatchSeatList() {
                 ? raw
                 : 'fox2';
             return `<select id="match-pylon-${def.id}-${i + 1}" class="match-pylon-select" aria-label="${def.label} pylon ${i + 1}"${def.live ? '' : ' disabled'}>
-                <option value="empty"${w === 'empty' ? ' selected' : ''}>P${i + 1} 空</option>
+                <option value="empty"${w === 'empty' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonEmpty')}</option>
                 <option value="fox2"${w === 'fox2' ? ' selected' : ''}>P${i + 1} FOX-2</option>
                 <option value="fox1"${w === 'fox1' ? ' selected' : ''}>P${i + 1} FOX-1</option>
-                <option value="rocket"${w === 'rocket' ? ' selected' : ''}>P${i + 1} 火箭</option>
-                <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} 炸彈</option>
+                <option value="rocket"${w === 'rocket' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonRocket')}</option>
+                <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonBomb')}</option>
             </select>`;
         }).join('');
         return `
@@ -544,12 +574,12 @@ function uiRenderMatchSeatList() {
                 ${pilotSelect}
                 ${controlSelect}
                 <select id="match-loadout-${def.id}" aria-label="${def.label} loadout"${def.live ? '' : ' disabled'}>
-                    <option value="standard"${seat.loadout === 'standard' ? ' selected' : ''}>標準</option>
-                    <option value="fox2-rocket"${seat.loadout === 'fox2-rocket' ? ' selected' : ''}>FOX-2+火箭</option>
-                    <option value="strike"${seat.loadout === 'strike' ? ' selected' : ''}>對地打擊</option>
-                    <option value="gun-priority"${seat.loadout === 'gun-priority' ? ' selected' : ''}>機砲</option>
-                    <option value="fox2-priority"${seat.loadout === 'fox2-priority' ? ' selected' : ''}>FOX-2</option>
-                    <option value="fox1-priority"${seat.loadout === 'fox1-priority' ? ' selected' : ''}>FOX-1</option>
+                    <option value="standard"${seat.loadout === 'standard' ? ' selected' : ''}>${uiT('seat.loadoutStandard')}</option>
+                    <option value="fox2-rocket"${seat.loadout === 'fox2-rocket' ? ' selected' : ''}>${uiT('seat.loadoutFox2Rocket')}</option>
+                    <option value="strike"${seat.loadout === 'strike' ? ' selected' : ''}>${uiT('seat.loadoutStrike')}</option>
+                    <option value="gun-priority"${seat.loadout === 'gun-priority' ? ' selected' : ''}>${uiT('seat.loadoutGun')}</option>
+                    <option value="fox2-priority"${seat.loadout === 'fox2-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox2')}</option>
+                    <option value="fox1-priority"${seat.loadout === 'fox1-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox1')}</option>
                 </select>
                 <div class="match-pylon-row">${pylonSelects}</div>
             </div>
@@ -559,15 +589,11 @@ function uiRenderMatchSeatList() {
     if (hint) {
         hint.classList.remove('is-hidden');
         if (lab) {
-            hint.textContent = mode === '2v2'
-                ? '測試目錄：紅藍各兩架。控制＝人工／Rei_03（對照）／Rei_02／Rei_01／test_01（現行）。改回「自由交戰」可離開測試。'
-                : '測試目錄：紅藍各一架。控制＝人工／Rei_03（對照基準）／test_01（現行測試腦）。改回「自由交戰」可離開測試。';
+            hint.textContent = mode === '2v2' ? uiT('catalog.hintLab2v2') : uiT('catalog.hintLab1v1');
         } else if (mode === '2v2') {
-            hint.textContent =
-                '2v2：紅藍各兩架。控制＝人工／AI（現行 test_01）。玩家語音 NORI；AI 為 REI／HAWK／FOX／KITE。要 A/B（Rei_03／test_01）請選目錄「測試」。翼機可收僚機令。';
+            hint.textContent = uiT('catalog.hint2v2');
         } else {
-            hint.textContent =
-                '1v1：紅藍各一架。控制＝人工／AI。僅 RED-1 與 BLUE-1 參戰。AI 調整請選目錄「測試」以還原 Rei_03／test_01。';
+            hint.textContent = uiT('catalog.hint1v1');
         }
     }
 }
@@ -604,7 +630,7 @@ function uiBindMatchSetupOnce() {
             if (typeof AirArenaChallenges !== 'undefined') {
                 const ch = AirArenaChallenges.get(id);
                 const hint = document.getElementById('match-challenge-hint');
-                if (hint && ch) hint.textContent = ch.hint || '';
+                if (hint && ch) hint.textContent = uiT('challenge.' + ch.id + '.hint') || ch.hint || '';
                 if (ch && ch.mode) {
                     uiMatchSetupState.mode = ch.mode;
                     document.querySelectorAll('.match-mode-btn').forEach((btn) => {
@@ -1054,6 +1080,7 @@ function uiShowMatchSetup() {
     const footer = document.getElementById('startup-setup-footer');
     const scroller = document.getElementById('startup-scroll');
     if (!screen || !panel) return false;
+    uiBindBootSplashOnce();
     uiBindMatchSetupOnce();
     try {
         const q = new URLSearchParams(window.location.search);
@@ -1087,14 +1114,15 @@ function uiShowMatchSetup() {
     uiRenderMatchSeatList();
     panel.hidden = false;
     if (footer) footer.hidden = false;
-    screen.classList.remove('is-entering');
+    screen.classList.remove('is-entering', 'is-boot');
     screen.style.display = '';
     screen.style.opacity = '1';
     screen.style.pointerEvents = 'auto';
     document.documentElement.classList.add('startup-lock');
     document.body.classList.add('startup-lock');
     if (scroller) scroller.scrollTop = 0;
-    // Two-frame swap so opacity fade runs after ENTERING splash.
+    uiApplyCatalogChrome();
+    // Two-frame swap so opacity fade runs after boot splash.
     requestAnimationFrame(() => {
         screen.classList.add('is-setup');
         if (scroller) scroller.scrollTop = 0;
@@ -1110,7 +1138,7 @@ function uiDismissStartupScreen() {
     document.body.classList.remove('startup-lock');
     setTimeout(() => {
         startup.style.display = 'none';
-        startup.classList.remove('is-setup', 'is-entering');
+        startup.classList.remove('is-setup', 'is-entering', 'is-boot');
         const footer = document.getElementById('startup-setup-footer');
         if (footer) footer.hidden = true;
     }, 1200);
@@ -1300,26 +1328,58 @@ function uiBeginMatchOrShowSetup() {
         uiDismissStartupScreen();
         return;
     }
+    uiShowBootSplash();
+}
+
+let uiBootSplashBound = false;
+function uiBindBootSplashOnce() {
+    if (uiBootSplashBound) return;
     const screen = document.getElementById('startup-screen');
-    if (screen) {
-        screen.classList.add('is-entering');
-        screen.classList.remove('is-setup');
-        screen.style.display = '';
-        screen.style.opacity = '1';
-        screen.style.pointerEvents = 'auto';
+    if (!screen) return;
+    uiBootSplashBound = true;
+    screen.addEventListener('click', (e) => {
+        const langBtn = e.target.closest('.boot-lang-btn, .catalog-lang-btn');
+        if (langBtn && langBtn.getAttribute('data-lang')) {
+            if (window.AirArenaLocale && typeof AirArenaLocale.set === 'function') {
+                AirArenaLocale.set(langBtn.getAttribute('data-lang'));
+            }
+            uiOnLocaleChange();
+            return;
+        }
+        if (e.target.closest('#btn-boot-enter')) {
+            uiShowMatchSetup();
+        }
+    });
+}
+
+function uiShowBootSplash() {
+    const screen = document.getElementById('startup-screen');
+    const panel = document.getElementById('match-setup-panel');
+    const footer = document.getElementById('startup-setup-footer');
+    if (!screen) return false;
+    uiBindBootSplashOnce();
+    if (window.AirArenaLocale && typeof AirArenaLocale.init === 'function') {
+        AirArenaLocale.init();
+    } else if (document) {
+        document.title = 'ACTIVE THEATER';
     }
+    if (panel) panel.hidden = true;
+    if (footer) footer.hidden = true;
+    screen.classList.add('is-boot');
+    screen.classList.remove('is-setup', 'is-entering');
+    screen.style.display = '';
+    screen.style.opacity = '1';
+    screen.style.pointerEvents = 'auto';
     document.documentElement.classList.add('startup-lock');
     document.body.classList.add('startup-lock');
-    // Keep ENTERING splash ~1s after boot, then fade into Match Setup.
-    setTimeout(() => {
-        uiShowMatchSetup();
-    }, 1000);
+    return true;
 }
 
 window.uiShowMatchSetup = uiShowMatchSetup;
 window.uiConfirmMatchSetup = uiConfirmMatchSetup;
 window.uiBeginMatchOrShowSetup = uiBeginMatchOrShowSetup;
 window.uiDismissStartupScreen = uiDismissStartupScreen;
+window.uiShowBootSplash = uiShowBootSplash;
 
 function uiClearAutoAIBattleTimer() {
     if (uiAutoAIBattleTimer) {

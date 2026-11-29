@@ -1,5 +1,5 @@
 /* ============================================================================
-   垂直空域 (Vertical Airspace) - 終極側翼 MFD 軍規控制面板樣式表 (完整修復版)
+   ACTIVE THEATER - 終極側翼 MFD 軍規控制面板樣式表 (完整修復版)
    ============================================================================ */
 
 body { margin: 0; padding: 0; overflow: hidden; background-color: #0c0c0c; font-family: 'Courier New', monospace; user-select: none; touch-action: none; -webkit-user-select: none; overscroll-behavior: none; }
@@ -374,6 +374,101 @@ html.startup-lock body {
 #startup-screen.is-entering #startup-setup-footer {
     display: none !important;
 }
+/* BOOT：QR + 中/英 + Enter，不自動進入目錄 */
+#startup-screen.is-boot {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+}
+#startup-screen.is-boot #startup-scroll {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+#startup-screen.is-boot #startup-setup-footer,
+#startup-screen.is-boot #match-setup-panel {
+    display: none !important;
+}
+#boot-splash {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    width: 100%;
+    max-width: min(420px, 88vw);
+}
+#startup-screen.is-boot #boot-splash {
+    display: flex;
+}
+#startup-screen.is-setup #boot-splash {
+    display: none !important;
+}
+#boot-qr {
+    display: block;
+    width: min(280px, 72vw);
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: #f5e400;
+    border: 1px solid #222;
+}
+.boot-lang,
+#boot-lang {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    max-width: 280px;
+}
+.boot-lang-btn,
+.catalog-lang-btn {
+    flex: 1;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    padding: 10px 8px;
+    cursor: pointer;
+    color: #ccc;
+    background: #1a1a1a;
+    border: 1px solid #444;
+}
+.boot-lang-btn.is-active,
+.catalog-lang-btn.is-active {
+    color: #0c0c0c;
+    background: #d8d8d8;
+    border-color: #f0f0f0;
+}
+.boot-enter-btn {
+    width: 100%;
+    max-width: 280px;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 4px;
+    padding: 14px 10px;
+    cursor: pointer;
+    color: #0a0a0a;
+    background: #ff0055;
+    border: 1px solid #ff4477;
+    box-shadow: 0 0 16px rgba(255, 0, 85, 0.35);
+}
+.boot-enter-btn:hover { filter: brightness(1.08); }
+.catalog-lang-row {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 0 0 14px;
+}
+.catalog-lang-row .catalog-lang-btn {
+    flex: 0 0 auto;
+    min-width: 48px;
+    padding: 4px 12px;
+    font-size: 12px;
+    letter-spacing: 1px;
+}
 /* SETUP：外層鎖死，只讓 #startup-scroll 捲動 */
 #startup-screen.is-setup {
     display: flex;
@@ -476,8 +571,12 @@ html.startup-lock body {
 }
 .match-setup-version {
     font-size: 10px; letter-spacing: 2px; color: #666;
-    text-align: center; margin: 0 0 14px; padding-bottom: 10px;
+    text-align: center; margin: 0 0 8px; padding-bottom: 0;
+    border-bottom: none;
+}
+.catalog-lang-row {
     border-bottom: 1px solid #2c2c2c;
+    padding-bottom: 10px;
 }
 .match-setup-section { margin-bottom: 16px; }
 .match-setup-label {
