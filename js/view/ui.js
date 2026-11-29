@@ -3738,7 +3738,9 @@ function updateDashboardUI(teamObj) {
                 const pods = (typeof AirArenaRocket !== 'undefined')
                     ? AirArenaRocket.teamRocketPylons(teamObj)
                     : [];
-                const armedPod = pods.find((p) => p.state === 'armed') || pods[0];
+                const armedPod = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.firingPod === 'function')
+                    ? AirArenaRocket.firingPod(teamObj)
+                    : pods.find((p) => p.state === 'armed');
                 const ammo = armedPod && typeof AirArenaRocket !== 'undefined'
                     ? AirArenaRocket.ensurePodAmmo(armedPod)
                     : 0;
@@ -4077,7 +4079,7 @@ function uiRocketSalvoCap(team) {
     const pods = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.teamRocketPylons === 'function')
         ? AirArenaRocket.teamRocketPylons(team)
         : (team.pylons || []);
-    const armed = pods.find((p) => p && p.state === 'armed' && (p.ammo || 0) > 0) || pods.find((p) => (p.ammo || 0) > 0);
+    const armed = pods.find((p) => p && p.state === 'armed' && (p.ammo || 0) > 0);
     return armed ? Number(armed.ammo) || 0 : 0;
 }
 

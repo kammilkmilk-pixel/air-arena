@@ -1109,6 +1109,13 @@ GameContext.stateMachine = {
                     p.state = 'empty';
                     return 'empty';
                 }
+                if (t.weapon !== 'rocket') this.setWeaponMode(teamId, 'rocket');
+                if (typeof AirArenaRocket.armExclusivePod === 'function') {
+                    AirArenaRocket.armExclusivePod(t, pylonId);
+                } else if (p.state === 'standby' || p.state === 'powering') {
+                    p.state = 'armed';
+                }
+                return p.state;
             }
             if (p.state === 'standby' || p.state === 'powering') {
                 p.state = 'armed';

@@ -81,5 +81,32 @@ assert.ok(!/intensity = 0\.45 \+ 0\.25 \* Math\.sin/.test(rocketSrc), 'no nest i
 assert.ok(/Nest flame waits for actual launch/.test(rocketSrc), 'flame comment documents launch-only');
 assert.ok(/commitHot \? 0xff0055 : \(enclosed \? 0xd0d0d0/.test(rocketSrc), '3D VT ring darker white until ENT');
 assert.ok(!/showCommitX/.test(rocketSrc), '3D VT disc has no commit X');
+assert.ok(/function rocketTrailColor/.test(rocketSrc), 'trail yellow-brown then black smoke');
+assert.ok(/flightTrailPts: 16/.test(fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8')), 'short exhaust ribbon');
+
+const dual = {
+    id: 'red',
+    aiEnabled: false,
+    rocketSalvoCount: 9,
+    pylons: [
+        { id: 1, weaponType: 'rocket', state: 'standby', ammo: 9, ammoMax: 9 },
+        { id: 4, weaponType: 'rocket', state: 'standby', ammo: 9, ammoMax: 9 }
+    ]
+};
+R.armRocketPylons(dual);
+assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 1, 'rocket mode arms one nest');
+assert.strictEqual(R.firingPod(dual).id, 1);
+assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'ammo is that nest’s 9, not 18');
+assert.strictEqual(R.getTeamSalvoCount(dual), 9);
+R.armExclusivePod(dual, 4);
+assert.strictEqual(dual.pylons[0].state, 'standby');
+assert.strictEqual(dual.pylons[1].state, 'armed');
+assert.strictEqual(R.remainingFiringPodAmmo(dual), 9);
+dual.pylons[1].ammo = 4;
+assert.strictEqual(R.getTeamSalvoCount(dual), 4, 'cap is the powered nest only');
+dual.pylons[0].state = 'armed';
+dual.pylons[0].ammo = 9;
+assert.strictEqual(R.firingPod(dual).id, 1, 'illegal dual-armed collapses to one nest');
+assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 1);
 
 console.log('rocket-salvo-smoke: PASS');

@@ -265,7 +265,8 @@ const CONFIG = {
              */
             flightBodyScale: 0.833,
             /** Nozzle is computed from body aft AABB (−Z); kept for docs only. */
-            flightTrailPts: 48,
+            /** Short exhaust ribbon (frames). Yellow-brown near nozzle, then black smoke. */
+            flightTrailPts: 16,
             flightBodyColor: 0xffffff,
             podFlameOffsetZ: -0.14,
             podFlameOffsetY: -0.02,
