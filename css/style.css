@@ -439,21 +439,25 @@ html.startup-lock body {
 .boot-title {
     width: 100%;
     text-align: center;
-    padding-bottom: 12px;
+    padding-bottom: 8px;
     border-bottom: 1px solid rgba(0, 188, 212, 0.28);
+    flex: 0 1 auto;
+    min-width: 0;
 }
 .boot-title-en-stage {
     position: relative;
+    width: 100%;
 }
 .boot-title-en {
     margin: 0;
     font-family: "Rubik Glitch", "Courier New", Courier, ui-monospace, sans-serif;
-    font-size: clamp(18px, 4.4vw, 26px);
+    font-size: clamp(30px, min(12vw, 8vh), 64px);
     font-weight: 400;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.04em;
     color: #e8f7fa;
     text-shadow: 0 0 12px rgba(0, 188, 212, 0.45);
-    line-height: 1.2;
+    line-height: 0.95;
+    width: 100%;
 }
 .boot-title-en.is-main {
     position: relative;
@@ -490,6 +494,7 @@ html.startup-lock body {
     background: #0a0a0a;
     border: 1px solid rgba(255, 255, 255, 0.18);
     box-shadow: inset 0 0 0 1px rgba(0, 188, 212, 0.2);
+    flex-shrink: 0;
 }
 #boot-qr {
     display: block;
@@ -505,6 +510,7 @@ html.startup-lock body {
     gap: 8px;
     width: 100%;
     max-width: 260px;
+    flex-shrink: 0;
 }
 .boot-lang-btn,
 .catalog-lang-btn {
@@ -529,6 +535,7 @@ html.startup-lock body {
 .boot-enter-btn {
     width: 100%;
     max-width: 260px;
+    flex-shrink: 0;
     font-family: inherit;
     font-size: 15px;
     font-weight: bold;

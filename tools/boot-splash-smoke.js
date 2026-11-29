@@ -32,7 +32,7 @@ function testMarkup() {
     const langAt = html.indexOf('id="boot-lang"');
     const enterAt = html.indexOf('id="btn-boot-enter"');
     const catalogAt = html.indexOf('id="match-setup-title"');
-    assert.ok(titleAt > 0 && html.indexOf('ACTIVE THEATER', titleAt) > 0, 'ACTIVE THEATER splash title');
+    assert.ok(titleAt > 0 && /ACTIVE<br>\s*THEATER/.test(html.slice(titleAt)), 'ACTIVE THEATER splash title');
     assert.ok(subAt > titleAt && html.indexOf('戰術空域', subAt) > 0, '戰術空域 under English title');
     assert.ok(qrAt > subAt, 'QR sits below the two-line title');
     assert.ok(langAt > qrAt, 'language control sits below QR');
@@ -40,7 +40,7 @@ function testMarkup() {
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
     assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=bootg1/.test(html), 'style cache-bust bootg1');
+    assert.ok(/css\/style\.css\?v=bootg2/.test(html), 'style cache-bust bootg2');
     assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
     assert.ok(/boot-title-en is-cyan/.test(html) && /boot-title-en is-red/.test(html),
         'boot ACTIVE THEATER has cyan/red glitch layers');
@@ -94,6 +94,7 @@ function testCss() {
     assert.ok(/\.boot-title-en\.is-cyan/.test(css) && /theater-glitch-cyan/.test(css),
         'boot title reuses clearance cyan/red slice jitter');
     assert.ok(/clamp\(22px,\s*5\.2vw,\s*32px\)/.test(css), '戰術空域 is enlarged');
+    assert.ok(/clamp\(30px,\s*min\(12vw,\s*8vh\),\s*64px\)/.test(css), 'ACTIVE THEATER fills the splash panel');
     assert.ok(/\.boot-frame/.test(css), 'HUD boot frame');
 }
 
