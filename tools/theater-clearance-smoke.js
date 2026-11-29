@@ -24,7 +24,7 @@ function testMarkup() {
     assert.ok(/id="boot-splash"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/id="catalog-play-mode"/.test(html), 'catalog play-mode tabs kept');
     assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html), 'GUN reticle cache-bust unchanged');
-    assert.ok(/js\/view\/theater-clearance\.js\?v=clear4/.test(html), 'theater-clearance cache-bust clear4');
+    assert.ok(/js\/view\/theater-clearance\.js\?v=clear5/.test(html), 'theater-clearance cache-bust clear5');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
     assert.ok(/css\/style\.css\?v=clear4/.test(html), 'style cache-bust clear4');
     const overlayAt = html.indexOf('id="theater-clearance"');
@@ -46,8 +46,8 @@ function testScript() {
     assert.strictEqual(lines[1], 'ENTER THE THEATER');
     assert.ok(!/\./.test(text), 'no periods');
     assert.strictEqual((lines[1].match(/^ */) || [''])[0].length, 0, 'second line has no leading spaces');
-    assert.ok(/TYPE_MS = 1000/.test(src), 'types both lines in 1s');
-    assert.ok(/HOLD_MS = 1000/.test(src), 'holds full text 1s');
+    assert.ok(/TYPE_MS = 2000/.test(src), 'types both lines in 2s');
+    assert.ok(/HOLD_MS = 2000/.test(src), 'holds full text 2s');
     const css = read('css/style.css');
     const overlayCss = css.slice(css.indexOf('#theater-clearance'));
     assert.ok(/pointer-events:\s*none/.test(overlayCss), 'overlay does not capture clicks');
@@ -93,17 +93,17 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=clear4');
+        html = await httpGet(base + '/?v=clear5');
     } catch (err) {
         console.log('theater-clearance-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(/id="theater-clearance"/.test(html.body), 'live overlay');
-    assert.ok(/js\/view\/theater-clearance\.js\?v=clear4/.test(html.body), 'live clearance cache-bust');
+    assert.ok(/js\/view\/theater-clearance\.js\?v=clear5/.test(html.body), 'live clearance cache-bust');
     assert.ok(/family=Rubik\+Glitch/.test(html.body), 'live HTML loads Rubik Glitch');
     assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html.body), 'live GUN cache-bust kept');
-    const js = await httpGet(base + '/js/view/theater-clearance.js?v=clear4');
+    const js = await httpGet(base + '/js/view/theater-clearance.js?v=clear5');
     assert.strictEqual(js.status, 200, 'theater-clearance.js 200');
     assert.ok(js.body.indexOf('AIRSPACE CLEARANCE GRANTED\\nENTER THE THEATER') >= 0, 'live serves both lines');
     assert.ok(!/GRANTED\./.test(js.body) && !/THEATER\./.test(js.body), 'live has no periods');

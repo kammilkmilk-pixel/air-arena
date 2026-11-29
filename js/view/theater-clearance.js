@@ -1,8 +1,8 @@
 // theater-clearance.js — typewriter intro when the battlefield first appears
 (function initTheaterClearance(root) {
     const TEXT = 'AIRSPACE CLEARANCE GRANTED\nENTER THE THEATER';
-    const TYPE_MS = 1000;
-    const HOLD_MS = 1000;
+    const TYPE_MS = 2000;
+    const HOLD_MS = 2000;
     const FADE_MS = 200;
     const ROOT_ID = 'theater-clearance';
     const TEXT_ID = 'theater-clearance-text';
