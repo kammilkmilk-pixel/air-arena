@@ -237,7 +237,7 @@ function updateLcosWeaponTag(team, opts = {}) {
             }
         }
     } else {
-        name = '準星';
+        name = 'GUN';
         const hot = !!(GameContext.stateMachine
             && typeof GameContext.stateMachine.isGunOverheated === 'function'
             && GameContext.stateMachine.isGunOverheated(team.id));
