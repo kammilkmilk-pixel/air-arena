@@ -34,7 +34,7 @@ function testMarkupAndFill() {
     assert.ok(versionAt > titleAt, 'version sits after 目錄 title');
     const between = html.slice(titleAt, versionAt);
     assert.ok(!/match-setup-section/.test(between), 'version is directly under 目錄, before catalog sections');
-    assert.ok(/css\/style\.css\?v=clear1/.test(html), 'style cache-bust clear1');
+    assert.ok(/css\/style\.css\?v=clear2/.test(html), 'style cache-bust clear2');
     assert.ok(/js\/core\/config\.js\?v=boot1/.test(html), 'config cache-bust boot1');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
 

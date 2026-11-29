@@ -1,14 +1,14 @@
 // theater-clearance.js — typewriter intro when the battlefield first appears
 (function initTheaterClearance(root) {
     const TEXT = 'AIRSPACE CLEARANCE GRANTED.\n            ENTER THE THEATER.';
-    const CHAR_MS = 42;
-    const HOLD_MS = 1800;
-    const FADE_MS = 420;
+    const TYPE_MS = 1000;
+    const HOLD_MS = 1000;
+    const FADE_MS = 200;
     const ROOT_ID = 'theater-clearance';
     const TEXT_ID = 'theater-clearance-text';
     const CARET = '\u258c';
 
-    let charTimer = null;
+    let charRaf = null;
     let holdTimer = null;
     let hideTimer = null;
     let index = 0;
@@ -22,9 +22,9 @@
     }
 
     function clearTimers() {
-        if (charTimer) {
-            clearInterval(charTimer);
-            charTimer = null;
+        if (charRaf) {
+            cancelAnimationFrame(charRaf);
+            charRaf = null;
         }
         if (holdTimer) {
             clearTimeout(holdTimer);
@@ -81,19 +81,24 @@
         overlay.classList.add('is-on');
         overlay.setAttribute('aria-hidden', 'false');
         paint(false);
-        charTimer = setInterval(() => {
-            index += 1;
-            if (index >= TEXT.length) {
+        const started = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        function step(now) {
+            const elapsed = now - started;
+            if (elapsed >= TYPE_MS) {
+                index = TEXT.length;
                 finishAndHold();
                 return;
             }
+            index = Math.round((elapsed / TYPE_MS) * TEXT.length);
             paint(false);
-        }, CHAR_MS);
+            charRaf = requestAnimationFrame(step);
+        }
+        charRaf = requestAnimationFrame(step);
     }
 
     root.AirArenaTheaterClearance = {
         TEXT: TEXT,
-        CHAR_MS: CHAR_MS,
+        TYPE_MS: TYPE_MS,
         HOLD_MS: HOLD_MS,
         play: play,
         cancel: cancel

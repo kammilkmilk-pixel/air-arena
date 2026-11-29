@@ -2688,23 +2688,21 @@ body.is-split-panes #tactical-computer-module {
     inset: 0;
     z-index: 9400;
     display: none;
+    align-items: center;
+    justify-content: center;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.42s ease-out;
+    transition: opacity 0.2s ease-out;
 }
 #theater-clearance.is-on {
-    display: block;
+    display: flex;
     opacity: 1;
 }
 #theater-clearance.is-leaving {
-    display: block;
+    display: flex;
     opacity: 0;
 }
 #theater-clearance-text {
-    position: absolute;
-    top: 34%;
-    left: 50%;
-    transform: translateX(-50%);
     margin: 0;
     padding: 0;
     font-family: "Courier New", Courier, "American Typewriter", ui-monospace, monospace;
