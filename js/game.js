@@ -27,8 +27,9 @@ function createExhaust() {
     const outerMat = new THREE.MeshBasicMaterial({ map: outerTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
     
     const flameLength = 2.0;
-    const geoOuter = new THREE.CylinderGeometry(0.12, 0.05, flameLength, 16, 32, true);
-    const geoInner = new THREE.CylinderGeometry(0.06, 0.02, flameLength, 16, 32, true);
+    const flameRadiusScale = 0.5;
+    const geoOuter = new THREE.CylinderGeometry(0.12 * flameRadiusScale, 0.05 * flameRadiusScale, flameLength, 16, 32, true);
+    const geoInner = new THREE.CylinderGeometry(0.06 * flameRadiusScale, 0.02 * flameRadiusScale, flameLength, 16, 32, true);
     
     function applyFlameGradient(geo, length) {
         const count = geo.attributes.position.count; const colors = new Float32Array(count * 3); const pos = geo.attributes.position;
