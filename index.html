@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2300bcd4' width='16' height='16'/%3E%3C/svg%3E">
     <title>ACTIVE THEATER</title>
-    <link rel="stylesheet" href="css/style.css?v=boot1">
+    <link rel="stylesheet" href="css/style.css?v=boot2">
 </head>
 <body class="theme-red startup-lock">
     <!-- 1. Boot splash (QR + language + Enter) then catalog / match-setup -->
@@ -13,12 +13,24 @@
         <div id="startup-scroll">
             <div id="startup-shell">
                 <div id="boot-splash">
-                    <img id="boot-qr" src="assets/interface/qr-code.png?v=boot1" alt="QR 碼" width="280" height="280">
-                    <div id="boot-lang" class="boot-lang" role="group" data-i18n-aria="boot.langAria" aria-label="語言">
-                        <button type="button" class="boot-lang-btn is-active" data-lang="zh" aria-pressed="true">中</button>
-                        <button type="button" class="boot-lang-btn" data-lang="en" aria-pressed="false">英</button>
+                    <div class="boot-frame">
+                        <span class="boot-corner boot-corner-tl" aria-hidden="true"></span>
+                        <span class="boot-corner boot-corner-tr" aria-hidden="true"></span>
+                        <span class="boot-corner boot-corner-bl" aria-hidden="true"></span>
+                        <span class="boot-corner boot-corner-br" aria-hidden="true"></span>
+                        <header class="boot-title" aria-label="ACTIVE THEATER">
+                            <div class="boot-title-en">ACTIVE THEATER</div>
+                            <div class="boot-title-zh">戰術空域</div>
+                        </header>
+                        <div class="boot-qr-frame">
+                            <img id="boot-qr" src="assets/interface/qr-code.png?v=boot2" alt="QR 碼" width="280" height="280">
+                        </div>
+                        <div id="boot-lang" class="boot-lang" role="group" data-i18n-aria="boot.langAria" aria-label="語言">
+                            <button type="button" class="boot-lang-btn is-active" data-lang="zh" aria-pressed="true">中</button>
+                            <button type="button" class="boot-lang-btn" data-lang="en" aria-pressed="false">英</button>
+                        </div>
+                        <button type="button" id="btn-boot-enter" class="boot-enter-btn" data-i18n="boot.enter">進入</button>
                     </div>
-                    <button type="button" id="btn-boot-enter" class="boot-enter-btn" data-i18n="boot.enter">進入</button>
                 </div>
                 <div id="match-setup-panel" hidden>
                     <div class="match-setup-title" id="match-setup-title" data-i18n="catalog.title">目錄</div>
@@ -376,7 +388,6 @@
                 <span class="ghost-handle-stat-v" id="ops-val-ap">0</span>
             </div>
         </div>
-        <div id="ghost-steer-role" class="ghost-steer-role">搖桿</div>
         <div id="ghost-steer-meta" class="ghost-steer-meta">
             <div id="ghost-steer-alt" class="ghost-steer-alt">ALT —</div>
             <div id="ghost-steer-thr" class="ghost-steer-thr">THR —</div>
@@ -649,7 +660,7 @@
 
     <!-- 模組化遊戲組件 -->
     <script src="js/core/config.js?v=boot1"></script>
-    <script src="js/core/locale.js?v=boot1"></script>
+    <script src="js/core/locale.js?v=boot2"></script>
     <script src="js/core/combat-airspace.js"></script>
     <script src="js/core/arena-envelope.js"></script>
     <script src="js/ai/weapon-envelope.js"></script>
@@ -710,7 +721,7 @@
     <script src="js/view/replay-hud.js?v=rhud1"></script>
     <script src="js/view/ops-radial-ui.js?v=salvo2"></script>
     <script src="js/view/ui.js?v=boot1"></script>
-    <script src="js/view/hover-help.js?v=salvo2"></script>
+    <script src="js/view/hover-help.js?v=boot2"></script>
     <script src="js/core/batch-ai-run.js"></script>
     <script src="js/game.js?v=rhud1"></script>
 </body>

@@ -26,18 +26,22 @@ function testMarkup() {
     assert.ok(/id="startup-screen"[^>]*class="is-boot"/.test(html), 'startup screen starts in is-boot');
     assert.ok(!/class="is-entering"/.test(html), 'HTML does not start in is-entering');
 
+    const titleAt = html.indexOf('class="boot-title-en"');
+    const subAt = html.indexOf('class="boot-title-zh"');
     const qrAt = html.indexOf('id="boot-qr"');
     const langAt = html.indexOf('id="boot-lang"');
     const enterAt = html.indexOf('id="btn-boot-enter"');
     const catalogAt = html.indexOf('id="match-setup-title"');
-    assert.ok(qrAt > 0, 'boot QR present');
+    assert.ok(titleAt > 0 && html.indexOf('ACTIVE THEATER', titleAt) > 0, 'ACTIVE THEATER splash title');
+    assert.ok(subAt > titleAt && html.indexOf('戰術空域', subAt) > 0, '戰術空域 under English title');
+    assert.ok(qrAt > subAt, 'QR sits below the two-line title');
     assert.ok(langAt > qrAt, 'language control sits below QR');
     assert.ok(enterAt > langAt, 'Enter sits below language');
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
-    assert.ok(/assets\/interface\/qr-code\.png\?v=boot1/.test(html), 'QR src is qr-code.png with cache-bust');
+    assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=boot1/.test(html), 'style cache-bust boot1');
-    assert.ok(/js\/core\/locale\.js\?v=boot1/.test(html), 'locale cache-bust boot1');
+    assert.ok(/css\/style\.css\?v=boot2/.test(html), 'style cache-bust boot2');
+    assert.ok(/js\/core\/locale\.js\?v=boot2/.test(html), 'locale cache-bust boot2');
     assert.ok(/js\/view\/ui\.js\?v=boot1/.test(html), 'ui cache-bust boot1');
 }
 
@@ -82,6 +86,8 @@ function testCss() {
     assert.ok(!/垂直空域/.test(css), 'style.css has no 垂直空域');
     assert.ok(/#startup-screen\.is-boot/.test(css), 'boot splash CSS');
     assert.ok(/#boot-qr/.test(css), 'QR image CSS');
+    assert.ok(/\.boot-title-en/.test(css) && /\.boot-title-zh/.test(css), 'two-line title CSS');
+    assert.ok(/\.boot-frame/.test(css), 'HUD boot frame');
 }
 
 function httpGet(url) {
@@ -106,7 +112,7 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=boot1');
+        html = await httpGet(base + '/?v=boot2');
     } catch (err) {
         console.log('boot-splash-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
@@ -115,14 +121,15 @@ async function testLiveServer() {
     assert.ok(/<title>ACTIVE THEATER<\/title>/.test(html.body), 'live title ACTIVE THEATER');
     assert.ok(/id="boot-qr"/.test(html.body), 'live boot QR');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live Enter');
-    assert.ok(/js\/core\/locale\.js\?v=boot1/.test(html.body), 'live locale cache-bust');
+    assert.ok(/js\/core\/locale\.js\?v=boot2/.test(html.body), 'live locale cache-bust');
+    assert.ok(/boot-title-en/.test(html.body) && /戰術空域/.test(html.body), 'live splash has two-line title');
     assert.ok(/class="is-boot"/.test(html.body), 'live starts on boot splash');
 
-    const qr = await httpGet(base + '/assets/interface/qr-code.png?v=boot1');
+    const qr = await httpGet(base + '/assets/interface/qr-code.png?v=boot2');
     assert.strictEqual(qr.status, 200, 'live QR image 200');
     assert.ok(qr.buf.length > 100, 'live QR has bytes');
 
-    const locale = await httpGet(base + '/js/core/locale.js?v=boot1');
+    const locale = await httpGet(base + '/js/core/locale.js?v=boot2');
     assert.strictEqual(locale.status, 200, 'locale.js 200');
     assert.ok(/airArenaLocale/.test(locale.body), 'live locale storage key');
     assert.ok(/ACTIVE THEATER/.test(locale.body), 'live locale product title');

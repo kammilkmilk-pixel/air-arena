@@ -89,7 +89,9 @@
             'challenge.city-2v2.name': '城區 2v2',
             'challenge.city-2v2.hint': '2v2 · 城區 · 陣營全滅。',
             'challenge.survive-t80.name': '存活挑戰 T80',
-            'challenge.survive-t80.hint': '2v2 城區，撐到第 80 回合仍有己方存活（提示條件，尚未強制裁判）。'
+            'challenge.survive-t80.hint': '2v2 城區，撐到第 80 回合仍有己方存活（提示條件，尚未強制裁判）。',
+            'help.joystickZone': '拖曳搖桿改變機頭指向。畫面中央的操縱環做同一件事：中心點改指向，外圈調油門，左右握把上下拖來滾轉。',
+            'help.ghostSteer': '拖曳中心點改變機頭指向。外圈拖曳調油門。左右握把上下拖來滾轉。座艙底部的搖桿做同一件事。'
         },
         en: {
             'boot.enter': 'ENTER',
@@ -170,7 +172,9 @@
             'challenge.city-2v2.name': 'City 2v2',
             'challenge.city-2v2.hint': '2v2 · city · faction wipe.',
             'challenge.survive-t80.name': 'Survive T80',
-            'challenge.survive-t80.hint': '2v2 city: still have a living teammate at turn 80 (hint only; not enforced).'
+            'challenge.survive-t80.hint': '2v2 city: still have a living teammate at turn 80 (hint only; not enforced).',
+            'help.joystickZone': 'Drag the stick to aim the nose. The ring in the middle of the screen does the same: center aims, outer ring is throttle, side grips bank.',
+            'help.ghostSteer': 'Drag the center to aim the nose. Drag the outer ring for throttle. Drag the side grips up or down to bank. The cockpit stick does the same.'
         }
     };
 

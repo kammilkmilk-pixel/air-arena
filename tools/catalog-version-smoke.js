@@ -34,7 +34,7 @@ function testMarkupAndFill() {
     assert.ok(versionAt > titleAt, 'version sits after 目錄 title');
     const between = html.slice(titleAt, versionAt);
     assert.ok(!/match-setup-section/.test(between), 'version is directly under 目錄, before catalog sections');
-    assert.ok(/css\/style\.css\?v=boot1/.test(html), 'style cache-bust boot1');
+    assert.ok(/css\/style\.css\?v=boot2/.test(html), 'style cache-bust boot2');
     assert.ok(/js\/core\/config\.js\?v=boot1/.test(html), 'config cache-bust boot1');
     assert.ok(/js\/view\/ui\.js\?v=boot1/.test(html), 'ui cache-bust boot1');
 
@@ -64,7 +64,7 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=boot1');
+        html = await httpGet(base + '/?v=boot2');
     } catch (err) {
         console.log('catalog-version-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
