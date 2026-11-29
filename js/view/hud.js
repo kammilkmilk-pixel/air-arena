@@ -177,9 +177,13 @@ function updateLcosWeaponTag(team, opts = {}) {
             : (team.rocketFuze === 'impact' ? 'impact' : 'vt');
         name = fuze === 'impact' ? 'RKT·IMP ⇄' : 'RKT·VT ⇄';
         const pods = (typeof AirArenaRocket !== 'undefined') ? AirArenaRocket.teamRocketPylons(team) : [];
-        const armedPod = pods.find((p) => p.state === 'armed') || null;
-        const ammo = armedPod && typeof AirArenaRocket !== 'undefined'
-            ? AirArenaRocket.ensurePodAmmo(armedPod) : 0;
+        const firing = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.firingPods === 'function')
+            ? AirArenaRocket.firingPods(team)
+            : pods.filter((p) => p && p.state === 'armed' && (p.ammo || 0) > 0);
+        const ammoParts = firing.map((p) => (typeof AirArenaRocket !== 'undefined'
+            ? AirArenaRocket.ensurePodAmmo(p)
+            : (Number(p.ammo) || 0)));
+        const ammo = ammoParts.length ? Math.max.apply(null, ammoParts) : 0;
         const anyAmmo = pods.some((p) => (typeof AirArenaRocket !== 'undefined' ? AirArenaRocket.ensurePodAmmo(p) : (p.ammo || 0)) > 0);
         const queued = !!(team.wpnQueued && team.queuedAction === 'rocket');
         const salvoN = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamSalvoCount === 'function')
@@ -188,7 +192,7 @@ function updateLcosWeaponTag(team, opts = {}) {
         if (!anyAmmo) {
             status = '彈盡';
             tone = 'bad';
-        } else if (!armedPod || ammo <= 0) {
+        } else if (!firing.length || ammo <= 0) {
             status = '未通電';
             tone = 'bad';
         } else if (fuze === 'impact') {
@@ -228,7 +232,7 @@ function updateLcosWeaponTag(team, opts = {}) {
                 status = '未進射程';
                 tone = 'idle';
             } else {
-                status = `就緒 ${ammo}發×${salvoN}`;
+                status = `就緒 ${ammoParts.join('+')}發×${salvoN}`;
                 tone = 'ready';
             }
         }

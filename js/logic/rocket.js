@@ -256,6 +256,11 @@
         return Number(pylon.ammo);
     }
 
+    /**
+     * Optional: arm every nest that still has its own magazine.
+     * Humans pick nests with pylon clicks — do not call this from setWeaponMode.
+     * AI uses it when it queues rockets.
+     */
     function armRocketPylons(team) {
         teamRocketPylons(team).forEach((p) => {
             ensurePodAmmo(p);
@@ -1183,18 +1188,26 @@
     function rocketTrailSoftMap() {
         if (Rocket._trailSoftMap) return Rocket._trailSoftMap;
         if (typeof document === 'undefined' || typeof THREE === 'undefined' || !THREE.CanvasTexture) return null;
+        const W = 64;
+        const H = 64;
         const canvas = document.createElement('canvas');
-        canvas.width = 64;
-        canvas.height = 16;
+        canvas.width = W;
+        canvas.height = H;
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
-        const img = ctx.createImageData(64, 16);
-        for (let y = 0; y < 16; y++) {
-            for (let x = 0; x < 64; x++) {
-                const u = (x + 0.5) / 64;
+        const img = ctx.createImageData(W, H);
+        // CanvasTexture flipY: UV v=0 samples the canvas bottom (nozzle); v=1 is the top (tail).
+        for (let y = 0; y < H; y++) {
+            const v = 1 - (y + 0.5) / H;
+            const tailFade = v < 0.22
+                ? 1
+                : Math.pow(Math.max(0, 1 - (v - 0.22) / 0.78), 1.85);
+            const sharpness = 1.8 + 5.4 * (1 - v);
+            for (let x = 0; x < W; x++) {
+                const u = (x + 0.5) / W;
                 const d = Math.abs(u - 0.5) * 2;
-                const a = Math.exp(-d * d * 5.4);
-                const i = (y * 64 + x) * 4;
+                const a = Math.exp(-d * d * sharpness) * tailFade;
+                const i = (y * W + x) * 4;
                 img.data[i] = 255;
                 img.data[i + 1] = 255;
                 img.data[i + 2] = 255;
@@ -1219,7 +1232,7 @@
         const map = rocketTrailSoftMap();
         return new THREE.MeshBasicMaterial({
             map: map || undefined,
-            color: 0xffffff, transparent: true, opacity: 0.78,
+            color: 0xffffff, transparent: true, opacity: 0.9,
             blending, depthWrite: false, side: THREE.DoubleSide, vertexColors: true
         });
     }
@@ -1324,6 +1337,7 @@
         mesh.frustumCulled = false;
         mesh.userData.maxPts = n;
         mesh.userData.softTrail = true;
+        mesh.userData.tailFeather = true;
         mesh.visible = false;
         return mesh;
     }
@@ -1380,7 +1394,7 @@
             const q = tr.quat;
             const nozzlePos = tr.pos.clone().add(nozzle.clone().applyQuaternion(q));
             const life = h / Math.max(1, maxPts - 1);
-            const width = 0.055 + life * 0.42;
+            const width = 0.05 + life * 0.58;
             const toCam = new THREE.Vector3().subVectors(camera.position, nozzlePos).normalize();
             const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
             let right = new THREE.Vector3().crossVectors(fwd, toCam);
@@ -1513,7 +1527,7 @@
 
                 let mesh = Rocket._flightMeshes[trackId];
                 // Rebuild pre-aft / pre-white meshes.
-                if (mesh && (!mesh.userData.nozzleOffset || !mesh.userData.bodyPaintedWhite || !(mesh.userData.smoke && mesh.userData.smoke.userData.softTrail))) {
+                if (mesh && (!mesh.userData.nozzleOffset || !mesh.userData.bodyPaintedWhite || !(mesh.userData.smoke && mesh.userData.smoke.userData.softTrail && mesh.userData.smoke.userData.tailFeather))) {
                     scene.remove(mesh);
                     if (mesh.userData.smoke) scene.remove(mesh.userData.smoke);
                     delete Rocket._flightMeshes[trackId];

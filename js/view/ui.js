@@ -3738,24 +3738,34 @@ function updateDashboardUI(teamObj) {
                 const pods = (typeof AirArenaRocket !== 'undefined')
                     ? AirArenaRocket.teamRocketPylons(teamObj)
                     : [];
-                const armedPod = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.firingPod === 'function')
-                    ? AirArenaRocket.firingPod(teamObj)
-                    : pods.find((p) => p.state === 'armed');
-                const ammo = armedPod && typeof AirArenaRocket !== 'undefined'
-                    ? AirArenaRocket.ensurePodAmmo(armedPod)
-                    : 0;
+                const firing = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.firingPods === 'function')
+                    ? AirArenaRocket.firingPods(teamObj)
+                    : pods.filter((p) => p && p.state === 'armed' && (p.ammo || 0) > 0);
                 const defaultPodMax = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketRoundsPerPod === 'function')
                     ? CONFIG.getRocketRoundsPerPod() : 9;
-                const max = (armedPod && armedPod.ammoMax) || defaultPodMax;
+                const ammoLabel = firing.length
+                    ? firing.map((p) => {
+                        const n = (typeof AirArenaRocket !== 'undefined')
+                            ? AirArenaRocket.ensurePodAmmo(p)
+                            : (Number(p.ammo) || 0);
+                        const max = Number(p.ammoMax) || defaultPodMax;
+                        return `${n}/${max}`;
+                    }).join(' · ')
+                    : `0/${defaultPodMax}`;
+                const ammo = firing.length
+                    ? Math.max.apply(null, firing.map((p) => (typeof AirArenaRocket !== 'undefined'
+                        ? AirArenaRocket.ensurePodAmmo(p)
+                        : (Number(p.ammo) || 0))))
+                    : 0;
                 const salvo = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamSalvoCount === 'function')
                     ? AirArenaRocket.getTeamSalvoCount(teamObj, ammo)
                     : Math.min(3, ammo || 3);
                 const fuze = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamFuzeMode === 'function')
                     ? AirArenaRocket.getTeamFuzeMode(teamObj)
                     : (teamObj.rocketFuze === 'impact' ? 'impact' : 'vt');
-                wpnName = `火箭 ${fuze === 'impact' ? 'IMP' : 'VT'} ${ammo}/${max}`;
+                wpnName = `火箭 ${fuze === 'impact' ? 'IMP' : 'VT'} ${ammoLabel}`;
                 if (teamObj.wpnQueued && teamObj.queuedAction === 'rocket') statusText = `[齊射×${salvo}]`;
-                else statusText = (armedPod && armedPod.state === 'armed' && ammo > 0) ? '[就緒]' : '[未通電]';
+                else statusText = firing.length ? '[就緒]' : '[未通電]';
             } else if (teamObj.weapon === 'missile') {
                 wpnName = liveType === 'fox1' ? 'FOX-1' : 'FOX-2';
                 if (teamObj.wpnQueued) { statusText = '[已排程]'; }

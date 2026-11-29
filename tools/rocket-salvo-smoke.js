@@ -83,8 +83,16 @@ assert.ok(/commitHot \? 0xff0055 : \(enclosed \? 0xd0d0d0/.test(rocketSrc), '3D 
 assert.ok(!/showCommitX/.test(rocketSrc), '3D VT disc has no commit X');
 assert.ok(/function rocketTrailColor/.test(rocketSrc), 'trail yellow-brown then black smoke');
 assert.ok(/function rocketTrailSoftMap/.test(rocketSrc), 'soft/smoky trail map');
+assert.ok(/tailFade/.test(rocketSrc), 'trail tail feathers out (not uniform)');
+assert.ok(/tailFeather/.test(rocketSrc), 'trail rebuilds with tail feather map');
 assert.ok(/flightTrailPts: 16/.test(fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8')), 'short exhaust ribbon');
 assert.ok(!/armExclusivePod/.test(rocketSrc), 'nests may be armed together');
+
+const smSrc = fs.readFileSync(path.join(__dirname, '../js/core/state-machine.js'), 'utf8');
+assert.ok(!/if \(t\.weapon === 'rocket'\) AirArenaRocket\.armRocketPylons/.test(smSrc),
+    'entering rocket mode must not mass-arm both nests');
+assert.ok(/t\.aiEnabled && typeof AirArenaRocket !== 'undefined' && AirArenaRocket\.armRocketPylons/.test(smSrc),
+    'AI may still arm nests when it queues rockets');
 
 const dual = {
     id: 'red',
@@ -95,8 +103,9 @@ const dual = {
         { id: 4, weaponType: 'rocket', state: 'standby', ammo: 9, ammoMax: 9 }
     ]
 };
+assert.strictEqual(R.firingPods(dual).length, 0, 'standby nests stay unused until clicked');
 R.armRocketPylons(dual);
-assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 2, 'rocket mode may arm both nests');
+assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 2, 'armRocketPylons may arm both (optional)');
 assert.strictEqual(R.firingPods(dual).length, 2);
 assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'magazines stay 9 each — cap is not 18');
 assert.strictEqual(R.getTeamSalvoCount(dual), 9);
@@ -109,5 +118,50 @@ dual.pylons[0].state = 'armed';
 dual.pylons[0].ammo = 9;
 assert.strictEqual(R.firingPods(dual).length, 2, 'both nests may stay armed');
 assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'stepper cap is max remaining among armed nests');
+
+global.THREE = {
+    Vector3: function Vector3() { this.x = 0; this.y = 0; this.z = 0; },
+    Quaternion: function Quaternion() {}
+};
+const oneNest = {
+    id: 'red',
+    aiEnabled: false,
+    weapon: 'rocket',
+    wpnQueued: true,
+    queuedAction: 'rocket',
+    rocketSalvoCount: 3,
+    pylons: [
+        { id: 1, weaponType: 'rocket', state: 'standby', ammo: 9, ammoMax: 9 },
+        { id: 4, weaponType: 'rocket', state: 'armed', ammo: 9, ammoMax: 9 }
+    ],
+    activeRockets: []
+};
+global.teams = { red: oneNest };
+R.processRocketSalvos({ log: {} });
+assert.strictEqual(oneNest.pylons[0].ammo, 9, 'standby nest magazine is independent');
+assert.strictEqual(oneNest.pylons[1].ammo, 6, 'armed nest spent only its own rounds');
+assert.strictEqual(oneNest.activeRockets.length, 3);
+assert.ok(oneNest.activeRockets.every((r) => r.pylonId === 4), 'shots come from the armed nest only');
+
+const split = {
+    id: 'blue',
+    aiEnabled: false,
+    weapon: 'rocket',
+    wpnQueued: true,
+    queuedAction: 'rocket',
+    rocketSalvoCount: 5,
+    pylons: [
+        { id: 1, weaponType: 'rocket', state: 'armed', ammo: 2, ammoMax: 9 },
+        { id: 4, weaponType: 'rocket', state: 'armed', ammo: 9, ammoMax: 9 }
+    ],
+    activeRockets: []
+};
+global.teams = { blue: split };
+R.processRocketSalvos({ log: {} });
+assert.strictEqual(split.pylons[0].ammo, 0, 'short nest empties its own 2');
+assert.strictEqual(split.pylons[0].state, 'empty');
+assert.strictEqual(split.pylons[1].ammo, 4, 'other nest spent 5 from its own magazine');
+assert.strictEqual(split.activeRockets.filter((r) => r.pylonId === 1).length, 2);
+assert.strictEqual(split.activeRockets.filter((r) => r.pylonId === 4).length, 5);
 
 console.log('rocket-salvo-smoke: PASS');

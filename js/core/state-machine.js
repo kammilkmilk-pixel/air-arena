@@ -810,6 +810,9 @@ GameContext.stateMachine = {
                     this.setRocketFuze(teamId, action.rocketFuze);
                 }
                 if (t.weapon !== 'rocket') this.setWeaponMode(teamId, 'rocket');
+                if (t.aiEnabled && typeof AirArenaRocket !== 'undefined' && AirArenaRocket.armRocketPylons) {
+                    AirArenaRocket.armRocketPylons(t);
+                }
                 if (!this.queueAction(teamId, 'rocket')) this.clearQueuedAction(teamId);
             }
             else if (action.queueAction === 'flare') {
@@ -848,8 +851,8 @@ GameContext.stateMachine = {
             else AirArenaBomb.standbyBombPylons(t);
         }
         if (typeof AirArenaRocket !== 'undefined') {
-            if (t.weapon === 'rocket') AirArenaRocket.armRocketPylons(t);
-            else AirArenaRocket.standbyRocketPylons(t);
+            // Simultaneous nest arming is optional. Humans arm each pod via pylon click.
+            if (t.weapon !== 'rocket') AirArenaRocket.standbyRocketPylons(t);
         }
         return true;
     },
@@ -868,8 +871,7 @@ GameContext.stateMachine = {
             else AirArenaBomb.standbyBombPylons(t);
         }
         if (typeof AirArenaRocket !== 'undefined') {
-            if (t.weapon === 'rocket') AirArenaRocket.armRocketPylons(t);
-            else AirArenaRocket.standbyRocketPylons(t);
+            if (t.weapon !== 'rocket') AirArenaRocket.standbyRocketPylons(t);
         }
         return true;
     },
