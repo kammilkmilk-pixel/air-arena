@@ -16,7 +16,7 @@ function testMarkup() {
     const html = read('index.html');
     assert.ok(!/id="ghost-steer-role"/.test(html), 'on-stick 搖桿 label element is gone');
     assert.ok(!/>搖桿</.test(html), 'no 搖桿 text painted on the stick');
-    assert.ok(/js\/view\/hover-help\.js\?v=boot2/.test(html), 'hover-help cache-bust boot2');
+    assert.ok(/js\/view\/hover-help\.js\?v=help1/.test(html), 'hover-help cache-bust help1');
     assert.ok(/css\/style\.css\?v=bootg2/.test(html), 'style cache-bust bootg2');
 }
 
@@ -28,6 +28,17 @@ function testHoverHelp() {
     assert.ok(/#ghost-grab-hit/.test(src), 'center stick grab is a hover target');
     assert.ok(/help\.ghostSteer/.test(src), 'center stick usage string');
     assert.ok(/help\.joystickZone/.test(src), 'cockpit stick usage string');
+    assert.ok(!/座艙底部的搖桿/.test(src), 'help no longer claims a stick under the seat');
+    assert.ok(/瞄準環／準星可以連動操縱環/.test(src), 'help says aiming ring drives the control ring');
+}
+
+function testLocaleCopy() {
+    const src = read('js/core/locale.js');
+    assert.ok(!/座艙底部的搖桿/.test(src), 'locale zh has no under-seat stick');
+    assert.ok(!/The cockpit stick does the same/.test(src), 'locale en has no cockpit-stick claim');
+    assert.ok(!/Drag the stick to aim the nose/.test(src), 'locale en joystick hover is not stick-under-seat');
+    assert.ok(/瞄準環／準星可以連動操縱環/.test(src), 'locale zh: aiming ring drives control ring');
+    assert.ok(/aiming ring \/ reticle can drive/.test(src), 'locale en: aiming ring drives control ring');
 }
 
 function testCssHidesRole() {
@@ -62,8 +73,8 @@ async function testLiveServer() {
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(!/id="ghost-steer-role"/.test(html.body), 'live HTML has no on-stick 搖桿 label');
-    assert.ok(/hover-help\.js\?v=boot2/.test(html.body), 'live hover-help cache-bust');
-    const help = await httpGet(base + '/js/view/hover-help.js?v=boot2');
+    assert.ok(/hover-help\.js\?v=help1/.test(html.body), 'live hover-help cache-bust');
+    const help = await httpGet(base + '/js/view/hover-help.js?v=help1');
     assert.strictEqual(help.status, 200, 'hover-help.js 200');
     assert.ok(/#joystick-zone/.test(help.body) && /DELAY_MS = 1000/.test(help.body),
         'live hover-help wires stick + 1s delay');
@@ -73,6 +84,7 @@ async function testLiveServer() {
 (async function main() {
     testMarkup();
     testHoverHelp();
+    testLocaleCopy();
     testCssHidesRole();
     const live = await testLiveServer();
     console.log('joystick-hover-smoke: PASS' + (live ? ' (live :8080)' : ' (files only)'));
