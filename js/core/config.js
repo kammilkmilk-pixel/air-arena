@@ -264,7 +264,9 @@ const CONFIG = {
             sparkPower: 0.7,
             maxFlightSteps: 220,
             /**
-             * Flying visual: FOX missile mesh at 1/3 of in-flight missile body scale (2.5 → ≈0.833).
+             * Flying visual: multiply the unit-normalized store scale (fox2.model.scale 0.3)
+             * by this (1/3 of in-flight FOX-2 missile body scale 2.5 → ≈0.833).
+             * Must multiplyScalar, not scale.set — ATAroocket.glb native size ≠ fox_two.glb.
              * Pod muzzle flame sits inside the nest, slightly aft of the rail.
              */
             flightBodyScale: 0.833,

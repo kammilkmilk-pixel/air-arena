@@ -81,6 +81,10 @@ assert.ok(/ATAroocket\.glb/.test(fs.readFileSync(path.join(__dirname, '../js/cor
     'rocket mesh is ATAroocket.glb');
 assert.ok(/if \(typeof rocketMeshBase !== 'undefined' && rocketMeshBase\) \{\s*body = rocketMeshBase\.clone\(\)/.test(rocketSrc),
     'in-flight rocket prefers ATAroocket over FOX-2 mesh');
+assert.ok(/body\.scale\.multiplyScalar\(bodyScale\)/.test(rocketSrc),
+    'flightBodyScale multiplies store scale so ATAroocket matches FOX-2 world size');
+assert.ok(!/body\.scale\.set\(bodyScale, bodyScale, bodyScale\)/.test(rocketSrc),
+    'does not overwrite unit-normalized store scale');
 assert.ok(!/intensity = 0\.45 \+ 0\.25 \* Math\.sin/.test(rocketSrc), 'no nest idle glow at commit');
 assert.ok(/Nest flame waits for actual launch/.test(rocketSrc), 'flame comment documents launch-only');
 assert.ok(/commitHot \? 0xff0055 : \(enclosed \? 0xd0d0d0/.test(rocketSrc), '3D VT ring darker white until ENT');

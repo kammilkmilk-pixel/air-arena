@@ -1365,12 +1365,14 @@
         if (typeof rocketMeshBase !== 'undefined' && rocketMeshBase) {
             body = rocketMeshBase.clone();
             body.traverse((c) => { if (c.isMesh) c.visible = true; });
-            body.scale.set(bodyScale, bodyScale, bodyScale);
+            // Multiply the unit-normalized store scale (do not overwrite — ATAroocket.glb
+            // native size is ~183 units, FOX-2 is ~0.25; set(0.833) made a 152 m body).
+            body.scale.multiplyScalar(bodyScale);
             paintRocketBodyWhite(body);
         } else if (typeof missileMeshBase !== 'undefined' && missileMeshBase) {
             body = missileMeshBase.clone();
             body.traverse((c) => { if (c.isMesh) c.visible = true; });
-            body.scale.set(bodyScale, bodyScale, bodyScale);
+            body.scale.multiplyScalar(bodyScale);
             paintRocketBodyWhite(body);
         } else {
             body = new THREE.Mesh(
