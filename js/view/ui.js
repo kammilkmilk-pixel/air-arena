@@ -808,6 +808,7 @@ function uiBindNetplayControlsOnce() {
         }
         uiSetNetStatus(text, kind);
         uiRefreshNetReconnectBtn();
+        if (typeof uiPaintNetplayPlanLine === 'function') uiPaintNetplayPlanLine(d.status);
     });
 
     window.addEventListener('AirArenaNetplayMatchConfig', () => {
@@ -819,12 +820,12 @@ function uiBindNetplayControlsOnce() {
     const modeSel = document.getElementById('match-net-mode');
     if (modeSel) {
         try {
-            const pref = sessionStorage.getItem('aa-net-cloud') === '1'
-                || new URLSearchParams(window.location.search || '').get('cloud') === '1';
-            if (pref) modeSel.value = 'cloud';
-            else if (window.AirArenaNetplay && AirArenaNetplay.isCloudConfigured
-                && AirArenaNetplay.isCloudConfigured()) {
-                // Keep LAN default; user opts into cloud.
+            const stored = sessionStorage.getItem('aa-net-cloud');
+            const urlCloud = new URLSearchParams(window.location.search || '').get('cloud') === '1';
+            const configured = !!(window.AirArenaNetplay && AirArenaNetplay.isCloudConfigured
+                && AirArenaNetplay.isCloudConfigured());
+            if (urlCloud || stored === '1' || (stored !== '0' && configured)) {
+                modeSel.value = 'cloud';
             }
         } catch (_) { /* ignore */ }
         modeSel.addEventListener('change', () => uiApplyNetplayModeUi());
@@ -1888,7 +1889,7 @@ function toggleReadyState(teamId) {
         if (net && net.shouldInterceptReady && net.shouldInterceptReady(teamId)) {
             net.captureAndSendLocalIntent(teamId);
             if (net.isGuest && net.isGuest()) {
-                uiShowComputingOverlay('等待房主結算…');
+                uiShowComputingOverlay('等對方按交戰開始');
                 uiSetComputeSub('已送出指令');
             }
             return;
@@ -4380,6 +4381,23 @@ window.uiToggleWeaponFireQueue = uiToggleWeaponFireQueue;
 // ----------------------------------------------------------------------------
 // Event Bus: EnginePhaseChanged (ui.js 結構整理：事件處理邏輯抽成函式)
 // ----------------------------------------------------------------------------
+function uiNetplayWaitingLine(status) {
+    const net = window.AirArenaNetplay;
+    if (!net || !net.isActive || !net.isActive() || !net.isEngaged || !net.isEngaged()) return '';
+    const s = String(status || (net.getStatus && net.getStatus()) || '');
+    if (/等待對手|等待房主|本機已 Ready|已送出指令/.test(s)) return '等對方按交戰開始';
+    return '拖黃點轉向，兩邊按交戰開始才會飛';
+}
+function uiPaintNetplayPlanLine(status) {
+    if (typeof GameContext !== 'undefined' && (GameContext.isAnimating() || GameContext.isReplayMode())) return;
+    const line = uiNetplayWaitingLine(status);
+    if (!line) return;
+    const rep = document.getElementById('replay-status');
+    if (!rep) return;
+    rep.innerText = line;
+    rep.style.color = '#ffeb3b';
+}
+
 function uiOnEnginePhaseChanged(e) {
     const data = e.detail;
     let dashboard = document.getElementById('ui-dashboard');
@@ -4422,7 +4440,16 @@ function uiOnEnginePhaseChanged(e) {
                 break;
             }
             if(repStatus) { repStatus.innerText = "狀態: 戰術規劃中"; repStatus.style.color = "#aaa"; }
-            uiShowPhaseBanner(`ROUND ${data.turn}<br><span style="font-size: 20px; color: #eee; letter-spacing: 4px; text-shadow: 2px 2px 4px #000;">戰術規劃階段</span>`);
+            const netPlan = uiNetplayWaitingLine();
+            if (netPlan) {
+                if (repStatus) {
+                    repStatus.innerText = netPlan;
+                    repStatus.style.color = '#ffeb3b';
+                }
+                uiShowPhaseBanner(`ROUND ${data.turn}<br><span style="font-size: 20px; color: #eee; letter-spacing: 4px; text-shadow: 2px 2px 4px #000;">${netPlan}</span>`);
+            } else {
+                uiShowPhaseBanner(`ROUND ${data.turn}<br><span style="font-size: 20px; color: #eee; letter-spacing: 4px; text-shadow: 2px 2px 4px #000;">戰術規劃階段</span>`);
+            }
             if (typeof uiForceHumanControlView === 'function') uiForceHumanControlView();
             else uiSyncSelectionChrome(uiCurrentTeamId());
             if (uiAreBothTeamsAI()) {

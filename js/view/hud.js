@@ -237,7 +237,7 @@ function updateLcosWeaponTag(team, opts = {}) {
             }
         }
     } else {
-        name = 'GUN';
+        name = '準星';
         const hot = !!(GameContext.stateMachine
             && typeof GameContext.stateMachine.isGunOverheated === 'function'
             && GameContext.stateMachine.isGunOverheated(team.id));
@@ -265,6 +265,7 @@ function updateLcosWeaponTag(team, opts = {}) {
             && !(typeof GameContext !== 'undefined' && (GameContext.isAnimating() || GameContext.isReplayMode()));
         nameEl.classList.toggle('is-clickable', canClick);
         if (canClick) nameEl.title = '點擊切換 VT 對空／IMPACT 對地引信';
+        else if (wpn === 'gun') nameEl.title = '機砲準星，不是搖桿';
         else nameEl.removeAttribute('title');
     }
     if (stEl) stEl.textContent = status;

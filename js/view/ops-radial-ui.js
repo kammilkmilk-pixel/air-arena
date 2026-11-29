@@ -194,7 +194,8 @@
         // SVG transform attribute only — CSS rotate on <g> drifts off-axis.
         // Never set style.transform = 'none': inline CSS transform:none overrides
         // the SVG transform="..." attribute in SVG2/Chromium and locks rotation at 0.
-        const deg = (angle * 180) / Math.PI;
+        const ghostAngle = (opts && opts.lockGhostRing) ? 0 : angle;
+        const deg = (ghostAngle * 180) / Math.PI;
         const rot = `rotate(${deg} 70 70)`;
         const ghostRoll = $('ghost-roll-ring');
         if (ghostRoll) {
@@ -631,9 +632,9 @@
         if (ringDrag) {
             syncCockpitRoll(commandRollRad(t));
         } else {
-            const visual = getGhostVisualBankRad();
-            const bank = (visual != null) ? visual : commandRollRad(t);
-            syncCockpitRoll(bank, { skipCockpit: visual != null });
+            // Keep the on-plane ring concentric with the yellow stick. Visual bank
+            // was rotating that ring off the pip and it read as a detached control.
+            syncCockpitRoll(commandRollRad(t), { lockGhostRing: true });
             setRollRingScale(1);
         }
 

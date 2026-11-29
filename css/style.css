@@ -931,6 +931,20 @@ html.startup-lock body {
 #ghost-steer-hud.is-drag-frozen {
     will-change: auto;
 }
+.ghost-steer-role {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 4px);
+    transform: translateX(-50%);
+    pointer-events: none;
+    white-space: nowrap;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+    color: #ffeb3b;
+    text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,0.8);
+}
 .ghost-steer-meta {
     position: absolute;
     left: 50%;
