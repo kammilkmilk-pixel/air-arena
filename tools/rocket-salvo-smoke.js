@@ -77,6 +77,10 @@ assert.ok(!/lcosPipper\.style\.opacity = '0\.4'/.test(hudSrc), 'enclose must not
 assert.ok(/if \(queued && vtHit\) \{\s*paintPipperColor\(true\)/.test(hudSrc), 'ENT + enclose goes red');
 
 const rocketSrc = fs.readFileSync(path.join(__dirname, '../js/logic/rocket.js'), 'utf8');
+assert.ok(/ATAroocket\.glb/.test(fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8')),
+    'rocket mesh is ATAroocket.glb');
+assert.ok(/if \(typeof rocketMeshBase !== 'undefined' && rocketMeshBase\) \{\s*body = rocketMeshBase\.clone\(\)/.test(rocketSrc),
+    'in-flight rocket prefers ATAroocket over FOX-2 mesh');
 assert.ok(!/intensity = 0\.45 \+ 0\.25 \* Math\.sin/.test(rocketSrc), 'no nest idle glow at commit');
 assert.ok(/Nest flame waits for actual launch/.test(rocketSrc), 'flame comment documents launch-only');
 assert.ok(/commitHot \? 0xff0055 : \(enclosed \? 0xd0d0d0/.test(rocketSrc), '3D VT ring darker white until ENT');

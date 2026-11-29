@@ -252,9 +252,10 @@ async function bootGame() {
         }
 
         bombMeshBase = prepareStoreMeshBase(bombGltf, 'bomb', 0.28, 0);
-        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'rocket', 0.18, 0);
+        // ATAroocket.glb is edited from FOX-2; reuse FOX-2 store scale/rot/offset.
+        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'fox2', MISSILE_SCALE, MISSILE_ROT_X);
         if (!bombMeshBase) console.warn('⚠ bomb.glb missing — ground-store preview skips bomb mesh');
-        if (!rocketMeshBase) console.warn('⚠ rocket.glb missing — ground-store preview skips rocket mesh');
+        if (!rocketMeshBase) console.warn('⚠ ATAroocket.glb missing — rocket visual skips mesh');
         if (typeof refreshStorePylonMeshes === 'function') refreshStorePylonMeshes();
 
         checkInit();

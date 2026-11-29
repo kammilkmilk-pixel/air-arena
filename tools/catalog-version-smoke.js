@@ -35,7 +35,7 @@ function testMarkupAndFill() {
     const between = html.slice(titleAt, versionAt);
     assert.ok(!/match-setup-section/.test(between), 'version is directly under 目錄, before catalog sections');
     assert.ok(/css\/style\.css\?v=clear6/.test(html), 'style cache-bust clear6');
-    assert.ok(/js\/core\/config\.js\?v=boot1/.test(html), 'config cache-bust boot1');
+    assert.ok(/js\/core\/config\.js\?v=rkt1/.test(html), 'config cache-bust rkt1');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
 
     const uiSrc = read('js/view/ui.js');
@@ -71,10 +71,10 @@ async function testLiveServer() {
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
-    assert.ok(/js\/core\/config\.js\?v=boot1/.test(html.body), 'live HTML cache-busts config');
+    assert.ok(/js\/core\/config\.js\?v=rkt1/.test(html.body), 'live HTML cache-busts config');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html.body), 'live HTML cache-busts ui');
 
-    const cfg = await httpGet(base + '/js/core/config.js?v=boot1');
+    const cfg = await httpGet(base + '/js/core/config.js?v=rkt1');
     assert.strictEqual(cfg.status, 200, 'config.js 200');
     assert.ok(/version:\s*'3\.0\.0'/.test(cfg.body), 'live config.js serves 3.0.0');
     assert.ok(/getDisplayVersion/.test(cfg.body), 'live config.js serves getDisplayVersion');

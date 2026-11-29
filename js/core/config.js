@@ -14,7 +14,7 @@ const CONFIG = {
             blue: 'assets/models/mig21_blue.glb',
             fox2: 'assets/models/fox_two.glb',
             bomb: 'assets/models/bomb.glb',
-            rocket: 'assets/models/rocket.glb',
+            rocket: 'assets/models/ATAroocket.glb',
             city: 'assets/models/city.glb'
         },
         vfx: {

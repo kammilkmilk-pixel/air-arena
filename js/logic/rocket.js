@@ -1362,14 +1362,15 @@
         root.name = 'flyingRocket';
 
         let body;
-        if (typeof missileMeshBase !== 'undefined' && missileMeshBase) {
-            body = missileMeshBase.clone();
+        if (typeof rocketMeshBase !== 'undefined' && rocketMeshBase) {
+            body = rocketMeshBase.clone();
             body.traverse((c) => { if (c.isMesh) c.visible = true; });
             body.scale.set(bodyScale, bodyScale, bodyScale);
             paintRocketBodyWhite(body);
-        } else if (typeof rocketMeshBase !== 'undefined' && rocketMeshBase) {
-            body = rocketMeshBase.clone();
-            body.scale.multiplyScalar(0.5);
+        } else if (typeof missileMeshBase !== 'undefined' && missileMeshBase) {
+            body = missileMeshBase.clone();
+            body.traverse((c) => { if (c.isMesh) c.visible = true; });
+            body.scale.set(bodyScale, bodyScale, bodyScale);
             paintRocketBodyWhite(body);
         } else {
             body = new THREE.Mesh(
