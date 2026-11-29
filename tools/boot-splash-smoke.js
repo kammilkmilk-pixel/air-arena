@@ -26,7 +26,7 @@ function testMarkup() {
     assert.ok(/id="startup-screen"[^>]*class="is-boot"/.test(html), 'startup screen starts in is-boot');
     assert.ok(!/class="is-entering"/.test(html), 'HTML does not start in is-entering');
 
-    const titleAt = html.indexOf('class="boot-title-en"');
+    const titleAt = html.indexOf('class="boot-title-en');
     const subAt = html.indexOf('class="boot-title-zh"');
     const qrAt = html.indexOf('id="boot-qr"');
     const langAt = html.indexOf('id="boot-lang"');
@@ -40,7 +40,10 @@ function testMarkup() {
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
     assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=clear6/.test(html), 'style cache-bust clear6');
+    assert.ok(/css\/style\.css\?v=bootg1/.test(html), 'style cache-bust bootg1');
+    assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
+    assert.ok(/boot-title-en is-cyan/.test(html) && /boot-title-en is-red/.test(html),
+        'boot ACTIVE THEATER has cyan/red glitch layers');
     assert.ok(/js\/core\/locale\.js\?v=modes1/.test(html), 'locale cache-bust modes1');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
 }
@@ -87,6 +90,10 @@ function testCss() {
     assert.ok(/#startup-screen\.is-boot/.test(css), 'boot splash CSS');
     assert.ok(/#boot-qr/.test(css), 'QR image CSS');
     assert.ok(/\.boot-title-en/.test(css) && /\.boot-title-zh/.test(css), 'two-line title CSS');
+    assert.ok(/Rubik Glitch/.test(css), 'boot ACTIVE THEATER uses Rubik Glitch');
+    assert.ok(/\.boot-title-en\.is-cyan/.test(css) && /theater-glitch-cyan/.test(css),
+        'boot title reuses clearance cyan/red slice jitter');
+    assert.ok(/clamp\(22px,\s*5\.2vw,\s*32px\)/.test(css), '戰術空域 is enlarged');
     assert.ok(/\.boot-frame/.test(css), 'HUD boot frame');
 }
 

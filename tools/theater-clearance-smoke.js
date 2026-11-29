@@ -26,7 +26,7 @@ function testMarkup() {
     assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html), 'GUN reticle cache-bust unchanged');
     assert.ok(/js\/view\/theater-clearance\.js\?v=clear6/.test(html), 'theater-clearance cache-bust clear6');
     assert.ok(/js\/view\/ui\.js\?v=clear1/.test(html), 'ui cache-bust clear1');
-    assert.ok(/css\/style\.css\?v=clear6/.test(html), 'style cache-bust clear6');
+    assert.ok(/css\/style\.css\?v=bootg1/.test(html), 'style cache-bust bootg1');
     const overlayAt = html.indexOf('id="theater-clearance"');
     const splashAt = html.indexOf('id="boot-splash"');
     const catalogAt = html.indexOf('id="match-setup-title"');

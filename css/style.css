@@ -442,19 +442,45 @@ html.startup-lock body {
     padding-bottom: 12px;
     border-bottom: 1px solid rgba(0, 188, 212, 0.28);
 }
+.boot-title-en-stage {
+    position: relative;
+}
 .boot-title-en {
+    margin: 0;
+    font-family: "Rubik Glitch", "Courier New", Courier, ui-monospace, sans-serif;
     font-size: clamp(18px, 4.4vw, 26px);
-    font-weight: bold;
-    letter-spacing: 0.28em;
+    font-weight: 400;
+    letter-spacing: 0.08em;
     color: #e8f7fa;
     text-shadow: 0 0 12px rgba(0, 188, 212, 0.45);
     line-height: 1.2;
 }
+.boot-title-en.is-main {
+    position: relative;
+    color: #f3fff6;
+    animation: theater-glitch-main 0.32s steps(2, jump-none) infinite;
+}
+.boot-title-en.is-cyan,
+.boot-title-en.is-red {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    mix-blend-mode: screen;
+}
+.boot-title-en.is-cyan {
+    color: #00e8ff;
+    animation: theater-glitch-cyan 0.28s steps(2, jump-none) infinite;
+}
+.boot-title-en.is-red {
+    color: #ff2a4a;
+    animation: theater-glitch-red 0.22s steps(2, jump-none) infinite;
+}
 .boot-title-zh {
-    margin-top: 6px;
-    font-size: clamp(13px, 2.8vw, 16px);
-    letter-spacing: 0.55em;
-    text-indent: 0.55em;
+    margin-top: 8px;
+    font-size: clamp(22px, 5.2vw, 32px);
+    letter-spacing: 0.45em;
+    text-indent: 0.45em;
     color: #8fd8e0;
     text-align: center;
     line-height: 1.3;
