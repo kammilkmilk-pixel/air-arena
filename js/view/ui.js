@@ -1311,7 +1311,21 @@ function uiClearAutoAIBattleTimer() {
 window.uiClearAutoAIBattleTimer = uiClearAutoAIBattleTimer;
 let uiPhaseBannerHideTimer = null;
 
+function uiHidePhaseBanner() {
+    const phaseBanner = document.getElementById('phase-banner');
+    if (uiPhaseBannerHideTimer) {
+        clearTimeout(uiPhaseBannerHideTimer);
+        uiPhaseBannerHideTimer = null;
+    }
+    if (!phaseBanner) return;
+    phaseBanner.style.opacity = '0';
+    phaseBanner.style.display = 'none';
+    phaseBanner.innerHTML = '';
+}
+window.uiHidePhaseBanner = uiHidePhaseBanner;
+
 function uiShowPhaseBanner(html, persist = false) {
+    if (typeof GameContext !== 'undefined' && GameContext.isReplayMode && GameContext.isReplayMode()) return;
     const phaseBanner = document.getElementById('phase-banner');
     if (!phaseBanner) return;
     if (uiPhaseBannerHideTimer) {
@@ -1626,7 +1640,48 @@ function uiPylonTypeLabel(p) {
     if (type === 'fox2') return 'F2';
     return String(type || '?').slice(0, 2).toUpperCase();
 }
+function uiReplaySeatVitals(id, t) {
+    const replay = typeof GameContext !== 'undefined' && GameContext.isReplayMode && GameContext.isReplayMode();
+    if (!replay || typeof AirArenaReplayHud === 'undefined' || !AirArenaReplayHud.seatVitalsFromLog) return null;
+    const logs = (typeof battleLog !== 'undefined' && Array.isArray(battleLog))
+        ? battleLog
+        : ((GameContext.state && GameContext.state.battleLog) || []);
+    if (!logs.length) return null;
+    const val = (GameContext.state && GameContext.state.virtualReplayTime != null)
+        ? GameContext.state.virtualReplayTime
+        : 1;
+    const cur = AirArenaReplayHud.resolveCursor(val, logs.length);
+    if (!cur) return null;
+    const log = logs[cur.turnIdx];
+    const prev = cur.turnIdx > 0 ? logs[cur.turnIdx - 1] : null;
+    if (!log) return null;
+    const snap = AirArenaReplayHud.seatVitalsFromLog(id, log, prev, cur.step, cur.progress);
+    if (!snap) return null;
+    const maxHp = (typeof MAX_HP === 'number' && MAX_HP > 0) ? MAX_HP : 100;
+    return {
+        hp: snap.hp != null ? snap.hp : ((t && typeof t.hp === 'number') ? t.hp : maxHp),
+        ap: snap.ap != null ? snap.ap : ((t && typeof t.ap === 'number') ? t.ap : 0),
+        pylons: (snap.pylons && snap.pylons.length) ? snap.pylons : ((t && t.pylons) || [])
+    };
+}
+
+let uiReplayVitalsStamp = '';
 function uiRefreshSeatVitals() {
+    const replayOn = typeof GameContext !== 'undefined' && GameContext.isReplayMode && GameContext.isReplayMode();
+    if (replayOn && typeof AirArenaReplayHud !== 'undefined' && AirArenaReplayHud.resolveCursor) {
+        const logs = (typeof battleLog !== 'undefined' && Array.isArray(battleLog))
+            ? battleLog
+            : ((GameContext.state && GameContext.state.battleLog) || []);
+        const val = (GameContext.state && GameContext.state.virtualReplayTime != null)
+            ? GameContext.state.virtualReplayTime
+            : 1;
+        const cur = AirArenaReplayHud.resolveCursor(val, logs.length);
+        const stamp = cur ? `${cur.turnIdx}:${cur.step}` : '';
+        if (stamp && stamp === uiReplayVitalsStamp) return;
+        uiReplayVitalsStamp = stamp;
+    } else {
+        uiReplayVitalsStamp = '';
+    }
     const maxHp = (typeof MAX_HP === 'number' && MAX_HP > 0) ? MAX_HP : 100;
     const maxAp = (typeof MAX_AP === 'number' && MAX_AP > 0) ? MAX_AP : 300;
     uiSeatIds().forEach((id) => {
@@ -1651,8 +1706,13 @@ function uiRefreshSeatVitals() {
             if (pylonsEl) pylonsEl.innerHTML = '';
             return;
         }
-        const hp = (typeof t.hp === 'number' && !isNaN(t.hp)) ? t.hp : maxHp;
-        const ap = (typeof t.ap === 'number' && !isNaN(t.ap)) ? t.ap : 0;
+        const replaySnap = uiReplaySeatVitals(id, t);
+        const hp = replaySnap
+            ? replaySnap.hp
+            : ((typeof t.hp === 'number' && !isNaN(t.hp)) ? t.hp : maxHp);
+        const ap = replaySnap
+            ? replaySnap.ap
+            : ((typeof t.ap === 'number' && !isNaN(t.ap)) ? t.ap : 0);
         const hpPct = Math.max(0, Math.min(1, hp / maxHp));
         const apPct = Math.max(0, Math.min(1, ap / maxAp));
         if (hpFill) hpFill.style.transform = `scaleX(${hpPct})`;
@@ -1666,7 +1726,9 @@ function uiRefreshSeatVitals() {
             apBar.title = `AP ${Math.round(ap)}/${maxAp}`;
         }
         if (!pylonsEl) return;
-        const pylons = Array.isArray(t.pylons) ? t.pylons : [];
+        const pylons = replaySnap && Array.isArray(replaySnap.pylons)
+            ? replaySnap.pylons
+            : (Array.isArray(t.pylons) ? t.pylons : []);
         const liveCount = pylons.filter((p) => p && p.state && p.state !== 'empty').length;
         const armedCount = pylons.filter((p) => p && p.state === 'armed').length;
         const poweringCount = pylons.filter((p) => p && p.state === 'powering').length;
@@ -1687,6 +1749,7 @@ function uiRefreshSeatVitals() {
         pylonsEl.title = `掛架 ${liveCount}/${pylons.length || 0}｜ARM ${armedCount}｜PWR ${poweringCount}`;
     });
 }
+window.uiRefreshSeatVitals = uiRefreshSeatVitals;
 
 function uiTeamLabel(teamId) {
     const t = teams[teamId];

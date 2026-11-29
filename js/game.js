@@ -1227,6 +1227,7 @@ function animate() {
 
         if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
         if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+        if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
         renderer.render(scene, camera);
         return;
     }
@@ -1388,6 +1389,7 @@ function refreshReplayDirectorFrame(opts) {
     if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && typeof camera !== 'undefined') {
         renderer.render(scene, camera);
     }
+    if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
 }
 window.refreshReplayDirectorFrame = refreshReplayDirectorFrame;
 
@@ -1431,6 +1433,8 @@ function enterReplayMode() {
                 typeof controls !== 'undefined' ? controls : null
             );
         }
+        if (typeof window.uiHidePhaseBanner === 'function') window.uiHidePhaseBanner();
+        if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
     }
 }
 
@@ -1512,6 +1516,16 @@ function exitReplayMode() {
     
     const currentTeam = GameContext.getActiveTeamId();
     if (GameContext.getTeam(currentTeam)) GameContext.callService('updateTacticalPreview', GameContext.getTeam(currentTeam));
+    if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
+    if (GameContext.state && GameContext.state.phase === 'game_over' && typeof window.uiShowPhaseBanner === 'function') {
+        const logs = (typeof battleLog !== 'undefined' && battleLog.length) ? battleLog : [];
+        const last = logs[logs.length - 1];
+        const winner = (last && last.winner) || 'RESULT UNKNOWN';
+        window.uiShowPhaseBanner(
+            `<span style="font-size: 40px; color: #ffeb3b; text-shadow: 2px 2px 10px #ff0000;">ENGAGEMENT OVER</span><br><span style="font-size: 24px; color: #fff;">${winner}</span>`,
+            true
+        );
+    }
 }
 
 function toggleReplayPlay() {
