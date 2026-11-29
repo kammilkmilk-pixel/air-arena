@@ -316,7 +316,7 @@ function zoomToAircraft(teamId) {
         const live = GameContext.getTeam(teamId);
         if (!live || !live.wrapper) return;
         const look = resolveChaseLookTeam(live);
-        const pose = getAircraftChaseCamPose(live, look);
+        const pose = getAircraftChaseCamPose(live, look, { opening: true });
         camera.position.lerpVectors(startCamPos, pose.camPos, elapsed);
         controls.target.lerpVectors(startTarget, pose.targetPos, elapsed);
         if (elapsed < 1) requestAnimationFrame(doLerp);
@@ -324,10 +324,14 @@ function zoomToAircraft(teamId) {
     requestAnimationFrame(doLerp);
 }
 
-/** Predetermined chase distance from selected aircraft (world units). */
-const CHASE_CAM_DIST = 8;
-/** Seat-select default: place aircraft this fraction of viewport height lower in frame. */
-const CHASE_CAM_FRAME_DOWN = 0.10;
+/** Opening / seat-select chase distance from selected aircraft (meters). */
+const CHASE_CAM_DIST = 4;
+/** Combat / lock / multi-view chase; replay director does not use these. */
+const CHASE_CAM_FOLLOW_DIST = 8;
+/** Opening no-lock: raise look-at so the jet sits this fraction of view height lower. */
+const CHASE_CAM_FRAME_DOWN = 0.12;
+/** Existing combat no-lock framing (unchanged). */
+const CHASE_CAM_FOLLOW_FRAME_DOWN = 0.10;
 const _chaseAway = new THREE.Vector3();
 const _chaseLosDir = new THREE.Vector3();
 const _chaseFwd = new THREE.Vector3();
@@ -428,12 +432,13 @@ function resolveChaseLookTeam(host) {
 }
 
 /**
- * Camera CHASE_CAM_DIST from selected aircraft; when a look target exists, sit on the
- * aircraft→target axis (aircraft as pivot) and aim at that target.
- * Look target = click lock, else combat fire-control lock, else FOX-1 illumination.
- * No-lock (team-button default): bias look-at up so the jet sits ~10% lower in frame.
+ * Chase pose. Opening seat-select uses CHASE_CAM_DIST (4 m) and a small downward
+ * frame offset. Combat / lock / multi-view keep CHASE_CAM_FOLLOW_DIST (8 m).
+ * Replay cameras live in replay-director.js and do not call this.
  */
-function getAircraftChaseCamPose(host, lookTeam) {
+function getAircraftChaseCamPose(host, lookTeam, opts) {
+    const opening = !!(opts && opts.opening);
+    const dist = opening ? CHASE_CAM_DIST : CHASE_CAM_FOLLOW_DIST;
     const hostPos = host.wrapper.position;
     const quat = host.wrapper.quaternion;
     let targetPos;
@@ -449,16 +454,17 @@ function getAircraftChaseCamPose(host, lookTeam) {
         targetPos = hostPos.clone();
     }
     _chaseAway.normalize();
-    // Mild elevation, then re-normalize so distance stays exactly CHASE_CAM_DIST.
+    // Mild elevation, then re-normalize so distance stays exactly `dist`.
     _chaseAway.y += 0.16;
     if (_chaseAway.lengthSq() < 1e-6) _chaseAway.set(0, 0.35, -1).applyQuaternion(quat);
     _chaseAway.normalize();
-    const camPos = hostPos.clone().addScaledVector(_chaseAway, CHASE_CAM_DIST);
-    // Default seat framing: raise look-at so aircraft sits ~10% lower on screen.
+    const camPos = hostPos.clone().addScaledVector(_chaseAway, dist);
+    // Raise look-at so the jet sits lower on screen. Not a new camera angle.
     if (!lookTeam) {
+        const frameDown = opening ? CHASE_CAM_FRAME_DOWN : CHASE_CAM_FOLLOW_FRAME_DOWN;
         const fovDeg = (typeof camera !== 'undefined' && Number.isFinite(camera.fov)) ? camera.fov : 60;
-        const viewHalfH = CHASE_CAM_DIST * Math.tan((fovDeg * Math.PI / 180) * 0.5);
-        targetPos.y += viewHalfH * 2 * CHASE_CAM_FRAME_DOWN;
+        const viewHalfH = dist * Math.tan((fovDeg * Math.PI / 180) * 0.5);
+        targetPos.y += viewHalfH * 2 * frameDown;
     }
     return { camPos, targetPos };
 }
