@@ -386,6 +386,30 @@ for (let i = 0; i < limitPuff; i++) {
     puffPool.push(puffMesh);
 }
 
+function hideCombatVfxPools() {
+    [explosionPool, flashPool, puffPool].forEach((pool) => {
+        if (!pool) return;
+        pool.forEach((mesh) => {
+            if (!mesh) return;
+            mesh.visible = false;
+            mesh.scale.set(0.001, 0.001, 0.001);
+            if (mesh.material) mesh.material.opacity = 0;
+            if (mesh.userData) {
+                delete mesh.userData.debrisLife;
+                delete mesh.userData.debrisMaxLife;
+            }
+        });
+    });
+    if (typeof sparkStreakPool !== 'undefined' && sparkStreakPool) {
+        sparkStreakPool.forEach((mesh) => {
+            if (!mesh) return;
+            mesh.visible = false;
+            mesh.scale.set(0.001, 0.001, 0.001);
+        });
+    }
+}
+window.hideCombatVfxPools = hideCombatVfxPools;
+
 /**
  * Burst a destroyed aircraft into tumbling debris + a one-shot explosion sprite.
  */

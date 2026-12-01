@@ -67,9 +67,15 @@
             power: trigger.power,
             color: trigger.color,
             radius: trigger.radius,
-            surface: trigger.surface
+            surface: trigger.surface,
+            victimId: trigger.victimId,
+            weapon: trigger.weapon
         };
         if (trigger.pos) out.pos = plainVec(trigger.pos);
+        if (trigger.incoming) out.incoming = plainVec(trigger.incoming);
+        if (trigger.victimVel) out.victimVel = plainVec(trigger.victimVel);
+        if (trigger.bias) out.bias = plainVec(trigger.bias);
+        if (trigger.carry) out.carry = plainVec(trigger.carry);
         if (trigger.fwd) out.fwd = plainVec(trigger.fwd);
         if (trigger.normal) out.normal = plainVec(trigger.normal);
         if (trigger.wind && trigger.wind.x != null) out.wind = plainVec(trigger.wind);
@@ -191,6 +197,10 @@
             log.vfxTriggers = log.vfxTriggers.map((t) => {
                 if (!t) return t;
                 if (t.pos) t.pos = reviveVec(t.pos, T);
+                if (t.incoming) t.incoming = reviveVec(t.incoming, T);
+                if (t.victimVel) t.victimVel = reviveVec(t.victimVel, T);
+                if (t.bias) t.bias = reviveVec(t.bias, T);
+                if (t.carry) t.carry = reviveVec(t.carry, T);
                 if (t.fwd) t.fwd = reviveVec(t.fwd, T);
                 if (t.normal) t.normal = reviveVec(t.normal, T);
                 if (t.wind) t.wind = reviveVec(t.wind, T);

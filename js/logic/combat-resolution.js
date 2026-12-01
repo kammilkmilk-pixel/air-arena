@@ -431,10 +431,34 @@ function resolveMissilesForStep(step, ratio, ctx) {
 
                 const hitAircraft = !isMissileCrashedIntoBuilding && victimId && ctx.hp[victimId] !== undefined;
                 if (hitAircraft) {
+                    const victimSrc = heatSources.find((s) => s.kind === 'aircraft' && s.id === victimId);
+                    const victimTeam = (typeof teams !== 'undefined') ? teams[victimId] : null;
+                    let hitPos = (victimSrc && victimSrc.pos)
+                        ? victimSrc.pos.clone()
+                        : null;
+                    if (!hitPos && victimTeam && victimTeam.wrapper) {
+                        hitPos = victimTeam.wrapper.position.clone();
+                    }
+                    if (!hitPos) hitPos = activeM.pos.clone();
+                    const incoming = new THREE.Vector3(0, 0, 1).applyQuaternion(activeM.quat);
+                    if (incoming.lengthSq() < 1e-8) incoming.subVectors(hitPos, activeM.pos);
+                    if (incoming.lengthSq() > 1e-8) incoming.normalize();
+                    else incoming.set(0, 0, 1);
+                    const victimVel = new THREE.Vector3();
+                    const spt = (CONFIG.rules && Number(CONFIG.rules.stepsPerTurn)) || 100;
+                    if (victimTeam && victimTeam.pathPoints && victimTeam.pathPoints.length >= 2
+                        && typeof getPosAt === 'function') {
+                        const prevR = Math.max(0, ratio - (1 / spt));
+                        const p1 = getPosAt(ratio, victimTeam.pathPoints, victimTeam.pathQuats);
+                        const p0 = getPosAt(prevR, victimTeam.pathPoints, victimTeam.pathQuats);
+                        if (p1 && p0) victimVel.subVectors(p1, p0);
+                    }
                     ctx.log.vfxTriggers.push({
                         type: 'missile_hit',
                         step,
-                        pos: activeM.pos.clone(),
+                        pos: hitPos,
+                        incoming: incoming.clone(),
+                        victimVel: victimVel.clone(),
                         victimId,
                         weapon: mType,
                         rot: Math.random() * Math.PI * 2

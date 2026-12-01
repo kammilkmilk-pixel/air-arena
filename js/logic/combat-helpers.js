@@ -241,5 +241,22 @@ function sparkVelocitiesOf(trigger) {
     if (trigger.velocities && trigger.velocities.length) return trigger.velocities;
     const count = Number(trigger.count) || 0;
     if (count <= 0) return [];
-    return genSparksSeeded(count, trigger.power || 0.4, trigger.seed || 1, !!trigger.fountain);
+    const vels = genSparksSeeded(count, trigger.power || 0.4, trigger.seed || 1, !!trigger.fountain);
+    const addVec = (src) => {
+        if (!src) return null;
+        if (src.clone) return src.clone();
+        if (typeof THREE !== 'undefined' && (src.x != null || src.y != null || src.z != null)) {
+            return new THREE.Vector3(src.x || 0, src.y || 0, src.z || 0);
+        }
+        return null;
+    };
+    const bias = addVec(trigger.bias);
+    const carry = addVec(trigger.carry);
+    if (bias || carry) {
+        for (let i = 0; i < vels.length; i++) {
+            if (bias && vels[i] && vels[i].add) vels[i].add(bias);
+            if (carry && vels[i] && vels[i].add) vels[i].add(carry);
+        }
+    }
+    return vels;
 }

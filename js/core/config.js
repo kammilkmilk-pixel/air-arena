@@ -507,7 +507,7 @@ const CONFIG = {
         missileHit: {
             flashScale: 0.95,
             flashLife: 8,
-            fireballScale: 0.62,
+            fireballScale: 1.15,
             fireballLife: 16,
             sparkCount: 28,
             sparkPower: 0.7,

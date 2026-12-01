@@ -1351,6 +1351,7 @@ function animate() {
         if (window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.hideAll === 'function') {
             window.AirArenaAutocannonVfx.hideAll();
         }
+        if (typeof window.hideCombatVfxPools === 'function') window.hideCombatVfxPools();
     }
     // After combat pose update (or planning idle): refresh / hide condensation & stall VFX.
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();

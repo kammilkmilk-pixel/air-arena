@@ -16,7 +16,7 @@
     const DEFAULT_CFG = {
         flashScale: 0.95,
         flashLife: 8,
-        fireballScale: 0.62,
+        fireballScale: 1.15,
         fireballLife: 16,
         sparkCount: 28,
         sparkPower: 0.7,
@@ -58,7 +58,7 @@
         if (!glowFlash) {
             const mat = new THREE.MeshBasicMaterial({
                 map: glowTex, color: 0xffffff, transparent: true, opacity: 0,
-                blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+                blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false, side: THREE.DoubleSide
             });
             glowFlash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
             glowFlash.name = 'missileHitFlash';
@@ -69,7 +69,7 @@
         if (!glowBall) {
             const mat = new THREE.MeshBasicMaterial({
                 map: glowTex, color: 0xffaa44, transparent: true, opacity: 0,
-                blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+                blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false, side: THREE.DoubleSide
             });
             glowBall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat.clone());
             glowBall.name = 'missileHitFireball';
@@ -110,7 +110,12 @@
             return;
         }
         const age = hit.age;
-        const pos = hit.trigger.pos;
+        const pos = hitAnchor(hit.trigger);
+        if (!pos) {
+            glowFlash.visible = false;
+            glowBall.visible = false;
+            return;
+        }
         const flashU = c.flashLife > 0 ? age / c.flashLife : 1;
         if (flashU < 1) {
             const k = 1 - flashU * flashU;
@@ -160,15 +165,57 @@
         return { x: pos.x || 0, y: pos.y || 0, z: pos.z || 0 };
     }
 
+    function cloneVec(v) {
+        if (!v) return null;
+        if (v.clone) return v.clone();
+        if (typeof THREE === 'undefined') return { x: v.x || 0, y: v.y || 0, z: v.z || 0 };
+        return new THREE.Vector3(v.x || 0, v.y || 0, v.z || 0);
+    }
+
+    function currentAnimProgress() {
+        if (typeof GameContext === 'undefined') return 1;
+        if (GameContext.isReplayMode && GameContext.isReplayMode()) {
+            const val = Number(GameContext.state && GameContext.state.virtualReplayTime) || 1;
+            return val - Math.floor(val);
+        }
+        if (GameContext.isAnimating && GameContext.isAnimating()) {
+            return Math.max(0, Math.min(1, Number(GameContext.state && GameContext.state.animProgress) || 0));
+        }
+        return 1;
+    }
+
+    function isFlightNow() {
+        if (typeof GameContext === 'undefined') return false;
+        if (GameContext.isAnimating && GameContext.isAnimating()) return true;
+        if (GameContext.isReplayMode && GameContext.isReplayMode()) return true;
+        return !!(typeof window !== 'undefined' && window.replayMode);
+    }
+
+    /** Victim airframe at the current cursor — not the missile fuse point. */
+    function hitAnchor(trigger) {
+        const id = trigger && trigger.victimId;
+        if (id && typeof getPosAt === 'function') {
+            const log = currentLog();
+            if (log && log[id] && Array.isArray(log[id].pts) && log[id].pts.length >= 2) {
+                return getPosAt(currentAnimProgress(), log[id].pts, log[id].quats);
+            }
+        }
+        if (id && typeof teams !== 'undefined' && teams[id] && teams[id].wrapper && teams[id].wrapper.visible) {
+            return teams[id].wrapper.position.clone();
+        }
+        return clonePos(trigger && trigger.pos);
+    }
+
     /**
      * Expand a missile_hit trigger into existing render.js primitives
      * (flash / explosion / spark_explosion / puff). Does not change damage.
      */
     function expand(trigger) {
         const c = getCfg();
-        if (!trigger || !trigger.pos) return [];
+        if (!trigger) return [];
         const step = trigger.step;
-        const pos = trigger.pos;
+        const pos = hitAnchor(trigger);
+        if (!pos) return [];
         const rot = Number(trigger.rot) || 0;
         const out = [];
         out.push({ type: 'flash', step, pos: clonePos(pos), rot, scale: c.flashScale, life: c.flashLife });
@@ -180,23 +227,25 @@
             scale: c.flashScale * 0.55,
             life: Math.max(4, c.flashLife - 2)
         });
-        out.push({
-            type: 'explosion',
-            step,
-            pos: clonePos(pos),
-            rot: rot + 0.4,
-            scale: c.fireballScale,
-            life: c.fireballLife
-        });
+        // No pool `explosion`: that 8×8 atlas billboard is the magenta HUD square.
+        // Fireball is the circular glow sprite in updateGlow(), anchored to the victim.
         if (typeof sparkBurstTrigger === 'function') {
-            const wind = (typeof THREE !== 'undefined')
-                ? new THREE.Vector3(0, 0.12, 0)
-                : { x: 0, y: 0.12, z: 0 };
+            const inc = cloneVec(trigger.incoming);
+            if (inc && inc.normalize && inc.lengthSq && inc.lengthSq() > 1e-8) {
+                inc.normalize().multiplyScalar(c.sparkPower * 0.55);
+            } else if (inc && inc.x != null) {
+                inc.x *= c.sparkPower * 0.55;
+                inc.y *= c.sparkPower * 0.55;
+                inc.z *= c.sparkPower * 0.55;
+            }
+            const carry = cloneVec(trigger.victimVel);
             out.push(sparkBurstTrigger(step, pos, c.sparkCount, c.sparkPower, {
-                fountain: true,
+                fountain: false,
+                windForce: 0,
                 life: c.sparkLife,
                 streak: 0.7,
-                wind
+                bias: inc || undefined,
+                carry: carry || undefined
             }));
         }
         const aft = (typeof THREE !== 'undefined') ? new THREE.Vector3(0, 0.015, -0.012) : { x: 0, y: 0.015, z: -0.012 };
@@ -212,30 +261,49 @@
         return out;
     }
 
-    function spawnHitShards(pos, colorHex) {
+    function spawnHitShards(pos, colorHex, wrapper) {
         if (!pos || typeof THREE === 'undefined' || typeof scene === 'undefined') return;
         const c = getCfg();
         const base = (typeof colorHex === 'string') ? new THREE.Color(colorHex) : new THREE.Color(colorHex || 0x444444);
         const n = Math.max(3, Math.min(12, Number(c.shardCount) || 7));
         for (let i = 0; i < n; i++) {
             const mesh = new THREE.Mesh(
-                new THREE.BoxGeometry(0.05 + Math.random() * 0.09, 0.02 + Math.random() * 0.03, 0.04 + Math.random() * 0.1),
+                new THREE.BoxGeometry(0.03 + Math.random() * 0.04, 0.012 + Math.random() * 0.018, 0.025 + Math.random() * 0.04),
                 new THREE.MeshBasicMaterial({
                     color: base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.2),
                     transparent: true,
-                    opacity: 0.92
+                    opacity: 0.92,
+                    depthTest: true,
+                    depthWrite: false
                 })
             );
-            mesh.position.set(
-                pos.x + (Math.random() - 0.5) * 0.35,
-                pos.y + (Math.random() - 0.5) * 0.25,
-                pos.z + (Math.random() - 0.5) * 0.35
+            mesh.name = 'missileHitShard';
+            mesh.frustumCulled = true;
+            mesh.renderOrder = 3;
+            const scatter = new THREE.Vector3(
+                (Math.random() - 0.5) * 0.22,
+                (Math.random() - 0.5) * 0.14,
+                (Math.random() - 0.5) * 0.22
             );
-            mesh.userData.vel = new THREE.Vector3(
-                (Math.random() - 0.5) * 0.28,
-                0.06 + Math.random() * 0.18,
-                (Math.random() - 0.5) * 0.28
-            );
+            if (wrapper && wrapper.worldToLocal) {
+                const local = pos.clone();
+                wrapper.worldToLocal(local);
+                mesh.position.copy(local).add(scatter);
+                wrapper.add(mesh);
+                mesh.userData.vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.035,
+                    0.008 + Math.random() * 0.02,
+                    (Math.random() - 0.5) * 0.035
+                );
+            } else {
+                mesh.position.set(pos.x + scatter.x, pos.y + scatter.y, pos.z + scatter.z);
+                scene.add(mesh);
+                mesh.userData.vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.16,
+                    0.04 + Math.random() * 0.1,
+                    (Math.random() - 0.5) * 0.16
+                );
+            }
             mesh.userData.spin = new THREE.Vector3(
                 (Math.random() - 0.5) * 0.28,
                 (Math.random() - 0.5) * 0.28,
@@ -243,8 +311,22 @@
             );
             mesh.userData.life = c.shardLife;
             mesh.userData.maxLife = c.shardLife;
-            scene.add(mesh);
             hitShards.push(mesh);
+        }
+    }
+
+    function disposeShard(m) {
+        if (!m) return;
+        if (m.parent) m.parent.remove(m);
+        else if (typeof scene !== 'undefined' && scene) scene.remove(m);
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) m.material.dispose();
+    }
+
+    function clearHitShards() {
+        for (let i = hitShards.length - 1; i >= 0; i--) {
+            disposeShard(hitShards[i]);
+            hitShards.splice(i, 1);
         }
     }
 
@@ -257,15 +339,11 @@
             }
             m.userData.life -= 1;
             if (m.userData.life <= 0) {
-                if (m.parent) m.parent.remove(m);
-                else if (typeof scene !== 'undefined' && scene) scene.remove(m);
-                if (m.geometry) m.geometry.dispose();
-                if (m.material) m.material.dispose();
+                disposeShard(m);
                 hitShards.splice(i, 1);
                 continue;
             }
             if (m.userData.vel) m.position.add(m.userData.vel);
-            if (m.userData.vel) m.userData.vel.y -= 0.006;
             if (m.userData.spin) {
                 m.rotation.x += m.userData.spin.x;
                 m.rotation.y += m.userData.spin.y;
@@ -332,7 +410,11 @@
         if (age >= 0 && age <= 2 && !_shardSpawned[key]) {
             _shardSpawned[key] = 1;
             const team = (typeof teams !== 'undefined' && trigger.victimId) ? teams[trigger.victimId] : null;
-            spawnHitShards(trigger.pos, (team && team.colorMain) || 0x555555);
+            spawnHitShards(
+                hitAnchor(trigger),
+                (team && team.colorMain) || 0x555555,
+                team && team.wrapper
+            );
         }
     }
 
@@ -351,6 +433,23 @@
     }
 
     function updateMissileHitVfx() {
+        if (!isFlightNow()) {
+            clearHitShards();
+            if (glowFlash) {
+                glowFlash.visible = false;
+                glowFlash.scale.set(0.001, 0.001, 0.001);
+                if (glowFlash.material) glowFlash.material.opacity = 0;
+            }
+            if (glowBall) {
+                glowBall.visible = false;
+                glowBall.scale.set(0.001, 0.001, 0.001);
+                if (glowBall.material) glowBall.material.opacity = 0;
+            }
+            if (typeof window !== 'undefined' && typeof window.hideCombatVfxPools === 'function') {
+                window.hideCombatVfxPools();
+            }
+            return;
+        }
         updateGlow();
         updateHitShards();
         if (typeof teams === 'undefined') return;
@@ -369,8 +468,10 @@
         getCfg,
         joltEnvelope,
         expand,
+        hitAnchor,
         noteHit,
         spawnHitShards,
+        clearHitShards,
         updateMissileHitVfx
     };
 });
