@@ -700,8 +700,56 @@ window.ghostWrapper = new THREE.Group(); window.ghostWrapper.visible = false; sc
 
 const trackMaterialRed = new THREE.MeshBasicMaterial({ color: 0xff0055, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
 const trackMaterialBlue = new THREE.MeshBasicMaterial({ color: 0x00bcd4, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-const flareGeo = new THREE.SphereGeometry(0.4, 8, 8);
-const flareMats = [ new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }), new THREE.MeshBasicMaterial({ color: 0xff8800, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }), new THREE.MeshBasicMaterial({ color: 0x886655, transparent: true, opacity: 0.28, depthWrite: false }) ];
+const flareSpriteGeo = new THREE.PlaneGeometry(1, 1);
+let flareSpriteTex = null;
+function getFlareSpriteTex() {
+    if (!flareSpriteTex && typeof AirArenaFlareVfx !== 'undefined' && AirArenaFlareVfx.genTexture) {
+        flareSpriteTex = AirArenaFlareVfx.genTexture();
+    }
+    return flareSpriteTex;
+}
+function makeFlareMesh() {
+    const mat = new THREE.MeshBasicMaterial({
+        map: getFlareSpriteTex() || undefined,
+        color: 0xffff00,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(flareSpriteGeo, mat);
+    mesh.name = 'flareVfxSprite';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    return mesh;
+}
+function applyFlareVisual(mesh, flare) {
+    if (!mesh || !flare || !flare.pos) return;
+    const api = typeof AirArenaFlareVfx !== 'undefined' ? AirArenaFlareVfx : null;
+    const spt = (CONFIG.rules && CONFIG.rules.stepsPerTurn) || 100;
+    const ageSteps = api && api.ageStepsOf
+        ? api.ageStepsOf(flare, spt)
+        : (Number.isFinite(Number(flare.ageSteps))
+            ? Number(flare.ageSteps)
+            : (Number(flare.age) || 0) * spt);
+    const look = api && api.look ? api.look(ageSteps) : { scale: 0.16, color: 0xffff00, opacity: 1 };
+    mesh.position.copy(flare.pos);
+    mesh.scale.set(look.scale, look.scale, 1);
+    if (mesh.material) {
+        if (mesh.material.color && typeof mesh.material.color.setHex === 'function') {
+            mesh.material.color.setHex(look.color);
+        }
+        mesh.material.opacity = look.opacity;
+        if (!mesh.material.map) {
+            const tex = getFlareSpriteTex();
+            if (tex) mesh.material.map = tex;
+        }
+    }
+    if (typeof orientVfxBillboard === 'function') orientVfxBillboard(mesh);
+    mesh.visible = true;
+}
 const visualFlaresPool = [];
 
 const maxVisualBullets = 150;
@@ -759,12 +807,8 @@ window.drawStaticFlares = function() {
                 ? getFlareStageHeat(gf.age)
                 : (Number(gf.heat) || 0);
             if (heat <= 0 && Number(gf.age) >= 2) return;
-            if (!visualFlaresPool[slot]) { let nm = new THREE.Mesh(flareGeo, flareMats[0]); scene.add(nm); visualFlaresPool.push(nm); }
-            let fMesh = visualFlaresPool[slot++]; fMesh.position.copy(gf.pos);
-            if (gf.age === 0) { fMesh.material = flareMats[0]; fMesh.scale.set(0.5, 0.5, 0.5); } 
-            else if (gf.age === 1) { fMesh.material = flareMats[1]; fMesh.scale.set(1.0, 1.0, 1.0); } 
-            else { fMesh.material = flareMats[2]; fMesh.scale.set(1.5, 1.5, 1.5); }
-            fMesh.visible = true;
+            if (!visualFlaresPool[slot]) { let nm = makeFlareMesh(); scene.add(nm); visualFlaresPool.push(nm); }
+            applyFlareVisual(visualFlaresPool[slot++], gf);
         });
     }
 };
@@ -1067,7 +1111,7 @@ function getSharedGhostMat(faction) {
 function isGhostOverlayVfx(c) {
     if (!c) return false;
     const n = String(c.name || '');
-    if (/damageVfx|missileHitShard|condensation|exhaust/i.test(n)) return true;
+            if (/damageVfx|missileHitShard|condensation|exhaust|flareVfx/i.test(n)) return true;
     if (n === 'flyingGlowMesh' || n === 'halo') return true;
     const ud = c.userData || {};
     if (ud.isCondensationVfx || ud.isExhaustComponent) return true;
@@ -1788,12 +1832,8 @@ function renderCombatFrame(currentLog, animProgress) {
             : ((typeof getFlareStageHeat === 'function') ? getFlareStageHeat(cf.age) : 1);
         // Cooled-out / zero-heat flares must not linger in ACMI frames.
         if (heat <= 0) return;
-        if (!visualFlaresPool[flareSlot]) { let nm = new THREE.Mesh(flareGeo, flareMats[0]); scene.add(nm); visualFlaresPool.push(nm); }
-        let fMesh = visualFlaresPool[flareSlot++]; fMesh.position.copy(cf.pos);
-        if (cf.age === 0) { fMesh.material = flareMats[0]; fMesh.scale.set(0.5, 0.5, 0.5); } 
-        else if (cf.age === 1) { fMesh.material = flareMats[1]; fMesh.scale.set(1.0, 1.0, 1.0); } 
-        else { fMesh.material = flareMats[2]; fMesh.scale.set(1.5, 1.5, 1.5); }
-        fMesh.visible = true;
+        if (!visualFlaresPool[flareSlot]) { let nm = makeFlareMesh(); scene.add(nm); visualFlaresPool.push(nm); }
+        applyFlareVisual(visualFlaresPool[flareSlot++], cf);
     });
 
     const cChaff = (currentLog.chaffTrack && currentLog.chaffTrack[trackIdx]) || [];

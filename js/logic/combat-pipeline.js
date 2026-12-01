@@ -281,7 +281,16 @@ function processFlares(ctx) {
         for(let step = 0; step <= totalSteps; step++) { 
             if (step >= f.startFrame) {
                 currentPos.add(currentVel); currentVel.multiplyScalar(0.96); currentVel.y -= 0.0005;           
-                ctx.flares[step].push({ pos: currentPos.clone(), heat: heatVal, age: f.age, teamId: f.teamId, vel: currentVel.clone() });
+                const born = Number(f.startFrame) || 0;
+                const ageSteps = (Number(f.age) || 0) * totalSteps + Math.max(0, step - born);
+                ctx.flares[step].push({
+                    pos: currentPos.clone(),
+                    heat: heatVal,
+                    age: f.age,
+                    ageSteps,
+                    teamId: f.teamId,
+                    vel: currentVel.clone()
+                });
             }
         }
     });

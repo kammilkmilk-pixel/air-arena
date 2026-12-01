@@ -348,7 +348,19 @@ const CONFIG = {
                 { age: 0, heat: 560 }, { age: 0, heat: 560 }, 
                 { age: 1, heat: 220 }, 
                 { age: 2, heat: 40  }  
-            ]
+            ],
+            /**
+             * Visual only (heat stages unchanged). Spawn tiny, grow + feather over
+             * ~1 turn, color yellow → orange → brown (restored from original mats).
+             */
+            visual: {
+                spawnScale: 0.16,
+                growScale: 1.45,
+                emberScale: 1.85,
+                growSteps: 100,
+                colors: [0xffff00, 0xff8800, 0x886655],
+                opacities: [1.0, 0.82, 0.36]
+            }
         },
         'chaff': {
             id: 'chaff',
