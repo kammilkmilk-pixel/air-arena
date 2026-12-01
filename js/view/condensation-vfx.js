@@ -15,6 +15,7 @@
 
     let vaporTex = null;
     let wakeFadeTex = null;
+    let ashFadeTex = null;
     let whiteRibbonMat = null;
     let fogMat = null;
     let lastNow = 0;
@@ -126,6 +127,38 @@
             wakeFadeTex.wrapS = THREE.ClampToEdgeWrapping;
             wakeFadeTex.wrapT = THREE.ClampToEdgeWrapping;
             wakeFadeTex.needsUpdate = true;
+        }
+        if (!ashFadeTex) {
+            // Same alpha as the white ribbon, but charcoal RGB with no ice-blue rim.
+            // material.color × this map is what the long heavy-damage streak must read as.
+            const c3 = document.createElement('canvas');
+            c3.width = 32;
+            c3.height = 128;
+            const actx = c3.getContext('2d');
+            const aimg = actx.createImageData(32, 128);
+            const adata = aimg.data;
+            for (let y = 0; y < 128; y++) {
+                const v = y / 127;
+                const tailAlpha = 1 - v;
+                for (let x = 0; x < 32; x++) {
+                    const u = Math.abs((x / 31) * 2 - 1);
+                    const edge = u < 0.82 ? 1.0 : Math.max(0, 1 - (u - 0.82) / 0.18);
+                    const a = Math.round(255 * tailAlpha * edge);
+                    const rim = u < 0.65 ? 0 : (u - 0.65) / 0.35;
+                    const p = (y * 32 + x) * 4;
+                    // Neutral gray rim (R=G=B). The white map's ice-blue rim is what
+                    // made material.color 0x6f6a64 still photograph as white→cyan.
+                    adata[p] = Math.round(255 - rim * 70);
+                    adata[p + 1] = Math.round(255 - rim * 70);
+                    adata[p + 2] = Math.round(255 - rim * 70);
+                    adata[p + 3] = a;
+                }
+            }
+            actx.putImageData(aimg, 0, 0);
+            ashFadeTex = new THREE.CanvasTexture(c3);
+            ashFadeTex.wrapS = THREE.ClampToEdgeWrapping;
+            ashFadeTex.wrapT = THREE.ClampToEdgeWrapping;
+            ashFadeTex.needsUpdate = true;
         }
         if (!whiteRibbonMat) {
             whiteRibbonMat = new THREE.MeshBasicMaterial({
@@ -723,10 +756,24 @@
                 const centerIntensityFn = (u) => sampleCenterIntensityAtU(id, u);
                 const tipIntensityFn = (u) => sampleTipIntensityAtU(id, u, c);
                 const hideDist = centerWakeHideDistance(team, c);
+                let hpNow = Number(team.hp);
+                if (typeof window !== 'undefined' && window.AirArenaDamageVfx
+                    && typeof window.AirArenaDamageVfx.visualHp === 'function') {
+                    hpNow = window.AirArenaDamageVfx.visualHp(id, team);
+                }
+                const dmg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) || {};
+                const heavyWake = (typeof window !== 'undefined' && window.AirArenaDamageVfx
+                    && typeof window.AirArenaDamageVfx.band === 'function')
+                    ? window.AirArenaDamageVfx.band(hpNow) === 'heavy'
+                    : (hpNow > 0 && hpNow <= 30);
+                const wakeWidthMul = heavyWake
+                    ? (Number.isFinite(Number(dmg.wakeWidthMul)) ? Number(dmg.wakeWidthMul) : 2.6)
+                    : 1;
                 buildHistoryRibbon(
                     fx.center, id, uNow,
                     c.centerWakeTurns, c.vortexPts,
-                    centerEmitter, c.centerWakeWidth * 0.5, c.centerWakeOpacity, 1.15, centerIntensityFn,
+                    centerEmitter, c.centerWakeWidth * 0.5 * wakeWidthMul,
+                    c.centerWakeOpacity, 1.15, centerIntensityFn,
                     {
                         hideDist,
                         featherDist: c.centerWakeFeatherDist,
@@ -747,20 +794,21 @@
                     { samplesPerTurn: 24 }
                 );
                 if (fx.center && fx.center.material && fx.center.material.color) {
-                    let hpNow = Number(team.hp);
-                    if (typeof window !== 'undefined' && window.AirArenaDamageVfx
-                        && typeof window.AirArenaDamageVfx.visualHp === 'function') {
-                        hpNow = window.AirArenaDamageVfx.visualHp(id, team);
-                    }
                     const hex = (typeof window !== 'undefined' && window.AirArenaDamageVfx
                         && typeof window.AirArenaDamageVfx.wakeHex === 'function')
                         ? window.AirArenaDamageVfx.wakeHex(hpNow)
-                        : 0xffffff;
+                        : (heavyWake ? 0x6f6a64 : 0xffffff);
                     fx.center.material.color.setHex(hex);
                     if (hex !== 0xffffff) {
-                        const dmg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) || {};
                         const ashOp = Number(dmg.wakeOpacity);
-                        fx.center.material.opacity = Number.isFinite(ashOp) ? ashOp : 0.9;
+                        fx.center.material.opacity = Number.isFinite(ashOp) ? ashOp : 0.96;
+                        if (ashFadeTex) {
+                            fx.center.material.map = ashFadeTex;
+                            fx.center.material.needsUpdate = true;
+                        }
+                    } else if (wakeFadeTex && fx.center.material.map !== wakeFadeTex) {
+                        fx.center.material.map = wakeFadeTex;
+                        fx.center.material.needsUpdate = true;
                     }
                 }
             }

@@ -489,9 +489,13 @@ const CONFIG = {
             sootAsh: 0.4,
             sootCharcoal: 0.12,
             deadMul: 0.15,
-            /** Warm ash — not ice-blue, so the ribbon cannot read as AB cyan. */
+            /** Warm ash (not ice-white, not AB cyan). Wider than the 0.12 white ribbon
+             *  so the 12-turn wake is the long streak, not the 2 m afterburner. */
             wakeGray: 0x6f6a64,
-            wakeOpacity: 0.9,
+            wakeOpacity: 0.96,
+            wakeWidthMul: 3.2,
+            /** Heavy: stub the additive AB so the 12-turn ash wake is the long streak. */
+            abScaleMul: 0.28,
             smokeEvery: 10,
             smokeScale: 0.5,
             smokeOpacity: 0.24

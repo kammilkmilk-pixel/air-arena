@@ -31,7 +31,9 @@ global.CONFIG = {
             sootCharcoal: 0.12,
             deadMul: 0.15,
             wakeGray: 0x6f6a64,
-            wakeOpacity: 0.9,
+            wakeOpacity: 0.96,
+            wakeWidthMul: 3.2,
+            abScaleMul: 0.28,
             smokeEvery: 10,
             smokeScale: 0.5,
             smokeOpacity: 0.24
@@ -67,7 +69,7 @@ assert(D.burnChannel(1, 1, 0.4, 0.12) === 1, 'healthy burnChannel is identity');
 
 assert(D.wakeHex(100) === 0xffffff, 'light wake is white');
 assert(D.wakeHex(50) === 0xffffff, 'medium wake is white');
-assert(D.wakeHex(22) === 0x6f6a64, 'heavy wake is warm ash, not cyan');
+assert(D.wakeHex(22) === 0x6f6a64, 'heavy wake is warm ash, not white/cyan');
 
 const med = D.smokeParams(50);
 const hvy = D.smokeParams(22);
@@ -81,13 +83,20 @@ assert(!/ctx\.hp\[id\] <= 30/.test(resSrc), 'combat-resolution no longer special
 
 const cfgSrc = fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8');
 assert(/wakeGray:\s*0x6f6a64/.test(cfgSrc), 'config wakeGray is warm ash');
+assert(/wakeWidthMul:\s*3\.2/.test(cfgSrc), 'heavy wake is wider than the white ribbon');
+assert(/abScaleMul:\s*0\.28/.test(cfgSrc), 'heavy AB is stubbed so ash wake is the long streak');
 assert(/sootVertexMul:\s*0\.62/.test(cfgSrc), 'COLOR_0 extra soot is configured');
 
 const dmgSrc = fs.readFileSync(path.join(__dirname, '../js/view/damage-vfx.js'), 'utf8');
 assert(/Always tint albedo/.test(dmgSrc), 'soot tints MeshStandard.color (maps + COLOR_0)');
 
+const gameSrc = fs.readFileSync(path.join(__dirname, '../js/game.js'), 'utf8');
+assert(/abScaleMul/.test(gameSrc), 'exhaust loop stubs AB when heavy');
+
 const condSrc = fs.readFileSync(path.join(__dirname, '../js/view/condensation-vfx.js'), 'utf8');
 assert(/AirArenaDamageVfx\.wakeHex/.test(condSrc), 'center wake tints via damage-vfx wakeHex');
+assert(/wakeWidthMul/.test(condSrc), 'heavy center wake uses wakeWidthMul');
+assert(/ashFadeTex/.test(condSrc), 'heavy wake swaps off the ice-blue ribbon map');
 assert(/wakeOpacity/.test(condSrc), 'heavy wake opacity boosted');
 
 console.log('damage-vfx-smoke: PASS');

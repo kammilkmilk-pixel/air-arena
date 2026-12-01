@@ -1148,6 +1148,16 @@ function animate() {
         let scaleY = 0.5 * (0.8 + throttle * 0.1) * stallMod.scaleXYMult;
         let scaleZ = Math.max(0.08, (0.5 * (throttle * 0.45) + flicker) * stallMod.scaleZMult);
         scaleZ *= plumeWakeScale(exhaust, t.wrapper, now);
+        if (typeof window !== 'undefined' && window.AirArenaDamageVfx) {
+            const hpNow = (typeof window.AirArenaDamageVfx.visualHp === 'function')
+                ? window.AirArenaDamageVfx.visualHp(id, t)
+                : Number(t.hp);
+            if (window.AirArenaDamageVfx.band && window.AirArenaDamageVfx.band(hpNow) === 'heavy') {
+                const dmg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) || {};
+                const abMul = Number(dmg.abScaleMul);
+                scaleZ *= Number.isFinite(abMul) ? abMul : 0.28;
+            }
+        }
 
         exhaust.group.scale.set(scaleX, scaleY, scaleZ);
 

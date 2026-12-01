@@ -21,7 +21,9 @@
         sootCharcoal: 0.12,
         deadMul: 0.15,
         wakeGray: 0x6f6a64,
-        wakeOpacity: 0.9,
+        wakeOpacity: 0.96,
+        wakeWidthMul: 3.2,
+        abScaleMul: 0.28,
         smokeEvery: 10,
         smokeScale: 0.5,
         smokeOpacity: 0.24
