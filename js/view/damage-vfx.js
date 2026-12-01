@@ -1,6 +1,6 @@
 // ============================================================================
 // damage-vfx.js — living-aircraft heavy/medium damage look
-// Heavy smoke matches medium density; soot + sporadic embers + gray wake are heavy-only.
+// Heavy soot is a tail-only local-Z gradient; sparks trail from the nozzle.
 // ============================================================================
 (function initAirArenaDamageVfx(root, factory) {
     const api = factory();
@@ -17,6 +17,9 @@
         heavyHp: 30,
         sootMul: 0.22,
         sootVertexMul: 0.62,
+        sootNoseZ: -0.05,
+        sootTailZ: -0.48,
+        sootMaxAbsX: 0.20,
         sootAsh: 0.4,
         sootCharcoal: 0.12,
         deadMul: 0.15,
@@ -24,34 +27,44 @@
         wakeOpacity: 0.96,
         wakeWidthMul: 3.2,
         abScaleMul: 0.28,
-        smokeEvery: 10,
-        smokeScale: 0.5,
-        smokeOpacity: 0.24
+        smokeEvery: 6,
+        smokeScale: 0.42,
+        smokeOpacity: 0.26,
+        smokeLife: 112,
+        smokeDrift: 0.045,
+        smokeTailZ: -1.08
     };
 
+    // Charred rear fuselage / nozzle only — never wing-root or nose.
     const EMBER_LOCAL = [
-        [0.07, 0.04, 0.14],
-        [-0.08, 0.03, 0.06],
-        [0.12, -0.02, -0.05],
-        [-0.11, -0.01, -0.10],
-        [0.03, 0.07, -0.20],
-        [-0.04, -0.06, 0.22],
-        [0.15, 0.02, -0.24],
-        [-0.14, 0.05, -0.14]
+        [0.00, 0.03, -0.55],
+        [0.04, 0.01, -0.62],
+        [-0.04, 0.01, -0.62],
+        [0.02, -0.02, -0.70],
+        [-0.03, -0.01, -0.70],
+        [0.00, 0.05, -0.66],
+        [0.06, 0.00, -0.58],
+        [-0.06, 0.00, -0.58]
     ];
 
+    // Planning leak-smoke: thin near the tail, stretched farther aft.
     const SMOKE_LOCAL = [
-        [0.05, 0.08, -0.78],
-        [-0.06, 0.10, -1.05],
-        [0.08, 0.14, -1.32],
-        [-0.07, 0.12, -1.58],
-        [0.02, 0.18, -1.82]
+        [0.04, 0.06, -0.82],
+        [-0.05, 0.08, -1.18],
+        [0.06, 0.10, -1.62],
+        [-0.04, 0.12, -2.15],
+        [0.03, 0.14, -2.72],
+        [-0.05, 0.16, -3.32],
+        [0.02, 0.18, -3.95],
+        [-0.03, 0.20, -4.55]
     ];
 
     let smokeTex = null;
     let emberTex = null;
     const _invQ = (typeof THREE !== 'undefined') ? new THREE.Quaternion() : null;
     const _camQ = (typeof THREE !== 'undefined') ? new THREE.Quaternion() : null;
+    const _sootV = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _sootInv = (typeof THREE !== 'undefined' && THREE.Matrix4) ? new THREE.Matrix4() : null;
 
     function getCfg() {
         const user = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.visuals && CONFIG.visuals.damage)
@@ -102,8 +115,29 @@
         return {
             every: c.smokeEvery,
             scale: c.smokeScale,
-            opacity: c.smokeOpacity
+            opacity: c.smokeOpacity,
+            life: c.smokeLife,
+            drift: c.smokeDrift,
+            tailZ: c.smokeTailZ
         };
+    }
+
+    /**
+     * 0 at/forward of sootNoseZ (clean team paint), 1 at/aft of sootTailZ (charred nozzle).
+     * Local +Z is the nose.
+     */
+    function sootFactorAtZ(z, cfg) {
+        const c = cfg || getCfg();
+        const z0 = Number.isFinite(Number(c.sootNoseZ)) ? Number(c.sootNoseZ) : -0.05;
+        const z1 = Number.isFinite(Number(c.sootTailZ)) ? Number(c.sootTailZ) : -0.48;
+        const zz = Number(z);
+        if (!Number.isFinite(zz)) return 0;
+        if (zz >= z0) return 0;
+        if (zz <= z1) return 1;
+        const span = z0 - z1;
+        if (span <= 1e-6) return zz <= z1 ? 1 : 0;
+        const u = (z0 - zz) / span;
+        return u * u;
     }
 
     function isFlightAnimActive() {
@@ -176,16 +210,21 @@
         }
         if (!emberTex) {
             const canvas = document.createElement('canvas');
-            canvas.width = 32;
-            canvas.height = 32;
+            canvas.width = 16;
+            canvas.height = 48;
             const ctx = canvas.getContext('2d');
-            const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-            g.addColorStop(0.0, 'rgba(255,240,180,1)');
-            g.addColorStop(0.25, 'rgba(255,150,40,0.95)');
-            g.addColorStop(0.55, 'rgba(220,60,10,0.45)');
-            g.addColorStop(1.0, 'rgba(80,10,0,0)');
+            const g = ctx.createRadialGradient(8, 8, 0, 8, 10, 7);
+            g.addColorStop(0.0, 'rgba(255,248,210,1)');
+            g.addColorStop(0.35, 'rgba(255,160,40,0.9)');
+            g.addColorStop(1.0, 'rgba(255,160,40,0)');
             ctx.fillStyle = g;
-            ctx.fillRect(0, 0, 32, 32);
+            ctx.fillRect(0, 0, 16, 20);
+            const t = ctx.createLinearGradient(8, 6, 8, 48);
+            t.addColorStop(0.0, 'rgba(255,140,30,0.85)');
+            t.addColorStop(0.45, 'rgba(220,70,10,0.35)');
+            t.addColorStop(1.0, 'rgba(80,20,0,0)');
+            ctx.fillStyle = t;
+            ctx.fillRect(4, 8, 8, 40);
             emberTex = new THREE.CanvasTexture(canvas);
             emberTex.needsUpdate = true;
         }
@@ -213,7 +252,10 @@
     function ensureFx(team) {
         if (!team || !team.wrapper || typeof THREE === 'undefined') return null;
         let fx = team.wrapper.userData.damageVfx;
-        if (fx) return fx;
+        if (fx && fx.embers && fx.embers.length === EMBER_LOCAL.length
+            && fx.smokes && fx.smokes.length === SMOKE_LOCAL.length) return fx;
+        if (fx && fx.group && fx.group.parent) fx.group.parent.remove(fx.group);
+        team.wrapper.userData.damageVfx = null;
         ensureTextures();
         const group = new THREE.Group();
         group.name = 'damageVfxGroup';
@@ -253,14 +295,89 @@
         }
     }
 
-    function scaleVertexColors(mesh, mul) {
-        const geo = mesh && mesh.geometry;
-        const attr = geo && geo.attributes && geo.attributes.color;
-        if (!attr || !attr.array) return false;
+    function cloneSootGeometry(mesh) {
+        if (!mesh || !mesh.geometry || mesh.userData.sootGeoCloned) return mesh && mesh.geometry;
+        mesh.geometry = mesh.geometry.clone();
+        mesh.userData.sootGeoCloned = true;
+        return mesh.geometry;
+    }
+
+    function ensureColorAttr(mesh) {
+        const geo = cloneSootGeometry(mesh);
+        if (!geo || !geo.attributes || !geo.attributes.position) return null;
+        let attr = geo.attributes.color;
+        if (!attr) {
+            const pos = geo.attributes.position;
+            const n = pos.count != null ? pos.count : Math.floor(pos.array.length / 3);
+            const arr = new Float32Array(n * 3);
+            for (let i = 0; i < arr.length; i++) arr[i] = 1;
+            if (typeof THREE !== 'undefined' && THREE.BufferAttribute) {
+                geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+            } else {
+                geo.attributes.color = { array: arr, itemSize: 3, count: n, needsUpdate: true };
+            }
+            attr = geo.attributes.color;
+            eachMaterial(mesh, (mat) => {
+                if (mat.vertexColors !== undefined) mat.vertexColors = true;
+                mat.needsUpdate = true;
+            });
+        }
         if (!mesh.userData.origVertexColor) {
             mesh.userData.origVertexColor = attr.array.slice ? attr.array.slice() : Array.from(attr.array);
         }
-        const src = mesh.userData.origVertexColor;
+        return attr;
+    }
+
+    function restoreVertexColors(mesh) {
+        const geo = mesh && mesh.geometry;
+        const attr = geo && geo.attributes && geo.attributes.color;
+        const src = mesh && mesh.userData && mesh.userData.origVertexColor;
+        if (!attr || !attr.array || !src) return;
+        const n = Math.min(attr.array.length, src.length);
+        for (let i = 0; i < n; i++) attr.array[i] = src[i];
+        attr.needsUpdate = true;
+    }
+
+    function applyTailVertexSoot(mesh, tailMul, cfg, wrapper) {
+        const attr = ensureColorAttr(mesh);
+        const pos = mesh && mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.position;
+        const src = mesh && mesh.userData && mesh.userData.origVertexColor;
+        if (!attr || !attr.array || !pos || !src) return;
+        const item = attr.itemSize || 3;
+        const pItem = pos.itemSize || 3;
+        const count = attr.count != null ? attr.count : Math.floor(attr.array.length / item);
+        const peak = Number.isFinite(Number(tailMul)) ? Number(tailMul) : 0.22;
+        const maxX = Number.isFinite(Number(cfg.sootMaxAbsX)) ? Number(cfg.sootMaxAbsX) : 0.20;
+        const useWrap = !!(wrapper && _sootV && _sootInv && mesh.localToWorld);
+        if (useWrap) {
+            if (wrapper.updateWorldMatrix) wrapper.updateWorldMatrix(true, false);
+            if (mesh.updateWorldMatrix) mesh.updateWorldMatrix(true, false);
+            _sootInv.copy(wrapper.matrixWorld).invert();
+        }
+        for (let i = 0; i < count; i++) {
+            let z = pos.array[i * pItem + 2];
+            let xAbs = Math.abs(pos.array[i * pItem]);
+            if (useWrap) {
+                _sootV.set(pos.array[i * pItem], pos.array[i * pItem + 1], pos.array[i * pItem + 2]);
+                mesh.localToWorld(_sootV);
+                _sootV.applyMatrix4(_sootInv);
+                z = _sootV.z;
+                xAbs = Math.abs(_sootV.x);
+            }
+            const f = (xAbs > maxX) ? 0 : sootFactorAtZ(z, cfg);
+            const m = 1 - f * (1 - peak);
+            const o = i * item;
+            attr.array[o] = burnChannel(src[o], m);
+            attr.array[o + 1] = burnChannel(src[o + 1], m);
+            attr.array[o + 2] = burnChannel(src[o + 2], m);
+        }
+        attr.needsUpdate = true;
+    }
+
+    function scaleVertexColors(mesh, mul) {
+        const attr = ensureColorAttr(mesh);
+        const src = mesh && mesh.userData && mesh.userData.origVertexColor;
+        if (!attr || !attr.array || !src) return false;
         const item = attr.itemSize || 3;
         const count = attr.count != null ? attr.count : Math.floor(attr.array.length / item);
         for (let i = 0; i < count; i++) {
@@ -275,10 +392,13 @@
 
     function applySoot(wrapper, mul) {
         if (!wrapper) return;
-        const prev = wrapper.userData.damageLookMul;
-        if (prev === mul) return;
-        wrapper.userData.damageLookMul = mul;
         const cfg = getCfg();
+        const deadMul = Number(cfg.deadMul) || 0.15;
+        const mode = (mul >= 0.999) ? 'clean' : (mul <= deadMul + 0.001 ? 'wreck' : 'tail');
+        const sig = mode + ':' + mul;
+        if (wrapper.userData.damageLookSig === sig) return;
+        wrapper.userData.damageLookSig = sig;
+        wrapper.userData.damageLookMul = mul;
         const skipGroup = wrapper.userData.damageVfx && wrapper.userData.damageVfx.group;
         const exhaust = wrapper.userData.exhaust && wrapper.userData.exhaust.group;
         const vMul = mul >= 0.999 ? 1 : (Number(cfg.sootVertexMul) || 0.62);
@@ -287,30 +407,46 @@
             if (skipGroup && (c === skipGroup || (c.parent && (c.parent === skipGroup || (c.parent.parent === skipGroup))))) return;
             if (exhaust && (c === exhaust || c.parent === exhaust)) return;
             if (c.name && /damageVfx|condensation/i.test(c.name || '')) return;
-            scaleVertexColors(c, vMul);
+
             eachMaterial(c, (mat) => {
                 if (!mat.color) return;
                 if (c.userData.origColor === undefined) c.userData.origColor = mat.color.getHex();
                 const orig = new THREE.Color(c.userData.origColor);
-                // Always tint albedo so maps AND COLOR_0 read as burned, not clean team paint.
-                mat.color.setRGB(
-                    burnChannel(orig.r, mul),
-                    burnChannel(orig.g, mul),
-                    burnChannel(orig.b, mul)
-                );
+                if (mode === 'wreck') {
+                    mat.color.setRGB(
+                        burnChannel(orig.r, mul),
+                        burnChannel(orig.g, mul),
+                        burnChannel(orig.b, mul)
+                    );
+                } else {
+                    // Tail soot uses vertex colors only — keep nose/canopy/wings team albedo.
+                    mat.color.copy(orig);
+                }
                 mat.needsUpdate = true;
                 if (typeof mat.roughness === 'number') {
                     if (c.userData.origRoughness == null) c.userData.origRoughness = mat.roughness;
-                    mat.roughness = mul < 1 ? Math.max(c.userData.origRoughness, 0.86) : c.userData.origRoughness;
+                    mat.roughness = mode === 'wreck'
+                        ? Math.max(c.userData.origRoughness, 0.86)
+                        : c.userData.origRoughness;
                 }
                 if (typeof mat.metalness === 'number') {
                     if (c.userData.origMetalness == null) c.userData.origMetalness = mat.metalness;
-                    mat.metalness = mul < 1 ? c.userData.origMetalness * 0.15 : c.userData.origMetalness;
+                    mat.metalness = mode === 'wreck'
+                        ? c.userData.origMetalness * 0.15
+                        : c.userData.origMetalness;
                 }
-                if (mat.emissive && mat.emissive.setRGB) {
-                    if (mul < 1) mat.emissive.setRGB(0, 0, 0);
+                if (mat.emissive && mat.emissive.setRGB && mode === 'wreck') {
+                    mat.emissive.setRGB(0, 0, 0);
                 }
             });
+
+            if (mode === 'tail') {
+                applyTailVertexSoot(c, mul, cfg, wrapper);
+            } else if (mode === 'wreck') {
+                scaleVertexColors(c, vMul);
+            } else {
+                restoreVertexColors(c);
+            }
         });
     }
 
@@ -353,17 +489,23 @@
                     m.visible = false;
                     continue;
                 }
+                const home = EMBER_LOCAL[i] || EMBER_LOCAL[0];
                 const phase = m.userData.phase || 0;
-                // Sporadic: ~1/3 of embers lit, the rest flicker in/out. Never a solid fireball.
-                const pulse = Math.sin(now * 11.0 + phase * 3.1);
-                const gate = (Math.sin(now * 3.4 + phase) * 0.5 + 0.5);
-                const always = (i % 3 === 0);
-                const on = always ? (pulse > -0.35) : (gate > 0.62 && pulse > 0.15);
+                // Brief trailing sparks from the charred nozzle, drifting aft with airflow.
+                const pulse = Math.sin(now * 14.0 + phase * 4.2);
+                const gate = (Math.sin(now * 5.1 + phase * 1.7) * 0.5 + 0.5);
+                const on = gate > 0.58 && pulse > 0.08;
                 m.visible = on;
                 if (!on) continue;
-                const s = 0.10 + 0.08 * (0.55 + 0.45 * pulse);
-                m.scale.set(s, s, 1);
-                m.material.opacity = always ? (0.55 + 0.35 * Math.max(0, pulse)) : (0.35 + 0.45 * Math.max(0, pulse));
+                const trail = ((now * 3.4 + phase * 0.37) % 2.15);
+                m.position.set(
+                    home[0] + 0.018 * Math.sin(now * 9.0 + phase),
+                    home[1] + 0.012 * Math.cos(now * 7.2 + phase),
+                    home[2] - trail
+                );
+                const hot = Math.max(0, pulse);
+                m.scale.set(0.038 + 0.028 * hot, 0.055 + 0.05 * hot, 1);
+                m.material.opacity = 0.32 + 0.5 * hot;
                 billboardLocal(m, team.wrapper);
             }
 
@@ -378,9 +520,10 @@
                 const phase = m.userData.phase || 0;
                 const wobble = 0.5 + 0.5 * Math.sin(now * 1.6 + phase);
                 m.visible = true;
-                const s = 1.55 + 0.45 * wobble + 0.22 * i;
+                const aft = i / Math.max(1, fx.smokes.length - 1);
+                const s = (1.05 + 0.85 * aft) * (1.2 + 0.35 * wobble);
                 m.scale.set(s, s, 1);
-                m.material.opacity = smokeCfg.smokeOpacity * (0.85 + 0.2 * wobble);
+                m.material.opacity = smokeCfg.smokeOpacity * (1.05 - 0.35 * aft) * (0.85 + 0.2 * wobble);
                 billboardLocal(m, team.wrapper);
             }
         }
@@ -390,6 +533,7 @@
         getCfg,
         band,
         sootMul,
+        sootFactorAtZ,
         burnChannel,
         wakeHex,
         smokeParams,

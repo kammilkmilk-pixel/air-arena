@@ -491,17 +491,26 @@ const CONFIG = {
             color: 0xa8a8a8      
         },
         /**
-         * Living-aircraft damage look (AAE-47).
-         * Heavy (hp≤30) smoke uses the same puff scale/opacity/interval as medium
-         * (hp≤80) so the airframe stays readable. Soot, sporadic embers, and a
-         * gray center wake are heavy-only. Light (hp>80) is unchanged.
+         * Living-aircraft damage look (AAE-47 + tail-soot follow-up).
+         * Heavy (hp≤30) soot is a fuselage-Z gradient on the tail/nozzle only —
+         * nose, canopy and wings keep team paint. Smoke stays medium-thin near
+         * the airframe and stretches farther aft. Sparks trail from the charred
+         * rear, not a static wing-root orb.
          */
         damage: {
             mediumHp: 80,
             heavyHp: 30,
-            /** Albedo / map tint (MeshStandard.color). COLOR_0 gets sootVertexMul on top. */
+            /** Peak vertex-color multiplier at the nozzle (wrapper −Z). Nose stays 1. */
             sootMul: 0.22,
             sootVertexMul: 0.62,
+            /**
+             * Wrapper-local Z (nose +Z). Airframe is ~1.2 m (−0.6…+0.6).
+             * z ≥ sootNoseZ is clean; z ≤ sootTailZ is full charcoal.
+             * |x| > sootMaxAbsX (wings) stays team-colored.
+             */
+            sootNoseZ: -0.05,
+            sootTailZ: -0.48,
+            sootMaxAbsX: 0.20,
             sootAsh: 0.4,
             sootCharcoal: 0.12,
             deadMul: 0.15,
@@ -512,9 +521,12 @@ const CONFIG = {
             wakeWidthMul: 3.2,
             /** Heavy: stub the additive AB so the 12-turn ash wake is the long streak. */
             abScaleMul: 0.28,
-            smokeEvery: 10,
-            smokeScale: 0.5,
-            smokeOpacity: 0.24
+            smokeEvery: 6,
+            smokeScale: 0.42,
+            smokeOpacity: 0.26,
+            smokeLife: 112,
+            smokeDrift: 0.045,
+            smokeTailZ: -1.08
         },
         /**
          * FOX-1 / FOX-2 fuselage hit (visual only — damage numbers unchanged).
@@ -653,7 +665,7 @@ const CONFIG = {
         poolLimits: {
             explosion: 10,       
             flash: 20,           
-            puff: 80              
+            puff: 120              
         }
     },
 

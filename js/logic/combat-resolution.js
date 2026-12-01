@@ -728,16 +728,20 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             let acPos = getPosAt(ratio, t.pathPoints, t.pathQuats); let acQuat = getQuatAt(ratio, t.pathQuats);
             const dmgCfg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) ? CONFIG.visuals.damage : {};
             const mediumHp = Number.isFinite(Number(dmgCfg.mediumHp)) ? Number(dmgCfg.mediumHp) : 80;
-            const smokeEvery = Number.isFinite(Number(dmgCfg.smokeEvery)) ? Number(dmgCfg.smokeEvery) : 10;
-            const smokeScale = Number.isFinite(Number(dmgCfg.smokeScale)) ? Number(dmgCfg.smokeScale) : 0.5;
-            const smokeOpacity = Number.isFinite(Number(dmgCfg.smokeOpacity)) ? Number(dmgCfg.smokeOpacity) : 0.24;
+            const smokeEvery = Number.isFinite(Number(dmgCfg.smokeEvery)) ? Number(dmgCfg.smokeEvery) : 6;
+            const smokeScale = Number.isFinite(Number(dmgCfg.smokeScale)) ? Number(dmgCfg.smokeScale) : 0.42;
+            const smokeOpacity = Number.isFinite(Number(dmgCfg.smokeOpacity)) ? Number(dmgCfg.smokeOpacity) : 0.26;
+            const smokeLife = Number.isFinite(Number(dmgCfg.smokeLife)) ? Number(dmgCfg.smokeLife) : 112;
+            const smokeDrift = Number.isFinite(Number(dmgCfg.smokeDrift)) ? Number(dmgCfg.smokeDrift) : 0.045;
+            const smokeTailZ = Number.isFinite(Number(dmgCfg.smokeTailZ)) ? Number(dmgCfg.smokeTailZ) : -1.08;
             // Heavy (hp≤30) uses the same leak-smoke as medium so the airframe stays readable.
             if (ctx.hp[id] <= mediumHp) {
                 if (step % smokeEvery === 0) {
+                    const tailOff = new THREE.Vector3(0, 0.08, smokeTailZ).applyQuaternion(acQuat);
                     ctx.log.vfxTriggers.push({
-                        type: 'puff', step: step, pos: acPos.clone(), rot: Math.random() * Math.PI * 2,
-                        scale: smokeScale, opacity: smokeOpacity,
-                        drift: new THREE.Vector3(0, 0, 1).applyQuaternion(acQuat).multiplyScalar(-0.02)
+                        type: 'puff', step: step, pos: acPos.clone().add(tailOff), rot: Math.random() * Math.PI * 2,
+                        scale: smokeScale, opacity: smokeOpacity, life: smokeLife,
+                        drift: new THREE.Vector3(0, 0.003, 1).applyQuaternion(acQuat).multiplyScalar(-smokeDrift)
                     });
                 }
             }
