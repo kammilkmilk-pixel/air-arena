@@ -931,7 +931,7 @@ GameContext.stateMachine = {
         return this.queueAction(teamId, 'bomb');
     },
 
-    /** Human SMS: queue rocket-pod salvo (1–9 picker, ammo-capped). */
+    /** Human SMS: queue rocket-pod salvo (1–3 per nest, ammo-capped). */
     toggleRocketQueue(teamId) {
         const t = this.getTeamOrNull(teamId);
         if (!t || t.weapon !== 'rocket' || !t.pylons) return false;
@@ -970,7 +970,7 @@ GameContext.stateMachine = {
         return this.setRocketFuze(teamId, cur === 'vt' ? 'impact' : 'vt');
     },
 
-    /** Human SMS / ops: set rockets this ENT will fire (1–9, remaining ammo). */
+    /** Human SMS / ops: set rockets this ENT will fire (1–3 per nest, remaining ammo). */
     setRocketSalvoCount(teamId, n) {
         const t = this.getTeamOrNull(teamId);
         if (!t || t.isDestroyed || GameContext.isAnimating() || GameContext.isReplayMode() || t.ready) return null;
@@ -979,7 +979,7 @@ GameContext.stateMachine = {
         }
         const cap = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketSalvoPickerMax === 'function')
             ? CONFIG.getRocketSalvoPickerMax()
-            : 9;
+            : 3;
         const v = Math.floor(Number(n));
         const next = Math.max(1, Math.min(cap, Number.isFinite(v) ? v : 3));
         t.rocketSalvoCount = next;

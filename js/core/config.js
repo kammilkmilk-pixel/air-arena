@@ -216,7 +216,7 @@ const CONFIG = {
         /**
          * Rocket pod — dual-role: VT airburst (A2A) + Impact (A2G / low air).
          * AI decide uses doctrine.munition.rocket when aiEnabled.
-         * 9 rounds/pod; AI default 3/turn; human picker 1–9 capped at remaining ammo.
+         * 9 rounds/pod; each nest fires at most 3/turn (human picker 1–3, ammo-capped).
          */
         'rocket': {
             id: 'rocket',
@@ -227,10 +227,10 @@ const CONFIG = {
             range: 120,
             /** Ammo in one pod. */
             roundsPerPod: 9,
-            /** AI / fallback rockets per ENT. Human picker is 1–9, ammo-capped. */
+            /** Hard cap: rockets each nest may fire per turn (human + AI). */
             salvoPerTurn: 3,
-            /** Human salvo picker upper bound (also capped by remaining pod ammo). */
-            salvoPickerMax: 9,
+            /** Human salvo picker upper bound (= salvoPerTurn, also ammo-capped). */
+            salvoPickerMax: 3,
             /**
              * Combat frames between rockets in a salvo.
              * stepsPerTurn=100 ≈ one turn; 33 ≈ ~1s if a turn feels ~3s.
@@ -951,8 +951,9 @@ const AirArenaConfig = {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);
         const n = Number(r.salvoPickerMax);
         const pod = AirArenaConfig.getRocketRoundsPerPod(overrideCfg);
-        const cap = Number.isFinite(n) && n > 0 ? Math.floor(n) : 9;
-        return Math.max(1, Math.min(9, cap, pod));
+        const perTurn = AirArenaConfig.getRocketSalvoPerTurn(overrideCfg);
+        const cap = Number.isFinite(n) && n > 0 ? Math.floor(n) : perTurn;
+        return Math.max(1, Math.min(perTurn, cap, pod));
     },
     getRocketVtRadius(overrideCfg) {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);

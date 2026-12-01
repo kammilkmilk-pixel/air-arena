@@ -3538,7 +3538,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const n = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamSalvoCount === 'function')
                 ? AirArenaRocket.getTeamSalvoCount(t)
                 : 3;
-            showSMSAlert(`🚀 火箭巢｜齊射 ${n}/回 · 可選 1–9（受剩餘彈藥限制）— ENT 發射`, '#ff9966');
+            showSMSAlert(`🚀 火箭巢｜齊射 ${n}/回 · 每巢最多 3（受剩餘彈藥限制）— ENT 發射`, '#ff9966');
         } else {
             showSMSAlert("⚠️ 主保險關閉：切換至機砲模式", "#ff0055");
         }
@@ -4331,7 +4331,7 @@ function uiRocketSalvoCap(team) {
 
 function uiPaintSalvoStepper(root, effective, ammo, pickerMax) {
     if (!root) return;
-    const maxPick = Math.max(1, pickerMax || 9);
+    const maxPick = Math.max(1, pickerMax || 3);
     const cap = Math.max(1, Math.min(maxPick, ammo > 0 ? ammo : 1));
     const n = Math.max(1, Math.min(cap, effective || 1));
     const val = root.querySelector('.sms-salvo-val, .ops-salvo-val');
@@ -4360,7 +4360,7 @@ function uiSyncRocketSalvoPicker(teamObj) {
     const pickerMax = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.salvoPickerMax === 'function')
         ? AirArenaRocket.salvoPickerMax()
         : ((typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketSalvoPickerMax === 'function')
-            ? CONFIG.getRocketSalvoPickerMax() : 9);
+            ? CONFIG.getRocketSalvoPickerMax() : 3);
     const ammo = show ? uiRocketSalvoCap(team) : 0;
     const effective = show
         ? ((typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamSalvoCount === 'function')

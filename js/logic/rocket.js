@@ -1,5 +1,5 @@
 // ============================================================================
-// rocket.js — Rocket pod: 9 rnds, human 1–9 salvo (ammo-capped), VT proximity fuse
+// rocket.js — Rocket pod: 9 rnds, ≤3 per nest per turn (human + AI), VT proximity fuse
 // ============================================================================
 
 (function (global) {
@@ -53,12 +53,12 @@
         return Number.isFinite(n) && n > 0 ? Math.floor(n) : 3;
     }
 
-    /** Human picker max (1–9), independent of the AI default of 3. */
+    /** Human picker max = per-nest per-turn cap (3). */
     function salvoPickerMax() {
         if (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketSalvoPickerMax === 'function') {
             return CONFIG.getRocketSalvoPickerMax();
         }
-        return Math.min(9, roundsPerPod());
+        return Math.max(1, Math.min(salvoPerTurn(), roundsPerPod()));
     }
 
     const SALVO_STORE_KEY = 'airarena.rocketSalvo';
@@ -103,8 +103,8 @@
     }
 
     /**
-     * Clamp a requested salvo to 1..min(9, ammoCap).
-     * ammoCap omitted → picker max (9). ammoCap 0 still yields 1 so UI can show a last pick.
+     * Clamp a requested salvo to 1..min(per-nest-per-turn, ammoCap).
+     * ammoCap omitted → picker max (3). ammoCap 0 still yields 1 so UI can show a last pick.
      */
     function sanitizeSalvoCount(n, ammoCap) {
         const pickMax = salvoPickerMax();
@@ -171,9 +171,8 @@
     }
 
     /**
-     * Rockets this ENT will actually release.
-     * Human: persisted/picker value, capped at remaining ammo.
-     * AI: config default (3) or remaining if less — ignores the human picker.
+     * Rockets each armed nest will release this ENT (≤ salvoPerTurn, ammo-capped).
+     * Human: persisted/picker value. AI: config default. Both hard-capped at 3/nest.
      */
     function getTeamSalvoCount(team, ammoCap) {
         const ammo = (ammoCap != null && Number.isFinite(Number(ammoCap)))
@@ -1060,7 +1059,8 @@
             );
             const stepsPerTurn = ballisticKnobs().stepsPerTurn;
             pods.forEach((pod) => {
-                const fireCount = getTeamSalvoCount(t, ensurePodAmmo(pod));
+                const ammo = ensurePodAmmo(pod);
+                const fireCount = Math.min(getTeamSalvoCount(t, ammo), salvoPerTurn(), ammo);
                 const seqBase = (Number(t._rocketSeq) || 0);
                 for (let i = 0; i < fireCount; i++) {
                     t._rocketSeq = seqBase + i + 1;

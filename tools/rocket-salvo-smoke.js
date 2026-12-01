@@ -1,5 +1,5 @@
 // ============================================================================
-// rocket-salvo-smoke.js — human 1–9 picker, ammo cap, AI default 3, persist
+// rocket-salvo-smoke.js — human 1–3 per nest, ammo cap, AI default 3, persist
 // ============================================================================
 'use strict';
 
@@ -19,11 +19,11 @@ const R = global.AirArenaRocket;
 assert(R, 'AirArenaRocket missing');
 
 assert.strictEqual(R.salvoPerTurn(), 3, 'CONFIG default salvo remains 3 (AI fallback)');
-assert.strictEqual(R.salvoPickerMax(), 9, 'picker max is 9');
+assert.strictEqual(R.salvoPickerMax(), 3, 'picker max is 3 per nest per turn');
 assert.strictEqual(R.sanitizeSalvoCount(0), 1);
-assert.strictEqual(R.sanitizeSalvoCount(99), 9);
-assert.strictEqual(R.sanitizeSalvoCount(5, 7), 5);
-assert.strictEqual(R.sanitizeSalvoCount(9, 7), 7, '7 left → picker/fire cap 7');
+assert.strictEqual(R.sanitizeSalvoCount(99), 3);
+assert.strictEqual(R.sanitizeSalvoCount(2, 7), 2);
+assert.strictEqual(R.sanitizeSalvoCount(9, 7), 3, '7 left still caps at 3/nest');
 assert.strictEqual(R.sanitizeSalvoCount('x', 4), 3);
 
 const human = {
@@ -37,10 +37,10 @@ const human = {
 assert.strictEqual(R.remainingFiringPodAmmo(human), 7);
 assert.strictEqual(R.getTeamSalvoCount(human), 3);
 human.rocketSalvoCount = 9;
-assert.strictEqual(R.getTeamSalvoCount(human), 7, 'human pick 9 with 7 ammo fires 7');
-assert.strictEqual(R.setTeamSalvoCount(human, 5), 5);
-assert.strictEqual(human.rocketSalvoCount, 5);
-assert.strictEqual(R.loadPersistedSalvo('red-1', 'fox2-rocket'), 5, 'persist per seat/loadout');
+assert.strictEqual(R.getTeamSalvoCount(human), 3, 'human pick 9 with 7 ammo still fires 3/nest');
+assert.strictEqual(R.setTeamSalvoCount(human, 5), 3);
+assert.strictEqual(human.rocketSalvoCount, 3);
+assert.strictEqual(R.loadPersistedSalvo('red-1', 'fox2-rocket'), 3, 'persist clamps 5→3 per nest');
 assert.strictEqual(R.loadPersistedSalvo('red-1', 'strike'), null, 'other loadout stays default');
 
 const ai = {
@@ -122,12 +122,12 @@ R.armRocketPylons(dual);
 assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 2, 'armRocketPylons may arm both (optional)');
 assert.strictEqual(R.firingPods(dual).length, 2);
 assert.strictEqual(R.remainingFiringPodAmmo(dual), 9, 'magazines stay 9 each — cap is not 18');
-assert.strictEqual(R.getTeamSalvoCount(dual), 9);
+assert.strictEqual(R.getTeamSalvoCount(dual), 3, 'picker 9 still 3 per nest');
 dual.pylons[0].state = 'standby';
 assert.strictEqual(R.firingPods(dual).length, 1, 'standby nest is not used');
 assert.strictEqual(R.firingPod(dual).id, 4);
 dual.pylons[1].ammo = 4;
-assert.strictEqual(R.getTeamSalvoCount(dual), 4, 'cap is the armed nest’s remaining');
+assert.strictEqual(R.getTeamSalvoCount(dual), 3, '4 remaining still caps at 3/nest');
 dual.pylons[0].state = 'armed';
 dual.pylons[0].ammo = 9;
 assert.strictEqual(R.firingPods(dual).length, 2, 'both nests may stay armed');
@@ -174,8 +174,33 @@ global.teams = { blue: split };
 R.processRocketSalvos({ log: {} });
 assert.strictEqual(split.pylons[0].ammo, 0, 'short nest empties its own 2');
 assert.strictEqual(split.pylons[0].state, 'empty');
-assert.strictEqual(split.pylons[1].ammo, 4, 'other nest spent 5 from its own magazine');
+assert.strictEqual(split.pylons[1].ammo, 6, 'other nest spent 3 (not 5) from its own magazine');
 assert.strictEqual(split.activeRockets.filter((r) => r.pylonId === 1).length, 2);
-assert.strictEqual(split.activeRockets.filter((r) => r.pylonId === 4).length, 5);
+assert.strictEqual(split.activeRockets.filter((r) => r.pylonId === 4).length, 3, 'each nest ≤3/turn');
+
+const dualFire = {
+    id: 'red2',
+    aiEnabled: false,
+    weapon: 'rocket',
+    wpnQueued: true,
+    queuedAction: 'rocket',
+    rocketSalvoCount: 9,
+    pylons: [
+        { id: 1, weaponType: 'rocket', state: 'armed', ammo: 9, ammoMax: 9 },
+        { id: 4, weaponType: 'rocket', state: 'armed', ammo: 9, ammoMax: 9 }
+    ],
+    activeRockets: []
+};
+global.teams = { red2: dualFire };
+R.processRocketSalvos({ log: {} });
+assert.strictEqual(dualFire.pylons[0].ammo, 6, 'nest 1 spent 3');
+assert.strictEqual(dualFire.pylons[1].ammo, 6, 'nest 2 spent 3');
+assert.strictEqual(dualFire.activeRockets.filter((r) => r.pylonId === 1).length, 3);
+assert.strictEqual(dualFire.activeRockets.filter((r) => r.pylonId === 4).length, 3);
+assert.strictEqual(dualFire.activeRockets.length, 6, 'two nests × 3 = 6, not 18');
+
+assert.strictEqual(R.loadPersistedSalvo('legacy', 'fox2-rocket'), null);
+R.savePersistedSalvo('legacy', 'fox2-rocket', 9);
+assert.strictEqual(R.loadPersistedSalvo('legacy', 'fox2-rocket'), 3, 'legacy persisted 9 clamps to 3');
 
 console.log('rocket-salvo-smoke: PASS');
