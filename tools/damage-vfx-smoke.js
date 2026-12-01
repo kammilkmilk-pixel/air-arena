@@ -90,6 +90,11 @@ assert(/sootVertexMul:\s*0\.62/.test(cfgSrc), 'COLOR_0 extra soot is configured'
 const dmgSrc = fs.readFileSync(path.join(__dirname, '../js/view/damage-vfx.js'), 'utf8');
 assert(/Always tint albedo/.test(dmgSrc), 'soot tints MeshStandard.color (maps + COLOR_0)');
 
+const rendSrc = fs.readFileSync(path.join(__dirname, '../js/view/render.js'), 'utf8');
+assert(/function isGhostOverlayVfx/.test(rendSrc), 'ghost clone skips overlay VFX');
+assert(/damageVfx/.test(rendSrc) && /isGhostOverlayVfx\(c\)/.test(rendSrc),
+    'planning ghost does not paint damage sprites as team-colored squares');
+
 const gameSrc = fs.readFileSync(path.join(__dirname, '../js/game.js'), 'utf8');
 assert(/abScaleMul/.test(gameSrc), 'exhaust loop stubs AB when heavy');
 

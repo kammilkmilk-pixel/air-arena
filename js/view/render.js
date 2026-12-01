@@ -1037,6 +1037,19 @@ function getSharedGhostMat(faction) {
     return _ghostMatCache[key];
 }
 
+/** Overlay planes cloned from the live wrapper (embers/smoke/shards) must not
+ *  be forced visible with the untextured team-color ghost material — that is
+ *  the red/blue square inside the planning HUD control ring. */
+function isGhostOverlayVfx(c) {
+    if (!c) return false;
+    const n = String(c.name || '');
+    if (/damageVfx|missileHitShard|condensation|exhaust/i.test(n)) return true;
+    if (n === 'flyingGlowMesh' || n === 'halo') return true;
+    const ud = c.userData || {};
+    if (ud.isCondensationVfx || ud.isExhaustComponent) return true;
+    return false;
+}
+
 const _trajLeftCurr = new THREE.Vector3();
 const _trajRightCurr = new THREE.Vector3();
 const _trajLeftNext = new THREE.Vector3();
@@ -1235,7 +1248,7 @@ function drawTrajectoryLine(teamObj) {
                         || c.name === 'condensationVortex'
                         || (c.parent && c.parent.userData && c.parent.userData.isCondensationVfx);
 
-                    if (isExhaust || isCondensation) {
+                    if (isExhaust || isCondensation || isGhostOverlayVfx(c) || isGhostOverlayVfx(c.parent)) {
                         c.visible = false;
                     } else if (c.isMesh) {
                         c.material = ghostMat;
