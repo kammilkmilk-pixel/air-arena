@@ -30,7 +30,7 @@
             centerWakeWidth: Math.max(0.02, Number(v.centerWakeWidth) || 0.12),
             centerWakeOpacity: Math.max(0.05, Math.min(1, Number(v.centerWakeOpacity) || 0.68)),
             centerWakeHideMargin: Math.max(0, Number(v.centerWakeHideMargin) || 0.4),
-            centerWakeFeatherDist: Math.max(0.2, Number(v.centerWakeFeatherDist) || 1.5),
+            centerWakeFeatherDist: Math.max(1, Number(v.centerWakeFeatherDist) || 8),
             centerWakeTailFadeTurns: Math.max(0.2, Math.min(4, Number(v.centerWakeTailFadeTurns) || 1.2)),
             centerWakeSamplesPerTurn: Math.max(12, Math.min(48, Number(v.centerWakeSamplesPerTurn) || 32)),
             tipWakeTurns: Math.max(0.08, Math.min(2.5, Number(v.tipWakeTurns) || 0.55)),
@@ -344,14 +344,16 @@
 
     /**
      * Opacity of the jet-facing ribbon tip: 0 through the afterburner gap, then
-     * smoothstep over `featherDist` so the start is a soft falloff, not a hard cut.
+     * a slow ease-in over `featherDist` (羽化). Quadratic so the first half stays
+     * clearly translucent instead of jumping to a hard white bar.
      */
     function wakeHeadAlpha(pathDist, hideDist, featherDist) {
         const hide = Math.max(0, Number(hideDist) || 0);
-        const feather = Math.max(1e-4, Number(featherDist) || 1);
+        const feather = Math.max(1e-4, Number(featherDist) || 8);
         const d = Number(pathDist) || 0;
         if (d < hide) return 0;
-        return smooth01(hide, hide + feather, d);
+        const t = Math.max(0, Math.min(1, (d - hide) / feather));
+        return t * t;
     }
 
     /**
@@ -556,10 +558,12 @@
             const headAlpha = hideDist > 0
                 ? wakeHeadAlpha(pathDist, hideDist, featherDist)
                 : 1;
-            if (headAlpha <= 1e-4 && hideDist > 0) continue;
+            // Keep the alpha-0 vertex at the gap so the mesh does not start as a hard opaque cut.
+            if (hideDist > 0 && pathDist < hideDist - 1e-4) continue;
 
             const widthScale = intensityFn ? (0.35 + 0.65 * intensity) : 1.0;
-            const w = halfWidth * widthScale * (1.0 + age * 0.35);
+            const featherWidth = hideDist > 0 ? (0.12 + 0.88 * headAlpha) : 1;
+            const w = halfWidth * widthScale * (1.0 + age * 0.35) * featherWidth;
             _tmpWing.multiplyScalar(w);
 
             const idx = valid * 2;
