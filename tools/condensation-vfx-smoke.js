@@ -38,7 +38,12 @@ global.CONFIG = {
         condensation: {
             enabled: true,
             onlyDuringFlightAnim: true,
-            vortexPts: 96,
+            centerWakeTurns: 12,
+            centerWakeHideMargin: 0.4,
+            centerWakeFeatherDist: 1.5,
+            centerWakeTailFadeTurns: 1.2,
+            centerWakeSamplesPerTurn: 32,
+            vortexPts: 400,
             trailPersistMs: 2800,
             aoaFogStart: 0.55,
             aoaFogFull: 1.8
@@ -78,7 +83,14 @@ assert(knobs.enabled === true, 'cfg.enabled');
 assert(knobs.onlyDuringFlightAnim === true, 'onlyDuringFlightAnim');
 assert(knobs.aoaFogStart === 0.55, 'cfg.aoaFogStart');
 assert(knobs.trailPersistMs >= 2000, 'trailPersistMs should cover ~1–2 turns, got ' + knobs.trailPersistMs);
-assert(knobs.vortexPts >= 64, 'vortexPts buffer for long wake, got ' + knobs.vortexPts);
+assert(knobs.centerWakeTurns === 12, 'center wake must span 12 turns, got ' + knobs.centerWakeTurns);
+assert(knobs.centerWakeSamplesPerTurn === 32, '32 history samples per turn, got ' + knobs.centerWakeSamplesPerTurn);
+assert(knobs.vortexPts >= knobs.centerWakeTurns * knobs.centerWakeSamplesPerTurn,
+    'vortexPts must cover 12 turns × samples/turn, got ' + knobs.vortexPts);
+assert(knobs.centerWakeHideMargin === 0.4, 'centerWakeHideMargin, got ' + knobs.centerWakeHideMargin);
+assert(knobs.centerWakeFeatherDist === 1.5, 'centerWakeFeatherDist, got ' + knobs.centerWakeFeatherDist);
+assert(knobs.centerWakeTailFadeTurns === 1.2, 'centerWakeTailFadeTurns, got ' + knobs.centerWakeTailFadeTurns);
+assert(Math.abs(knobs.tipWakeTurns - 0.55) < 1e-6, 'tip wake stays 0.55 turns, got ' + knobs.tipWakeTurns);
 assert(knobs.centerWakeTurns > knobs.tipWakeTurns, 'centerWakeTurns (' + knobs.centerWakeTurns + ') must exceed shorter tipWakeTurns (' + knobs.tipWakeTurns + ')');
 assert(knobs.centerWakeWidth >= 0.1 && knobs.centerWakeWidth <= 0.15, 'centerWakeWidth should stay subtle (0.10–0.15), got ' + knobs.centerWakeWidth);
 assert(knobs.centerWakeOpacity >= 0.5 && knobs.centerWakeOpacity <= 0.78, 'centerWakeOpacity should stay moderate (0.50–0.78), got ' + knobs.centerWakeOpacity);
@@ -105,5 +117,37 @@ assert(C.tipCondensationIntensity({ pullRate: 0, rollRate: 0.60, turnRate: 0, cl
     'hard roll must strongly trigger wingtip condensation');
 assert(C.tipCondensationIntensity({ pullRate: 0, rollRate: 0.05, turnRate: 0.60, climbDeg: 0, bankDeg: 38, speed: 20 }) > 0.7,
     'hard banked turn must trigger wingtip condensation');
+
+assert(typeof C.wakeHeadAlpha === 'function', 'wakeHeadAlpha exported');
+assert(typeof C.wakeTailAlpha === 'function', 'wakeTailAlpha exported');
+assert(typeof C.centerWakeHideDistance === 'function', 'centerWakeHideDistance exported');
+
+const hide = 3.14;
+const feather = 1.5;
+assert(C.wakeHeadAlpha(0, hide, feather) === 0, 'inside afterburner gap → alpha 0');
+assert(C.wakeHeadAlpha(hide - 0.01, hide, feather) === 0, 'just inside flame tip → alpha 0');
+assert(C.wakeHeadAlpha(hide, hide, feather) === 0, 'gap end / feather start → alpha 0 (no hard cut)');
+const midFeather = C.wakeHeadAlpha(hide + feather * 0.5, hide, feather);
+assert(midFeather > 0.45 && midFeather < 0.55, 'smoothstep mid-feather ≈ 0.5, got ' + midFeather);
+assert(C.wakeHeadAlpha(hide + feather, hide, feather) === 1, 'past feather → full alpha');
+assert(C.wakeHeadAlpha(hide + feather + 4, hide, feather) === 1, 'well down the trail → full');
+
+assert(C.wakeTailAlpha(0, 0.1) === 1, 'newest samples are not tail-faded');
+assert(C.wakeTailAlpha(0.85, 0.1) === 1, 'before last 10% still full');
+assert(C.wakeTailAlpha(1, 0.1) === 0, 'oldest tip is transparent');
+const tailMid = C.wakeTailAlpha(0.95, 0.1);
+assert(tailMid > 0 && tailMid < 1, 'last 10% is a soft tail fade, got ' + tailMid);
+
+const hideAb = C.centerWakeHideDistance({
+    wrapper: { userData: { exhaust: { group: { scale: { z: 1.125 }, position: { z: -0.49 } } } } }
+});
+assert(Math.abs(hideAb - (0.49 + 2.0 * 1.125 + 0.4)) < 1e-6, 'AB hide = nozzle + flame*scaleZ + margin, got ' + hideAb);
+const hideFallback = C.centerWakeHideDistance(null);
+assert(Math.abs(hideFallback - (0.49 + 2.0 * 1.0 + 0.4)) < 1e-6, 'no exhaust → scaleZ 1 fallback, got ' + hideFallback);
+
+const condSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/view/condensation-vfx.js'), 'utf8');
+assert(/hideDist/.test(condSrc) && /featherDist/.test(condSrc), 'center ribbon passes hide/feather opts');
+assert(/centerWakeTurns: 12/.test(require('fs').readFileSync(require('path').join(__dirname, '../js/core/config.js'), 'utf8')),
+    'config centerWakeTurns is 12');
 
 console.log('condensation-vfx-smoke: PASS');

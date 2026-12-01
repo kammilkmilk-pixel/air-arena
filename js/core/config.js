@@ -489,9 +489,19 @@ const CONFIG = {
             /** LE fog only during combat animation / ACMI replay — never while planning stick. */
             onlyDuringFlightAnim: true,
             /** Center white ribbon behind aircraft (length in turns, width matches forward ribbon 0.12). */
-            centerWakeTurns: 1.6,
+            centerWakeTurns: 12,
             centerWakeWidth: 0.12,
             centerWakeOpacity: 0.68,
+            /**
+             * Near-flame gap + aircraft-facing feather (world units along the flown path).
+             * Hide covers nozzle (|z|≈0.49) + flameLength 2.0 × exhaust scaleZ + this margin,
+             * then smoothstep fade-in so the jet-facing tip is not a hard cut.
+             * Oldest end fades over centerWakeTailFadeTurns. Tip wakes stay short / high-G gated.
+             */
+            centerWakeHideMargin: 0.4,
+            centerWakeFeatherDist: 1.5,
+            centerWakeTailFadeTurns: 1.2,
+            centerWakeSamplesPerTurn: 32,
             /** Shorter white ribbons from wingTipL / wingTipR emitters (length in turns).
              *  Triggered only during high-speed steep climbs / high-G pull-ups or rolling maneuvers. */
             tipWakeTurns: 0.55,
@@ -506,8 +516,8 @@ const CONFIG = {
             tipRollFullRad: 0.62,
             tipTurnStartRad: 0.34,
             tipTurnFullRad: 0.65,
-            /** Ribbon segments kept in GPU buffer (covers ~2 turns of samples). */
-            vortexPts: 96,
+            /** Ribbon segments kept in GPU buffer (12 turns × ~32 samples/turn). */
+            vortexPts: 400,
             trailPersistMs: 2800,
             /** Pitch-rate proxy (rad/s) → LE fog starts / full (physics velocity ≈ nose). */
             aoaFogStart: 0.55,

@@ -26,9 +26,13 @@
         return {
             enabled: v.enabled !== false,
             onlyDuringFlightAnim: v.onlyDuringFlightAnim !== false,
-            centerWakeTurns: Math.max(0.2, Math.min(3.0, Number(v.centerWakeTurns) || 1.6)),
+            centerWakeTurns: Math.max(0.2, Math.min(16, Number(v.centerWakeTurns) || 12)),
             centerWakeWidth: Math.max(0.02, Number(v.centerWakeWidth) || 0.12),
             centerWakeOpacity: Math.max(0.05, Math.min(1, Number(v.centerWakeOpacity) || 0.68)),
+            centerWakeHideMargin: Math.max(0, Number(v.centerWakeHideMargin) || 0.4),
+            centerWakeFeatherDist: Math.max(0.2, Number(v.centerWakeFeatherDist) || 1.5),
+            centerWakeTailFadeTurns: Math.max(0.2, Math.min(4, Number(v.centerWakeTailFadeTurns) || 1.2)),
+            centerWakeSamplesPerTurn: Math.max(12, Math.min(48, Number(v.centerWakeSamplesPerTurn) || 32)),
             tipWakeTurns: Math.max(0.08, Math.min(2.5, Number(v.tipWakeTurns) || 0.55)),
             tipWakeWidth: Math.max(0.015, Number(v.tipWakeWidth) || 0.085),
             tipWakeOpacity: Math.max(0.05, Math.min(1, Number(v.tipWakeOpacity) || 0.78)),
@@ -40,7 +44,7 @@
             tipRollFullRad: Number.isFinite(Number(v.tipRollFullRad)) ? Number(v.tipRollFullRad) : 0.62,
             tipTurnStartRad: Number.isFinite(Number(v.tipTurnStartRad)) ? Number(v.tipTurnStartRad) : 0.34,
             tipTurnFullRad: Number.isFinite(Number(v.tipTurnFullRad)) ? Number(v.tipTurnFullRad) : 0.65,
-            vortexPts: Math.max(24, Math.min(180, Number(v.vortexPts) || 96)),
+            vortexPts: Math.max(24, Math.min(512, Number(v.vortexPts) || 400)),
             trailPersistMs: Math.max(800, Number(v.trailPersistMs) || 2800),
             aoaFogStart: Number(v.aoaFogStart) || 0.55,
             aoaFogFull: Number(v.aoaFogFull) || 1.8,
@@ -100,10 +104,9 @@
             const img = gctx.createImageData(32, 128);
             const data = img.data;
             for (let y = 0; y < 128; y++) {
-                const v = y / 127; // 0 = emitter head, 1 = tail end
-                // Hold strong brightness near aircraft, then taper cleanly to transparent tail
-                const fadeT = Math.max(0, (v - 0.22) / 0.78);
-                const tailAlpha = Math.pow(1 - fadeT, 1.35);
+                const v = y / 127; // 0 = canvas top / UV v=1 (full), 1 = canvas bottom / UV v=0 (transparent)
+                // Linear V so buildHistoryRibbon can drive head-feather + tail-fade via vCoord.
+                const tailAlpha = 1 - v;
                 for (let x = 0; x < 32; x++) {
                     const u = Math.abs((x / 31) * 2 - 1); // 0 center .. 1 outer edge
                     // Keep 82% of ribbon width full-solid like drawTrajectoryLine, soften only outermost 18%
@@ -335,6 +338,50 @@
         return t * t * (3 - 2 * t);
     }
 
+    /** Keep in sync with game.js createExhaust(): group z=-0.49, flameLength=2.0. */
+    const EXHAUST_NOZZLE_Z = 0.49;
+    const EXHAUST_FLAME_LENGTH = 2.0;
+
+    /**
+     * Opacity of the jet-facing ribbon tip: 0 through the afterburner gap, then
+     * smoothstep over `featherDist` so the start is a soft falloff, not a hard cut.
+     */
+    function wakeHeadAlpha(pathDist, hideDist, featherDist) {
+        const hide = Math.max(0, Number(hideDist) || 0);
+        const feather = Math.max(1e-4, Number(featherDist) || 1);
+        const d = Number(pathDist) || 0;
+        if (d < hide) return 0;
+        return smooth01(hide, hide + feather, d);
+    }
+
+    /**
+     * Oldest-end fade. `age` 0 = newest (aircraft), 1 = oldest tail.
+     * Full opacity until the last `tailFadeFrac` of the span, then pow falloff.
+     */
+    function wakeTailAlpha(age, tailFadeFrac) {
+        const a = Math.max(0, Math.min(1, Number(age) || 0));
+        const f = Math.max(0.02, Math.min(0.5, Number(tailFadeFrac) || 0.1));
+        const remain = (1 - a) / f;
+        if (remain <= 0) return 0;
+        if (remain >= 1) return 1;
+        return Math.pow(remain, 1.25);
+    }
+
+    /** World-unit gap from the current emitter so the ribbon does not overlap the plume. */
+    function centerWakeHideDistance(team, c) {
+        const k = c || cfg();
+        let scaleZ = 1.0;
+        const ex = team && team.wrapper && team.wrapper.userData && team.wrapper.userData.exhaust;
+        if (ex && ex.group && ex.group.scale) {
+            const z = Number(ex.group.scale.z);
+            if (Number.isFinite(z)) scaleZ = Math.max(0.08, Math.min(2.2, z));
+        }
+        const nozzle = (ex && ex.group && Number.isFinite(Number(ex.group.position && ex.group.position.z)))
+            ? Math.abs(Number(ex.group.position.z))
+            : EXHAUST_NOZZLE_Z;
+        return nozzle + EXHAUST_FLAME_LENGTH * scaleZ + k.centerWakeHideMargin;
+    }
+
     /**
      * Evaluate aft center white wake intensity in [0, 1].
      * Smooth laminar contrail/wake requires attached forward airflow; during aerodynamic
@@ -442,8 +489,10 @@
      * emitted at `localOffset` ([x, y, z] in wrapper-local coordinates).
      * Uses billboard-assisted width so ribbons stay visible from top-down AND edge-on bank angles.
      * Optional `intensityFn(u)` modulates per-segment visibility/width for maneuver-gated wingtip trails.
+     * Optional `ribbonOpts`: { hideDist, featherDist, tailFadeTurns, samplesPerTurn }
+     *   hideDist/featherDist skip the afterburner overlap then smoothstep the jet-facing tip.
      */
-    function buildHistoryRibbon(mesh, id, uNow, spanTurns, maxPts, localOffset, halfWidth, baseOpacity, fadePow, intensityFn) {
+    function buildHistoryRibbon(mesh, id, uNow, spanTurns, maxPts, localOffset, halfWidth, baseOpacity, fadePow, intensityFn, ribbonOpts) {
         if (!mesh || uNow <= 0.005 || spanTurns <= 0.01) {
             if (mesh) mesh.visible = false;
             return;
@@ -455,12 +504,19 @@
             return;
         }
 
-        const segs = Math.max(8, Math.min(maxPts - 1, Math.round((actualSpan / Math.max(0.25, spanTurns)) * (maxPts - 1))));
+        const opts = ribbonOpts || {};
+        const hideDist = Math.max(0, Number(opts.hideDist) || 0);
+        const featherDist = Math.max(0, Number(opts.featherDist) || 0);
+        const tailFadeTurns = Math.max(0, Number(opts.tailFadeTurns) || 0);
+        const samplesPerTurn = Math.max(8, Number(opts.samplesPerTurn) || 24);
+        const segs = Math.max(8, Math.min(maxPts - 1, Math.round(actualSpan * samplesPerTurn)));
         const posArr = mesh.geometry.attributes.position.array;
         const uvArr = mesh.geometry.attributes.uv.array;
         const cam = (typeof camera !== 'undefined') ? camera : null;
         let valid = 0;
         let maxIntensity = 0;
+        let pathDist = 0;
+        let havePrev = false;
 
         for (let i = 0; i <= segs; i++) {
             const frac = i / segs; // 0 at aircraft (newest) → 1 at oldest tail end
@@ -473,6 +529,9 @@
 
             _tmpLocal.set(Number(localOffset[0]) || 0, Number(localOffset[1]) || 0, Number(localOffset[2]) || 0);
             _tmpCenter.copy(_tmpLocal).applyQuaternion(_sampleQuat).add(_samplePos);
+
+            if (havePrev) pathDist += _tmpCenter.distanceTo(_prevCenter);
+            havePrev = true;
 
             // Wing-horizontal basis blended with camera-facing perpendicular so steep banks never collapse to 0px.
             _tmpWing.set(1, 0, 0).applyQuaternion(_sampleQuat).normalize();
@@ -493,6 +552,12 @@
                 }
             }
             _prevCenter.copy(_tmpCenter);
+
+            const headAlpha = hideDist > 0
+                ? wakeHeadAlpha(pathDist, hideDist, featherDist)
+                : 1;
+            if (headAlpha <= 1e-4 && hideDist > 0) continue;
+
             const widthScale = intensityFn ? (0.35 + 0.65 * intensity) : 1.0;
             const w = halfWidth * widthScale * (1.0 + age * 0.35);
             _tmpWing.multiplyScalar(w);
@@ -506,8 +571,10 @@
             posArr[idx * 3 + 5] = _tmpCenter.z - _tmpWing.z;
 
             // CanvasTexture flipY=true in Three r128: UV v=1 samples canvas top (y=0, full alpha), v=0 samples bottom (y=127, transparent).
-            // Modulating vCoord by maneuver intensity fades wingtip trails in/out smoothly without RGBA vertex colors.
-            const vCoord = Math.pow(1 - age, fadePow) * intensity;
+            const tailAlpha = tailFadeTurns > 0
+                ? wakeTailAlpha(age, tailFadeTurns / Math.max(1e-3, spanTurns))
+                : Math.pow(1 - age, fadePow);
+            const vCoord = Math.max(0, Math.min(1, tailAlpha * headAlpha * intensity));
             uvArr[idx * 2 + 0] = 0;
             uvArr[idx * 2 + 1] = vCoord;
             uvArr[idx * 2 + 2] = 1;
@@ -648,20 +715,29 @@
                 const centerEmitter = [0, vis.engineOffsetY, 0];
                 const centerIntensityFn = (u) => sampleCenterIntensityAtU(id, u);
                 const tipIntensityFn = (u) => sampleTipIntensityAtU(id, u, c);
+                const hideDist = centerWakeHideDistance(team, c);
                 buildHistoryRibbon(
                     fx.center, id, uNow,
                     c.centerWakeTurns, c.vortexPts,
-                    centerEmitter, c.centerWakeWidth * 0.5, c.centerWakeOpacity, 1.15, centerIntensityFn
+                    centerEmitter, c.centerWakeWidth * 0.5, c.centerWakeOpacity, 1.15, centerIntensityFn,
+                    {
+                        hideDist,
+                        featherDist: c.centerWakeFeatherDist,
+                        tailFadeTurns: c.centerWakeTailFadeTurns,
+                        samplesPerTurn: c.centerWakeSamplesPerTurn
+                    }
                 );
                 buildHistoryRibbon(
                     fx.left, id, uNow,
                     c.tipWakeTurns, c.vortexPts,
-                    vis.wingTipL, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn
+                    vis.wingTipL, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
+                    { samplesPerTurn: 24 }
                 );
                 buildHistoryRibbon(
                     fx.right, id, uNow,
                     c.tipWakeTurns, c.vortexPts,
-                    vis.wingTipR, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn
+                    vis.wingTipR, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
+                    { samplesPerTurn: 24 }
                 );
             }
 
@@ -728,6 +804,9 @@
         },
         tipCondensationIntensity,
         centerWakeIntensity,
+        wakeHeadAlpha,
+        wakeTailAlpha,
+        centerWakeHideDistance,
         cfg
     };
 })(typeof window !== 'undefined' ? window : globalThis);
