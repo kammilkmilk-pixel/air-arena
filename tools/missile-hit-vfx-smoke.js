@@ -42,6 +42,10 @@ global.CONFIG = {
             puffScale: 0.9,
             puffOpacity: 0.3,
             puffLife: 48,
+            missileSmokeColor: 0x121316,
+            missileSmokeScale: 1.05,
+            missileSmokeOpacity: 0.84,
+            missileSmokeLife: 64,
             shardCount: 7,
             shardLife: 26,
             joltSteps: 12,
@@ -93,7 +97,66 @@ assert(spark && spark.windForce === 0, 'sparks do not inherit default rearward w
 assert(spark && spark.bias && spark.bias.z > 0, 'sparks bias along missile incoming');
 assert(spark && spark.carry && spark.carry.z > 0, 'sparks carry target velocity');
 const puff = bits.find((b) => b.type === 'puff');
-assert(puff && puff.opacity <= 0.35 && puff.scale <= 1.2, 'puffs stay medium so AAE-47 leak-smoke can take over');
+assert(puff && puff.opacity <= 0.35 && puff.scale <= 1.2 && puff.color === undefined,
+    'airframe puffs stay medium untinted grey so AAE-47 leak-smoke can take over');
+
+// Distinct missile fuse position vs moving victim airframe anchor:
+const mslFusePos = new THREE.Vector3(10, 20, 26.8);
+const airframeImpactPos = new THREE.Vector3(10, 20, 30.0);
+global.battleLog = [{
+    blue: {
+        pts: [new THREE.Vector3(10, 20, 25), new THREE.Vector3(10, 20, 45)],
+        quats: [{}, {}]
+    }
+}];
+global.getPosAt = function () { return new THREE.Vector3(10, 20, 38.5); };
+const sepTrigger = {
+    type: 'missile_hit',
+    step: 40,
+    pos: airframeImpactPos,
+    missilePos: mslFusePos,
+    victimId: 'blue',
+    weapon: 'fox2',
+    rot: 0.5,
+    incoming: new THREE.Vector3(0, 0, 1),
+    victimVel: new THREE.Vector3(0, 0, 0.2)
+};
+const liveAirframe = H.hitAnchor(sepTrigger);
+const worldFuse = H.missileSmokeAnchor(sepTrigger);
+assert(liveAirframe.z === 38.5, 'hitAnchor follows moving victim airframe');
+assert(worldFuse.z === 26.8, 'missileSmokeAnchor stays at world missile fuse point');
+
+const sepBits = H.expand(sepTrigger);
+assert(sepBits.every((b) => b.type !== 'explosion'), 'still no 8x8 explosion fireball');
+const airframePuffs = sepBits.filter((b) => b.type === 'puff' && b.color === undefined);
+const blackMissilePuffs = sepBits.filter((b) => b.type === 'puff' && b.color !== undefined);
+assert(airframePuffs.length === 2, 'keeps 2 airframe-anchored puffs');
+assert(airframePuffs.every((p) => p.pos.z === 38.5), 'airframe puffs follow victim airframe');
+assert(blackMissilePuffs.length >= 2, 'spawns black smoke burst puffs at missile position');
+assert(blackMissilePuffs[0].pos.z === 26.8, 'primary black smoke puff spawns at exact missilePos');
+assert(blackMissilePuffs.every((p) => Math.abs(p.pos.z - 26.8) < 0.5), 'all missile smoke puffs stay near missilePos');
+assert(blackMissilePuffs.every((p) => {
+    const c = Number(p.color);
+    const r = (c >> 16) & 0xff;
+    const g = (c >> 8) & 0xff;
+    const b = c & 0xff;
+    return r <= 0x28 && g <= 0x28 && b <= 0x28;
+}), 'missile smoke puffs use clearly dark/black RGB tint');
+assert(blackMissilePuffs[0].opacity >= 0.75, 'missile black smoke has strong dark opacity, not faint mist');
+delete global.battleLog;
+delete global.getPosAt;
+
+const Ser = require('../js/core/turn-log-serialize.js');
+const rtPlain = Ser.serializeTurnLog({
+    turn: 1,
+    vfxTriggers: [sepTrigger]
+});
+assert(rtPlain.vfxTriggers[0].missilePos && rtPlain.vfxTriggers[0].missilePos.z === 26.8,
+    'turn-log-serialize preserves missilePos');
+const rtHydrated = Ser.hydrateTurnLog(JSON.parse(JSON.stringify(rtPlain)), global.THREE);
+assert(rtHydrated.vfxTriggers[0].missilePos && typeof rtHydrated.vfxTriggers[0].missilePos.clone === 'function'
+    && rtHydrated.vfxTriggers[0].missilePos.z === 26.8,
+    'hydrateTurnLog revives missilePos Vector3');
 
 const cfg = H.getCfg();
 assert(cfg.camMs === 170 && cfg.camAmp === 0.3, 'camera shake is short (170ms) and modest (0.3)');
@@ -101,6 +164,7 @@ assert(cfg.joltRotAmp <= 0.12 && cfg.joltSteps === 12, 'airframe jolt is a brief
 
 const resSrc = fs.readFileSync(path.join(__dirname, '../js/logic/combat-resolution.js'), 'utf8');
 assert(/type: 'missile_hit'/.test(resSrc), 'combat-resolution emits missile_hit on aircraft fuse');
+assert(/missilePos:\s*activeM\.pos\.clone\(\)/.test(resSrc), 'combat-resolution records missilePos at fuse time');
 assert(/hitAircraft/.test(resSrc), 'aircraft-hit VFX is gated on victim, not every detonation');
 assert(/incoming: incoming\.clone\(\)/.test(resSrc), 'hit stores missile incoming direction');
 assert(/victimVel: victimVel\.clone\(\)/.test(resSrc), 'hit stores target velocity');
@@ -109,9 +173,12 @@ assert(/ctx\.hp\[victimId\] -= damage/.test(resSrc), 'damage math is unchanged')
 
 const cfgSrc = fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8');
 assert(/missileHit:\s*\{/.test(cfgSrc), 'CONFIG.visuals.missileHit present');
+assert(/missileSmokeColor:\s*0x[0-9a-fA-F]+/.test(cfgSrc), 'CONFIG.visuals.missileHit.missileSmokeColor present');
 assert(/flashScale:\s*0\.95/.test(cfgSrc), 'hit flash is small enough to keep the airframe readable');
 const rendSrc = fs.readFileSync(path.join(__dirname, '../js/view/render.js'), 'utf8');
 assert(/function hideCombatVfxPools/.test(rendSrc), 'planning can hide leftover explosion billboards');
+assert(/trigger\.color !== undefined/.test(rendSrc) && /mats\.puff\.color/.test(rendSrc),
+    'render.js tints puff mesh by trigger.color and resets untinted puffs to mats.puff.color');
 const hitSrc = fs.readFileSync(path.join(__dirname, '../js/view/missile-hit-vfx.js'), 'utf8');
 assert(/hideCombatVfxPools/.test(hitSrc), 'missile-hit VFX hides combat pools when planning');
 assert(/fireballScale:\s*1\.15/.test(cfgSrc), 'dedicated glow fireball is aircraft-sized, not an 8m atlas quad');

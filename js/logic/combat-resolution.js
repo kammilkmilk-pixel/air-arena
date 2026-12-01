@@ -489,6 +489,7 @@ function resolveMissilesForStep(step, ratio, ctx) {
                         type: 'missile_hit',
                         step,
                         pos: hitPos,
+                        missilePos: activeM.pos.clone(),
                         incoming: incoming.clone(),
                         victimVel: victimVel.clone(),
                         victimId,

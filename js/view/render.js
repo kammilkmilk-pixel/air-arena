@@ -1806,6 +1806,15 @@ function renderCombatFrame(currentLog, animProgress) {
             if (trigger.type === 'flash') {
                 let s = (trigger.scale || 1.0) * (1.0 - (lifeRatio * 0.4)); mesh.scale.set(s, s, s); mesh.material.opacity = 1.0 - Math.pow(lifeRatio, 2);
             } else if (trigger.type === 'puff') {
+                if (mesh.material && mesh.material.color) {
+                    if (trigger.color !== undefined && trigger.color !== null) {
+                        mesh.material.color.set(trigger.color);
+                        mesh.renderOrder = 5;
+                    } else {
+                        mesh.material.color.copy(mats.puff.color);
+                        mesh.renderOrder = 0;
+                    }
+                }
                 let baseS = trigger.scale || 1.0;
                 let baseO = (trigger.opacity !== undefined ? trigger.opacity : smokeCfg.baseOpacity);
                 let s = (0.5 + (lifeRatio * 2.5)) * baseS;

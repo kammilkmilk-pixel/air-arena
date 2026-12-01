@@ -72,6 +72,7 @@
             weapon: trigger.weapon
         };
         if (trigger.pos) out.pos = plainVec(trigger.pos);
+        if (trigger.missilePos) out.missilePos = plainVec(trigger.missilePos);
         if (trigger.incoming) out.incoming = plainVec(trigger.incoming);
         if (trigger.victimVel) out.victimVel = plainVec(trigger.victimVel);
         if (trigger.bias) out.bias = plainVec(trigger.bias);
@@ -197,6 +198,7 @@
             log.vfxTriggers = log.vfxTriggers.map((t) => {
                 if (!t) return t;
                 if (t.pos) t.pos = reviveVec(t.pos, T);
+                if (t.missilePos) t.missilePos = reviveVec(t.missilePos, T);
                 if (t.incoming) t.incoming = reviveVec(t.incoming, T);
                 if (t.victimVel) t.victimVel = reviveVec(t.victimVel, T);
                 if (t.bias) t.bias = reviveVec(t.bias, T);

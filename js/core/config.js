@@ -561,6 +561,11 @@ const CONFIG = {
             puffScale: 0.9,
             puffOpacity: 0.3,
             puffLife: 48,
+            /** Dark/black warhead smoke burst spawned in world space at missile fuse pos. */
+            missileSmokeColor: 0x121316,
+            missileSmokeScale: 1.05,
+            missileSmokeOpacity: 0.84,
+            missileSmokeLife: 64,
             shardCount: 7,
             shardLife: 26,
             joltSteps: 12,

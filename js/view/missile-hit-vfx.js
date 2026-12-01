@@ -24,6 +24,10 @@
         puffScale: 0.9,
         puffOpacity: 0.3,
         puffLife: 48,
+        missileSmokeColor: 0x121316,
+        missileSmokeScale: 1.05,
+        missileSmokeOpacity: 0.84,
+        missileSmokeLife: 64,
         shardCount: 7,
         shardLife: 26,
         joltSteps: 12,
@@ -206,6 +210,18 @@
         return clonePos(trigger && trigger.pos);
     }
 
+    /** World-space missile fuse point — stays where the missile detonated as the jet flies on. */
+    function missileSmokeAnchor(trigger) {
+        if (!trigger) return null;
+        if (trigger.missilePos) return clonePos(trigger.missilePos);
+        return clonePos(trigger.pos);
+    }
+
+    function makeVec(x, y, z) {
+        if (typeof THREE !== 'undefined' && THREE.Vector3) return new THREE.Vector3(x, y, z);
+        return { x, y, z };
+    }
+
     /**
      * Expand a missile_hit trigger into existing render.js primitives
      * (flash / explosion / spark_explosion / puff). Does not change damage.
@@ -248,8 +264,8 @@
                 carry: carry || undefined
             }));
         }
-        const aft = (typeof THREE !== 'undefined') ? new THREE.Vector3(0, 0.015, -0.012) : { x: 0, y: 0.015, z: -0.012 };
-        const up = (typeof THREE !== 'undefined') ? new THREE.Vector3(0, 0.02, 0) : { x: 0, y: 0.02, z: 0 };
+        const aft = makeVec(0, 0.015, -0.012);
+        const up = makeVec(0, 0.02, 0);
         out.push({
             type: 'puff', step, pos: clonePos(pos), rot,
             scale: c.puffScale, opacity: c.puffOpacity, life: c.puffLife, drift: up
@@ -258,6 +274,61 @@
             type: 'puff', step, pos: clonePos(pos), rot: rot + 0.8,
             scale: c.puffScale * 1.15, opacity: c.puffOpacity * 0.75, life: c.puffLife + 8, drift: aft
         });
+
+        // Separate dark/black warhead smoke burst at the missile world position at fuse/hit time.
+        const mPos = missileSmokeAnchor(trigger);
+        if (mPos) {
+            let ix = 0, iy = 0, iz = 0;
+            if (trigger.incoming) {
+                const rx = Number(trigger.incoming.x) || 0;
+                const ry = Number(trigger.incoming.y) || 0;
+                const rz = Number(trigger.incoming.z) || 0;
+                const len = Math.hypot(rx, ry, rz);
+                if (len > 1e-8) {
+                    ix = rx / len;
+                    iy = ry / len;
+                    iz = rz / len;
+                }
+            }
+            const smokeColor = c.missileSmokeColor !== undefined ? c.missileSmokeColor : 0x121316;
+            const smokeScale = Number(c.missileSmokeScale) > 0 ? Number(c.missileSmokeScale) : 1.05;
+            const smokeOpacity = Number(c.missileSmokeOpacity) > 0 ? Number(c.missileSmokeOpacity) : 0.84;
+            const smokeLife = Math.max(20, Number(c.missileSmokeLife) || 64);
+            const burstLife = Math.max(18, Math.round(smokeLife * 0.45));
+            out.push({
+                type: 'puff',
+                step,
+                pos: clonePos(mPos),
+                rot: rot + 0.4,
+                color: smokeColor,
+                scale: smokeScale * 1.18,
+                opacity: Math.min(1, smokeOpacity * 1.05),
+                life: burstLife,
+                drift: makeVec(ix * 0.022, iy * 0.022 + 0.008, iz * 0.022)
+            });
+            out.push({
+                type: 'puff',
+                step,
+                pos: clonePos(mPos),
+                rot: rot + 1.9,
+                color: smokeColor,
+                scale: smokeScale,
+                opacity: smokeOpacity,
+                life: smokeLife,
+                drift: makeVec(ix * 0.012, iy * 0.012 + 0.012, iz * 0.012)
+            });
+            out.push({
+                type: 'puff',
+                step,
+                pos: makeVec((mPos.x || 0) - ix * 0.26, (mPos.y || 0) - iy * 0.26 + 0.06, (mPos.z || 0) - iz * 0.26),
+                rot: rot + 3.5,
+                color: 0x1d1f24,
+                scale: smokeScale * 0.86,
+                opacity: smokeOpacity * 0.82,
+                life: smokeLife + 12,
+                drift: makeVec(ix * 0.006, 0.015, iz * 0.006)
+            });
+        }
         return out;
     }
 
@@ -469,6 +540,7 @@
         joltEnvelope,
         expand,
         hitAnchor,
+        missileSmokeAnchor,
         noteHit,
         spawnHitShards,
         clearHitShards,
