@@ -155,9 +155,9 @@ assert(CONFIG.weapons.gun.spreadRad === 0.012, 'weapons.gun.spreadRad matches vi
 assert(CONFIG.weapons.gun.hitRadius === 1.05, 'airframe hit cylinder is 1.05 m (Option B)');
 assert(CONFIG.weapons.gun.hitRadiusMax === 1.20, 'hitRadiusMax 1.20 so gunHitRadiusAt stays 1.05');
 assert(CONFIG.weapons.gun.hitRadiusFloor === 0.90, 'hitRadiusFloor 0.90');
-assert(CONFIG.weapons.gun.damage === 18, 'gun.damage 18 (Option B per-round compensate)');
-assert(vcfg.roundsPerTurn === 25, `25 rounds/turn (fireEverySteps 4), got ${vcfg.roundsPerTurn}`);
-assert(vcfg.fireEverySteps === 4, `fireEverySteps 4, got ${vcfg.fireEverySteps}`);
+assert(CONFIG.weapons.gun.damage === 30, 'gun.damage 30 (option 3, 0.30 HP/step)');
+assert(vcfg.roundsPerTurn === 33, `33 rounds/turn (fireEverySteps 3), got ${vcfg.roundsPerTurn}`);
+assert(vcfg.fireEverySteps === 3, `fireEverySteps 3, got ${vcfg.fireEverySteps}`);
 const gunCfg = CONFIG.weapons.gun;
 const hitAt20 = Math.min(gunCfg.hitRadiusMax, Math.max(gunCfg.hitRadiusFloor, gunCfg.hitRadius));
 assert(Math.abs(hitAt20 - 1.05) < 1e-9, `gunHitRadiusAt must evaluate to 1.05 m, got ${hitAt20}`);

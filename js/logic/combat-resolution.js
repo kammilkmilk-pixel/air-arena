@@ -176,7 +176,7 @@ function resolveGunsForStep(step, ratio, ctx) {
                 : fwd.clone().multiplyScalar(muzzleSpeed);
             let closingSpeed = Math.max(1.0, v0.dot(fwd));
             const gunCfg = CONFIG.weapons.gun || {};
-            const vcfg = B ? B.vfxConfig() : { roundsPerTurn: 25, maxFlightTime: 0.92, spreadRad: 0.012 };
+            const vcfg = B ? B.vfxConfig() : { roundsPerTurn: 33, maxFlightTime: 0.92, spreadRad: 0.012 };
             const logIdx = (typeof battleLog !== 'undefined' && Array.isArray(battleLog)) ? battleLog.length : 0;
             const gunStops = (ctx.log[id] && Array.isArray(ctx.log[id].gunStops)) ? ctx.log[id].gunStops : null;
             const roundScratch = B ? {

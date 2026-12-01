@@ -34,8 +34,8 @@
             : {};
         return {
             enabled: v.enabled !== false,
-            fireEverySteps: Math.max(1, Math.min(10, Math.round(num(v.fireEverySteps, 4)))),
-            roundsPerTurn: Math.max(12, Math.min(48, Math.round(num(v.roundsPerTurn, 25)))),
+            fireEverySteps: Math.max(1, Math.min(10, Math.round(num(v.fireEverySteps, 3)))),
+            roundsPerTurn: Math.max(12, Math.min(48, Math.round(num(v.roundsPerTurn, 33)))),
             maxFlightTime: Math.max(0.4, Math.min(2.0, num(v.maxFlightTime, 0.85))),
             spreadRad: Math.max(0, Math.min(0.04, num(
                 v.spreadRad != null ? v.spreadRad : (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.gun && CONFIG.weapons.gun.spreadRad),
@@ -225,7 +225,7 @@
 
     /** Round spawn timestamp t_spawn in [0, 0.96] for round index b in [0, roundsPerTurn-1]. */
     function roundSpawnTime(b, roundsPerTurn) {
-        const n = Math.max(1, roundsPerTurn || 25);
+        const n = Math.max(1, roundsPerTurn || 33);
         if (n <= 1) return 0;
         return (b / (n - 1)) * 0.96;
     }

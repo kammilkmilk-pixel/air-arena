@@ -595,7 +595,19 @@ window.AirArenaAI = {
             };
         }
         if (key === 'gun') {
-            return { preferClose: !!(row && row.preferClose) };
+            return {
+                preferClose: row && row.preferClose != null ? !!row.preferClose : true,
+                urbanSweetRangeFrac: Number(row && row.urbanSweetRangeFrac) || 0.90,
+                urbanSweetAngleDeg: Number(row && row.urbanSweetAngleDeg) || 32,
+                urbanScoreBonus: Number(row && row.urbanScoreBonus) || 66,
+                urbanPressRangePad: Number(row && row.urbanPressRangePad) || 24,
+                urbanPressAngleMult: Number(row && row.urbanPressAngleMult) || 1.35,
+                urbanWantRangeFrac: Number(row && row.urbanWantRangeFrac) || 0.82,
+                urbanWantAngleDeg: Number(row && row.urbanWantAngleDeg) || 30,
+                mopUpRangeFrac: Number(row && row.mopUpRangeFrac) || 0.88,
+                storesSweetRangeFrac: Number(row && row.storesSweetRangeFrac) || 0.95,
+                storesSweetAngleMult: Number(row && row.storesSweetAngleMult) || 1.35
+            };
         }
         return {
             dualSalvoOk: row && row.dualSalvoOk != null ? !!row.dualSalvoOk : true,
@@ -1775,6 +1787,8 @@ window.AirArenaAI = {
         const mslSoftLz = Math.max(softLz, 0.78);
         const inGunBand = dist <= gunR + 12;
         const preferMsl = !!(ctx.preferMissile || ctx.rangeMode === 'missile');
+        const gDoc = this.getMunitionDoctrine('gun') || {};
+        const mopUp = !!gDoc.preferClose && dist <= gunR * (Number(gDoc.mopUpRangeFrac) || 0.88);
         // Knife: do not soft-queue FOX when head-on merge will waste the shot.
         const frontMergeWaste =
             !!ctx.frontAspectHardBan ||
@@ -1784,6 +1798,7 @@ window.AirArenaAI = {
         if (dist <= knifeDist && ang <= knifeAng && lzVal >= -0.05) {
             if (
                 preferMsl &&
+                !mopUp &&
                 !frontMergeWaste &&
                 ctx.hasArmedMissile &&
                 dist >= mslMin &&
@@ -1801,6 +1816,7 @@ window.AirArenaAI = {
             // Prefer missile only when already nearly on-seeker; otherwise spray gun.
             if (
                 preferMsl &&
+                !mopUp &&
                 !frontMergeWaste &&
                 ctx.hasArmedMissile &&
                 dist >= mslMin &&
@@ -25053,7 +25069,9 @@ altitude,
         const gunR = this.gunRangeOr(tuning);
         const mslMin = this.missileMinOr(tuning);
         const mslMax = this.missileMaxOr(tuning);
-        const gunSweetSpot = distance < gunR * (urbanPressure ? 0.72 : 0.93) && angleDeg < (urbanPressure ? 25 : 30);
+        const gDoc = this.getMunitionDoctrine('gun') || {};
+        const gunSweetSpot = distance < gunR * (urbanPressure ? (gDoc.urbanSweetRangeFrac || 0.90) : 0.93)
+            && angleDeg < (urbanPressure ? (gDoc.urbanSweetAngleDeg || 32) : 30);
         if (action.queueAction === 'missile') {
             const losBlocked = this.hasObstacleBetween(selfPos, enemyPos);
             const missileGood = !losBlocked && distance > mslMin * 0.85 && distance < mslMax * (urbanPressure ? 0.79 : 0.88) && angleDeg < (urbanPressure ? 28 : 32);
@@ -25061,7 +25079,7 @@ altitude,
             if (losBlocked) score -= 90;
         }
         if (action.queueAction === 'gun') {
-            score += gunSweetSpot ? (urbanPressure ? 42 : 58) : -18;
+            score += gunSweetSpot ? (urbanPressure ? (gDoc.urbanScoreBonus || 66) : 58) : -18;
             if (distance < gunR * 0.5 && angleDeg < 22) score += 12;
         }
         if (action.queueAction === 'rocket') {
@@ -25116,7 +25134,12 @@ altitude,
 
         const baseGunIntent = baseAction.queueAction === 'gun' || baseAction.state === 'gunAttack';
         const baseMissileIntent = baseAction.queueAction === 'missile' || baseAction.state === 'missileAttack';
-        const pressGunWindow = dist < tuning.gunRange + (urbanPressure ? 15 : 25) && angle < tuning.gunAngle * (urbanPressure ? 1.15 : 1.4);
+        const gDoc = this.getMunitionDoctrine('gun') || {};
+        const pressGunWindow = dist < tuning.gunRange + (urbanPressure ? (gDoc.urbanPressRangePad || 24) : 25)
+            && angle < tuning.gunAngle * (urbanPressure ? (gDoc.urbanPressAngleMult || 1.35) : 1.4);
+        const mopUp = !!gDoc.preferClose
+            && dist < this.gunRangeOr(tuning) * (gDoc.mopUpRangeFrac || 0.88)
+            && angle < (urbanPressure ? (gDoc.urbanWantAngleDeg || 30) : 34);
         const mslMin = this.missileMinOr(tuning);
         const mslMax = this.missileMaxOr(tuning);
         const candMissileType = (baseAction && baseAction.missileType)
@@ -25139,8 +25162,9 @@ altitude,
         }
         const pressMissileWindow = hasArmedMissile && !missileLosBlocked && dist > mslMin * 0.9 && dist < mslMax * (urbanPressure ? 0.79 : 0.92) && angle < (urbanPressure ? 26 : 34) && fox2PressAngleOk;
         const aggression = tuning.hybridAggression * openSkyFactor;
-        const wantPressGun = (baseGunIntent && pressGunWindow)
-            || (!pressMissileWindow && (pressGunWindow || (dist < this.gunRangeOr(tuning) * (urbanPressure ? 0.6 : 0.79) && angle < (urbanPressure ? 22 : 28))));
+        const wantPressGun = mopUp
+            || (baseGunIntent && pressGunWindow)
+            || (!pressMissileWindow && (pressGunWindow || (dist < this.gunRangeOr(tuning) * (urbanPressure ? (gDoc.urbanWantRangeFrac || 0.82) : 0.79) && angle < (urbanPressure ? (gDoc.urbanWantAngleDeg || 30) : 28))));
         const enemyForwardCand = (enemy && enemy.forward)
             ? this.toVector3(enemy.forward).normalize()
             : ((liveFoeCand && liveFoeCand.wrapper)
@@ -25160,11 +25184,13 @@ altitude,
             )
             : null;
         let pressQueue = 'none';
-        if (baseGunIntent && pressGunWindow) {
+        if (mopUp && pressGunWindow) {
             pressQueue = 'gun';
-        } else if (baseMissileIntent && pressMissileWindow) {
+        } else if (baseGunIntent && pressGunWindow) {
+            pressQueue = 'gun';
+        } else if (baseMissileIntent && pressMissileWindow && !mopUp) {
             pressQueue = 'missile';
-        } else if (pressMissileWindow) {
+        } else if (pressMissileWindow && !mopUp) {
             pressQueue = 'missile';
         } else if (wantPressGun) {
             pressQueue = 'gun';
@@ -26043,8 +26069,10 @@ altitude,
         }
         const gunR = this.gunRangeOr(tuning);
         const gunA = Number(tuning.gunAngle) || 22;
+        const gDoc = this.getMunitionDoctrine('gun') || {};
         const gunSweetSpot = Number.isFinite(dist) && Number.isFinite(ang)
-            && dist <= gunR * 0.85 && ang <= gunA * 1.1;
+            && dist <= gunR * (gDoc.storesSweetRangeFrac || 0.95)
+            && ang <= gunA * (gDoc.storesSweetAngleMult || 1.35);
         const fox1Hold = !!(this.fox1SequelByTeam && this.fox1SequelByTeam[teamId]
             && this.fox1SequelByTeam[teamId].active)
             || this.hasOwnFox1InFlight(team);

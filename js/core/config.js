@@ -116,7 +116,7 @@ const CONFIG = {
         'gun': {
             id: 'gun',
             name: '機砲',
-            damage: 18,
+            damage: 30,
             range: 70,             
             // ~5° base cone (was π/24 ≈7.5°); throttle mult still widens slightly when slow.
             angle: Math.PI / 36,
@@ -418,7 +418,18 @@ const CONFIG = {
          */
         munition: {
             gun: {
-                preferClose: true
+                preferClose: true,
+                /** Urban mixed 2v2 was starving gunQ (Option B: 2 bursts / 6 matches). */
+                urbanSweetRangeFrac: 0.90,
+                urbanSweetAngleDeg: 32,
+                urbanScoreBonus: 66,
+                urbanPressRangePad: 24,
+                urbanPressAngleMult: 1.35,
+                urbanWantRangeFrac: 0.82,
+                urbanWantAngleDeg: 30,
+                mopUpRangeFrac: 0.88,
+                storesSweetRangeFrac: 0.95,
+                storesSweetAngleMult: 1.35
             },
             fox2: {
                 dualSalvoOk: true,
@@ -660,9 +671,9 @@ const CONFIG = {
          */
         autocannon: {
             enabled: true,
-            /** One tracer every 4 combat steps → 100/4 = 25 rounds/turn. */
-            fireEverySteps: 4,
-            roundsPerTurn: 25,
+            /** One tracer every 3 combat steps → 100/3 ≈ 33 rounds/turn. */
+            fireEverySteps: 3,
+            roundsPerTurn: 33,
             maxFlightTime: 0.92,
             spreadRad: 0.012,
             tracerLength: 3.8,
@@ -912,7 +923,7 @@ const AirArenaConfig = {
     getGunDamage(overrideCfg) {
         const g = AirArenaConfig.getGunConfig(overrideCfg);
         const n = Number(g.damage);
-        return Number.isFinite(n) ? n : 18;
+        return Number.isFinite(n) ? n : 30;
     },
     normalizeMissileType(missileType) {
         return missileType === 'fox1' ? 'fox1' : 'fox2';
