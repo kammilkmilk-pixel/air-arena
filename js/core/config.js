@@ -483,9 +483,15 @@ const CONFIG = {
         damage: {
             mediumHp: 80,
             heavyHp: 30,
-            sootMul: 0.28,
+            /** Albedo / map tint (MeshStandard.color). COLOR_0 gets sootVertexMul on top. */
+            sootMul: 0.22,
+            sootVertexMul: 0.62,
+            sootAsh: 0.4,
+            sootCharcoal: 0.12,
             deadMul: 0.15,
-            wakeGray: 0x8a9096,
+            /** Warm ash — not ice-blue, so the ribbon cannot read as AB cyan. */
+            wakeGray: 0x6f6a64,
+            wakeOpacity: 0.9,
             smokeEvery: 10,
             smokeScale: 0.5,
             smokeOpacity: 0.24

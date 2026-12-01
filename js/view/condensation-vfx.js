@@ -757,6 +757,11 @@
                         ? window.AirArenaDamageVfx.wakeHex(hpNow)
                         : 0xffffff;
                     fx.center.material.color.setHex(hex);
+                    if (hex !== 0xffffff) {
+                        const dmg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) || {};
+                        const ashOp = Number(dmg.wakeOpacity);
+                        fx.center.material.opacity = Number.isFinite(ashOp) ? ashOp : 0.9;
+                    }
                 }
             }
 

@@ -15,9 +15,13 @@
     const DEFAULT_CFG = {
         mediumHp: 80,
         heavyHp: 30,
-        sootMul: 0.28,
+        sootMul: 0.22,
+        sootVertexMul: 0.62,
+        sootAsh: 0.4,
+        sootCharcoal: 0.12,
         deadMul: 0.15,
-        wakeGray: 0x8a9096,
+        wakeGray: 0x6f6a64,
+        wakeOpacity: 0.9,
         smokeEvery: 10,
         smokeScale: 0.5,
         smokeOpacity: 0.24
@@ -70,6 +74,17 @@
         if (b === 'dead') return c.deadMul;
         if (b === 'heavy') return c.sootMul;
         return 1;
+    }
+
+    /** Mix toward charcoal so burned paint is not just a darker red. */
+    function burnChannel(src, mul, ash, charcoal) {
+        const c = getCfg();
+        const m = Number.isFinite(Number(mul)) ? Number(mul) : 1;
+        const a = Number.isFinite(Number(ash)) ? Number(ash) : (Number(c.sootAsh) || 0);
+        const ch = Number.isFinite(Number(charcoal)) ? Number(charcoal) : (Number(c.sootCharcoal) || 0.12);
+        const s = Number(src) || 0;
+        if (m >= 0.999) return s;
+        return s * m * (1 - a) + ch * a;
     }
 
     function wakeHex(hp) {
@@ -244,7 +259,14 @@
             mesh.userData.origVertexColor = attr.array.slice ? attr.array.slice() : Array.from(attr.array);
         }
         const src = mesh.userData.origVertexColor;
-        for (let i = 0; i < attr.array.length; i++) attr.array[i] = src[i] * mul;
+        const item = attr.itemSize || 3;
+        const count = attr.count != null ? attr.count : Math.floor(attr.array.length / item);
+        for (let i = 0; i < count; i++) {
+            const o = i * item;
+            attr.array[o] = src[o] * mul;
+            attr.array[o + 1] = src[o + 1] * mul;
+            attr.array[o + 2] = src[o + 2] * mul;
+        }
         attr.needsUpdate = true;
         return true;
     }
@@ -254,29 +276,34 @@
         const prev = wrapper.userData.damageLookMul;
         if (prev === mul) return;
         wrapper.userData.damageLookMul = mul;
+        const cfg = getCfg();
         const skipGroup = wrapper.userData.damageVfx && wrapper.userData.damageVfx.group;
         const exhaust = wrapper.userData.exhaust && wrapper.userData.exhaust.group;
+        const vMul = mul >= 0.999 ? 1 : (Number(cfg.sootVertexMul) || 0.62);
         wrapper.traverse((c) => {
             if (!c.isMesh || c.isAAA_V3) return;
             if (skipGroup && (c === skipGroup || (c.parent && (c.parent === skipGroup || (c.parent.parent === skipGroup))))) return;
             if (exhaust && (c === exhaust || c.parent === exhaust)) return;
             if (c.name && /damageVfx|condensation/i.test(c.name || '')) return;
+            scaleVertexColors(c, vMul);
             eachMaterial(c, (mat) => {
                 if (!mat.color) return;
                 if (c.userData.origColor === undefined) c.userData.origColor = mat.color.getHex();
                 const orig = new THREE.Color(c.userData.origColor);
-                const painted = scaleVertexColors(c, mul);
-                // COLOR_0 is the Tinkercad paint; only scale material.color when there are no vertex colors.
-                if (painted) mat.color.copy(orig);
-                else mat.color.setRGB(orig.r * mul, orig.g * mul, orig.b * mul);
+                // Always tint albedo so maps AND COLOR_0 read as burned, not clean team paint.
+                mat.color.setRGB(
+                    burnChannel(orig.r, mul),
+                    burnChannel(orig.g, mul),
+                    burnChannel(orig.b, mul)
+                );
                 mat.needsUpdate = true;
                 if (typeof mat.roughness === 'number') {
                     if (c.userData.origRoughness == null) c.userData.origRoughness = mat.roughness;
-                    mat.roughness = mul < 1 ? Math.max(c.userData.origRoughness, 0.82) : c.userData.origRoughness;
+                    mat.roughness = mul < 1 ? Math.max(c.userData.origRoughness, 0.86) : c.userData.origRoughness;
                 }
                 if (typeof mat.metalness === 'number') {
                     if (c.userData.origMetalness == null) c.userData.origMetalness = mat.metalness;
-                    mat.metalness = mul < 1 ? c.userData.origMetalness * 0.2 : c.userData.origMetalness;
+                    mat.metalness = mul < 1 ? c.userData.origMetalness * 0.15 : c.userData.origMetalness;
                 }
                 if (mat.emissive && mat.emissive.setRGB) {
                     if (mul < 1) mat.emissive.setRGB(0, 0, 0);
@@ -361,6 +388,7 @@
         getCfg,
         band,
         sootMul,
+        burnChannel,
         wakeHex,
         smokeParams,
         visualHp,
