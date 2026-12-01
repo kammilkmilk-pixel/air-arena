@@ -117,6 +117,7 @@ const dual = {
     ]
 };
 assert.strictEqual(R.firingPods(dual).length, 0, 'standby nests stay unused until clicked');
+assert.strictEqual(R.aimPods(dual).length, 2, 'aim/preview uses ammo-bearing standby nests');
 R.armRocketPylons(dual);
 assert.strictEqual(dual.pylons.filter((p) => p.state === 'armed').length, 2, 'armRocketPylons may arm both (optional)');
 assert.strictEqual(R.firingPods(dual).length, 2);

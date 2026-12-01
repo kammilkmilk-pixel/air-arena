@@ -121,6 +121,21 @@
         return teamRocketPylons(team).filter((p) => p && p.state === 'armed' && ensurePodAmmo(p) > 0);
     }
 
+    /**
+     * Aim/preview nests: armed if any are armed (human SMS), else ammo-bearing
+     * standby/powering pods so AI/HUD can solve VT before a nest is clicked.
+     * Actual launch still uses firingPods() only.
+     */
+    function aimPods(team) {
+        const armed = firingPods(team);
+        if (armed.length) return armed;
+        return teamRocketPylons(team).filter((p) => {
+            if (!p || p.state === 'empty') return false;
+            if (p.state !== 'standby' && p.state !== 'powering' && p.state !== 'armed') return false;
+            return ensurePodAmmo(p) > 0;
+        });
+    }
+
     function firingPod(team) {
         return firingPods(team)[0] || null;
     }
@@ -581,7 +596,7 @@
      */
     function computeRocketAimSolution(team, enemy) {
         if (!team || !team.wrapper || team.isDestroyed) return null;
-        const pods = firingPods(team);
+        const pods = aimPods(team);
         if (!pods.length) return null;
 
         const fuze = getTeamFuzeMode(team);
@@ -1824,6 +1839,7 @@
     Rocket.sanitizeSalvoCount = sanitizeSalvoCount;
     Rocket.firingPod = firingPod;
     Rocket.firingPods = firingPods;
+    Rocket.aimPods = aimPods;
     Rocket.remainingFiringPodAmmo = remainingFiringPodAmmo;
     Rocket.getTeamSalvoCount = getTeamSalvoCount;
     Rocket.setTeamSalvoCount = setTeamSalvoCount;

@@ -18225,16 +18225,33 @@ window.AirArenaAI = {
             };
             const plannedTeam = this.buildPlannedTeamForStores(liveSelf, cand, false);
             plannedTeam.rocketFuze = 'vt';
-            let sol = null;
-            try {
-                sol = AirArenaRocket.computeRocketAimSolution(plannedTeam, wegoEnemy);
-            } catch (_) {
-                sol = null;
+            // Aim against nests the AI will arm on queue; do not mutate live pylons.
+            if (Array.isArray(plannedTeam.pylons)) {
+                plannedTeam.pylons = plannedTeam.pylons.map((p) => {
+                    if (!p) return p;
+                    const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(p) : p.weaponType;
+                    if (wt !== 'rocket' || p.state === 'empty') return p;
+                    if (p.state === 'armed') return p;
+                    return Object.assign({}, p, { state: 'armed' });
+                });
+            }
+            const solve = (teamArg) => {
+                try {
+                    return AirArenaRocket.computeRocketAimSolution(teamArg, wegoEnemy);
+                } catch (_) {
+                    return null;
+                }
+            };
+            let sol = solve(plannedTeam);
+            // Stale/empty pathPoints can throw the Bézier sample off the nose; retry current pose.
+            if ((!sol || sol.fuze !== 'vt') && plannedTeam.pathPoints) {
+                sol = solve(Object.assign({}, plannedTeam, { pathPoints: null, pathQuats: null }));
             }
             if (!sol || sol.fuze !== 'vt') return null;
             const cpa = Number.isFinite(Number(sol.bestCpaDist)) ? Number(sol.bestCpaDist) : Infinity;
             const hitBonus = sol.anyVtHit ? -2.0 : 0;
-            if ((cpa + hitBonus) < (bestCpa + (bestSol && bestSol.anyVtHit ? -2.0 : 0))) {
+            const prevScore = bestSol ? (bestCpa + (bestSol.anyVtHit ? -2.0 : 0)) : Infinity;
+            if (!bestSol || (cpa + hitBonus) < prevScore) {
                 bestCpa = cpa;
                 bestCand = cand;
                 bestSol = sol;
