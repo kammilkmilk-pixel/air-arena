@@ -116,7 +116,7 @@ const CONFIG = {
         'gun': {
             id: 'gun',
             name: '機砲',
-            damage: 45,            
+            damage: 18,
             range: 70,             
             // ~5° base cone (was π/24 ≈7.5°); throttle mult still widens slightly when slow.
             angle: Math.PI / 36,
@@ -128,16 +128,17 @@ const CONFIG = {
             /**
              * Shared tracer / damage cone (rad). Visuals.autocannon.spreadRad must match.
              * roundSpread() uses this so live tracers and combat rays are the same fan.
+             * Option B (Knight): 0.012 rad (~0.69°) — visible fan, not the 0.018 over-spread.
              */
-            spreadRad: 0.018,
+            spreadRad: 0.012,
             /**
              * Airframe hit cylinder (m). Angular fan lives in spreadRad / roundSpread,
              * not in this radius — so a tracer that visibly misses cannot score.
-             * Before: cone π/36 clamped [0.65, 1.75] (3.5 m cylinder at 20 m).
+             * Option B: ~wingspan 1.05 m, clamp [0.90, 1.20] so gunHitRadiusAt is 1.05.
              */
-            hitRadius: 0.72,
-            hitRadiusFloor: 0.50,
-            hitRadiusMax: 0.90,
+            hitRadius: 1.05,
+            hitRadiusFloor: 0.90,
+            hitRadiusMax: 1.20,
             /** Past hitFalloffStart, each hitFalloffBand of range cuts hit chance by hitFalloffPerBand. */
             hitFalloffStart: 45,
             hitFalloffBand: 10,
@@ -659,9 +660,11 @@ const CONFIG = {
          */
         autocannon: {
             enabled: true,
-            roundsPerTurn: 28,
+            /** One tracer every 4 combat steps → 100/4 = 25 rounds/turn. */
+            fireEverySteps: 4,
+            roundsPerTurn: 25,
             maxFlightTime: 0.92,
-            spreadRad: 0.018,
+            spreadRad: 0.012,
             tracerLength: 3.8,
             tracerWidth: 0.17,
             groundY: -0.02
@@ -909,7 +912,7 @@ const AirArenaConfig = {
     getGunDamage(overrideCfg) {
         const g = AirArenaConfig.getGunConfig(overrideCfg);
         const n = Number(g.damage);
-        return Number.isFinite(n) ? n : 45;
+        return Number.isFinite(n) ? n : 18;
     },
     normalizeMissileType(missileType) {
         return missileType === 'fox1' ? 'fox1' : 'fox2';

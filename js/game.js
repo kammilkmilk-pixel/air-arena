@@ -1021,7 +1021,7 @@ function updateTargetingLock(teamObj) {
             
             let coneRadius = typeof gunHitRadiusAt === 'function'
                 ? gunHitRadiusAt(forwardDist, dAngle, CONFIG.weapons.gun || {})
-                : Math.min(0.90, Math.max(0.50, 0.72));
+                : Math.min(1.20, Math.max(0.90, 1.05));
             isLocked = (expectedBulletPos.distanceTo(enemyObj.wrapper.position) <= coneRadius);
         }
     } else { 

@@ -18054,7 +18054,7 @@ window.AirArenaAI = {
             }
             const hitRadius = (typeof gunHitRadiusAt === 'function')
                 ? gunHitRadiusAt(forwardDist, dAngle, gunCfg)
-                : Math.min(0.90, Math.max(0.50, Number(gunCfg.hitRadius) || 0.72));
+                : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05));
             const missDist = expectedBulletPos.distanceTo(p2);
             if (missDist < minMissDist) {
                 minMissDist = missDist;

@@ -34,11 +34,12 @@
             : {};
         return {
             enabled: v.enabled !== false,
-            roundsPerTurn: Math.max(12, Math.min(48, Math.round(num(v.roundsPerTurn, 28)))),
+            fireEverySteps: Math.max(1, Math.min(10, Math.round(num(v.fireEverySteps, 4)))),
+            roundsPerTurn: Math.max(12, Math.min(48, Math.round(num(v.roundsPerTurn, 25)))),
             maxFlightTime: Math.max(0.4, Math.min(2.0, num(v.maxFlightTime, 0.85))),
             spreadRad: Math.max(0, Math.min(0.04, num(
                 v.spreadRad != null ? v.spreadRad : (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.gun && CONFIG.weapons.gun.spreadRad),
-                0.018
+                0.012
             ))),
             tracerLength: Math.max(0.8, Math.min(6.0, num(v.tracerLength, 2.75))),
             tracerWidth: Math.max(0.03, Math.min(0.35, num(v.tracerWidth, 0.095))),
@@ -213,7 +214,7 @@
 
     /** Deterministic round spread (rad) for round index `b` and turn index `logIdx`. */
     function roundSpread(b, logIdx, spreadRad) {
-        const amp = num(spreadRad, 0.018);
+        const amp = num(spreadRad, 0.012);
         if (amp <= 0) return { right: 0, up: 0 };
         const h1 = Math.sin((b + 1) * 12.9898 + (logIdx + 1) * 78.233) * 43758.5453;
         const h2 = Math.sin((b + 1) * 93.9898 + (logIdx + 1) * 67.345) * 24634.6345;
@@ -224,7 +225,7 @@
 
     /** Round spawn timestamp t_spawn in [0, 0.96] for round index b in [0, roundsPerTurn-1]. */
     function roundSpawnTime(b, roundsPerTurn) {
-        const n = Math.max(1, roundsPerTurn || 28);
+        const n = Math.max(1, roundsPerTurn || 25);
         if (n <= 1) return 0;
         return (b / (n - 1)) * 0.96;
     }

@@ -149,15 +149,20 @@ for (let b = 0; b < rounds; b++) {
 }
 
 assert(maxCenterErr < 1e-6, `Preview vs live centerline error must be ~0, got ${maxCenterErr}`);
-// Before spreadRad 0.0045: maxSpreadOffset stayed < 1.25 m. After 0.018 (~1°) the fan
-// is supposed to be visible — still bounded so shells do not spray across the map.
-assert(Math.abs(vcfg.spreadRad - 0.018) < 1e-9, `visual spreadRad must be 0.018, got ${vcfg.spreadRad}`);
-assert(CONFIG.weapons.gun.spreadRad === 0.018, 'weapons.gun.spreadRad matches visual fan');
-assert(CONFIG.weapons.gun.hitRadius === 0.72, 'airframe hit cylinder is 0.72 m (was cone clamp 1.75)');
-assert(CONFIG.weapons.gun.hitRadiusMax === 0.90, 'hitRadiusMax 0.90 (was 1.75)');
-assert(CONFIG.weapons.gun.hitRadiusFloor === 0.50, 'hitRadiusFloor 0.50 (was 0.65)');
+// Option B: spreadRad 0.012 (~0.69°) + 1.05 m cylinder. Fan is visible, not the 0.018 over-spread.
+assert(Math.abs(vcfg.spreadRad - 0.012) < 1e-9, `visual spreadRad must be 0.012, got ${vcfg.spreadRad}`);
+assert(CONFIG.weapons.gun.spreadRad === 0.012, 'weapons.gun.spreadRad matches visual fan');
+assert(CONFIG.weapons.gun.hitRadius === 1.05, 'airframe hit cylinder is 1.05 m (Option B)');
+assert(CONFIG.weapons.gun.hitRadiusMax === 1.20, 'hitRadiusMax 1.20 so gunHitRadiusAt stays 1.05');
+assert(CONFIG.weapons.gun.hitRadiusFloor === 0.90, 'hitRadiusFloor 0.90');
+assert(CONFIG.weapons.gun.damage === 18, 'gun.damage 18 (Option B per-round compensate)');
+assert(vcfg.roundsPerTurn === 25, `25 rounds/turn (fireEverySteps 4), got ${vcfg.roundsPerTurn}`);
+assert(vcfg.fireEverySteps === 4, `fireEverySteps 4, got ${vcfg.fireEverySteps}`);
+const gunCfg = CONFIG.weapons.gun;
+const hitAt20 = Math.min(gunCfg.hitRadiusMax, Math.max(gunCfg.hitRadiusFloor, gunCfg.hitRadius));
+assert(Math.abs(hitAt20 - 1.05) < 1e-9, `gunHitRadiusAt must evaluate to 1.05 m, got ${hitAt20}`);
 assert(typeof B.evalRoundPoint === 'function', 'shared evalRoundPoint for combat + tracers');
-assert(maxSpreadOffset < 3.2, `Live twin-barrel spread at 0.018 rad should stay <3.2m, got ${maxSpreadOffset}`);
+assert(maxSpreadOffset < 2.2, `Live twin-barrel spread at 0.012 rad should stay <2.2m, got ${maxSpreadOffset}`);
 const resSrc = fs.readFileSync(path.join(ROOT, 'js/logic/combat-resolution.js'), 'utf8');
 assert(/evalRoundPoint/.test(resSrc), 'combat damage uses the same spread rays as tracers');
 const tsSrc = fs.readFileSync(path.join(ROOT, 'js/core/team-state.js'), 'utf8');
