@@ -182,10 +182,14 @@ const CONFIG = {
             drag: 2.2,
             guidance: 'sarh',
             seekerRange: 200,
+            /** In-flight gimbal (missile nose vs target). Shooter SARH cone is separate. */
             seekerAngle: Math.PI / 14,
             fuseRange: 3.0,
             minArmingRange: 50,
             maxFlightRange: 200,
+            /** After arming: consecutive receding steps past CPA → miss / self-destruct. */
+            missRecedeSteps: 4,
+            missRecedeEps: 0.12,
             /** Illumination LOS min (not arming) — keep support when closing after launch. */
             supportMinRange: 8,
             /** Beam-crossing (lateral) shrinks effective gate / turn. */

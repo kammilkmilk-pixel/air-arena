@@ -50,6 +50,11 @@ assert.strictEqual(Sarh.openMissileShot(team, m, nose, 12, 'blue'), null, 'open 
 
 assert.strictEqual(Sarh.classifyFox1SupportWhy({ reason: 'gate' }, { shooterAlive: true }), 'gate');
 assert.strictEqual(Sarh.classifyFox1SupportWhy({ reason: 'los-blocked' }, { shooterAlive: false }), 'dead');
+assert.strictEqual(Sarh.classifyFox1SupportWhy({ reason: 'ok' }, { shooterAlive: true, seekerLost: true }), 'gate');
+assert.strictEqual(Sarh.classifyFox1SupportWhy({ reason: 'ok' }, { shooterAlive: true, missBreak: true }), 'miss');
+assert.strictEqual(Sarh.classifyFox1SupportWhy({ reason: 'ok' }, {
+    shooterAlive: true, seekerLost: true, missBreak: true
+}), 'miss');
 Sarh.stampFox1SupportWhy(m, { reason: 'ok' }, { shooterAlive: true, canGuide: false });
 Sarh.stampFox1SupportWhy(m, { reason: 'gate' }, { shooterAlive: true, canGuide: true });
 Sarh.stampFox1SupportWhy(m, { reason: 'range' }, { shooterAlive: true, canGuide: true });
