@@ -689,8 +689,13 @@
 
         const uNow = currentTimelineCursor();
         const inFlightAnim = isFlightAnimActive();
-        const isReplay = !!(typeof window !== 'undefined' && window.replayMode);
+        const isReplay = (typeof GameContext !== 'undefined' && GameContext.isReplayMode && GameContext.isReplayMode())
+            || !!(typeof window !== 'undefined' && window.replayMode);
+        // AAE-21: live split chase hides wakes. ACMI replay draws a single director
+        // camera (syncReplayFullFrame) even if pane IDs are still open — do not
+        // treat replay as split.
         const splitView = !!(typeof window !== 'undefined' && window.AirArenaMultiView && window.AirArenaMultiView.isSplit && window.AirArenaMultiView.isSplit());
+        const hideWakesForSplit = splitView && !isReplay;
 
         ensureSharedMats();
         const ids = activeIds();
@@ -709,7 +714,7 @@
             const vis = aircraftVisuals(team);
 
             // 1) White wake ribbons behind the aircraft (from battleLog history — never on planning ghost).
-            if (uNow == null || uNow <= 0.005 || splitView) {
+            if (uNow == null || uNow <= 0.005 || hideWakesForSplit) {
                 if (fx.center) fx.center.visible = false;
                 if (fx.left) fx.left.visible = false;
                 if (fx.right) fx.right.visible = false;

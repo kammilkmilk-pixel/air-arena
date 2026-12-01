@@ -150,6 +150,10 @@ assert(Math.abs(hideFallback - (0.49 + 2.0 * 1.0 + 0.4)) < 1e-6, 'no exhaust →
 
 const condSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/view/condensation-vfx.js'), 'utf8');
 assert(/hideDist/.test(condSrc) && /featherDist/.test(condSrc), 'center ribbon passes hide/feather opts');
+assert(/hideWakesForSplit = splitView && !isReplay/.test(condSrc),
+    'live split still hides wakes; ACMI replay must not inherit the split hide');
+assert(/GameContext.isReplayMode && GameContext.isReplayMode\(\)/.test(condSrc),
+    'replay detection uses GameContext.isReplayMode');
 assert(/centerWakeTurns: 12/.test(require('fs').readFileSync(require('path').join(__dirname, '../js/core/config.js'), 'utf8')),
     'config centerWakeTurns is 12');
 
