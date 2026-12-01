@@ -777,14 +777,15 @@
         }
         const left = Math.max(0, Number(sh.until) - now);
         const amp = Number(sh.amp) || 0.12;
-        const fall = Math.min(1, left / 220);
+        const dur = Math.max(80, Number(sh.dur) || 220);
+        const fall = Math.min(1, left / dur);
         const mag = amp * fall;
         cam.position.x += (Math.random() - 0.5) * mag * 1.05;
         cam.position.y += (Math.random() - 0.5) * mag * 0.75;
         cam.position.z += (Math.random() - 0.5) * mag * 1.05;
     }
 
-    function triggerViewCameraShake(teamId, amp = 0.22) {
+    function triggerViewCameraShake(teamId, amp = 0.22, durMs) {
         if (!teamId || typeof GameContext === 'undefined' || !GameContext.state) return;
         const open = getOpenIds();
         const active = GameContext.getActiveTeamId && GameContext.getActiveTeamId();
@@ -793,8 +794,10 @@
         if (!GameContext.state.cameraShakeByTeam) GameContext.state.cameraShakeByTeam = {};
         const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         const prev = GameContext.state.cameraShakeByTeam[teamId];
+        const dur = Math.max(80, Number(durMs) || 260);
         GameContext.state.cameraShakeByTeam[teamId] = {
-            until: Math.max(Number(prev && prev.until) || 0, now + 260),
+            until: Math.max(Number(prev && prev.until) || 0, now + dur),
+            dur: Math.max(Number(prev && prev.dur) || 0, dur),
             amp: Math.max(Number(prev && prev.amp) || 0, Math.min(0.45, Number(amp) || 0.22))
         };
     }

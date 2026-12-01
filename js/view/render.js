@@ -1600,17 +1600,36 @@ function renderCombatFrame(currentLog, animProgress) {
     }
 
     let vfxToRender = [];
+
+    function pushVfxTrigger(t, ageFrames) {
+        if (!t) return;
+        if (t.type === 'missile_hit') {
+            if (typeof window !== 'undefined' && window.AirArenaMissileHit) {
+                if (typeof window.AirArenaMissileHit.noteHit === 'function') {
+                    window.AirArenaMissileHit.noteHit(t, ageFrames);
+                }
+                const expanded = (typeof window.AirArenaMissileHit.expand === 'function')
+                    ? window.AirArenaMissileHit.expand(t)
+                    : [];
+                for (let i = 0; i < expanded.length; i++) {
+                    vfxToRender.push({ trigger: expanded[i], ageFrames });
+                }
+            }
+            return;
+        }
+        vfxToRender.push({ trigger: t, ageFrames });
+    }
     
     if (currentLog.vfxTriggers) {
         currentLog.vfxTriggers.forEach(t => {
-            vfxToRender.push({ trigger: t, ageFrames: trackIdx - t.step });
+            pushVfxTrigger(t, trackIdx - t.step);
         });
     }
     
     if (turnIdx > 0 && battleLog[turnIdx - 1] && battleLog[turnIdx - 1].vfxTriggers) {
         battleLog[turnIdx - 1].vfxTriggers.forEach(t => {
             let pastAge = (stepsPerTurn - t.step) + trackIdx;
-            vfxToRender.push({ trigger: t, ageFrames: pastAge });
+            pushVfxTrigger(t, pastAge);
         });
     }
 
@@ -1694,6 +1713,7 @@ function renderCombatFrame(currentLog, animProgress) {
         }
 
         let maxLife = trigger.type === 'flash' ? 8 : (trigger.type === 'puff' ? 60 : 60);
+        if (Number(trigger.life) > 0) maxLife = Number(trigger.life);
         if (ageFrames >= maxLife) return;
 
         let mgr = trigger.type === 'explosion' ? explosionManager : (trigger.type === 'flash' ? flashManager : puffManager);

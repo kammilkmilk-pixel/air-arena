@@ -501,6 +501,29 @@ const CONFIG = {
             smokeOpacity: 0.24
         },
         /**
+         * FOX-1 / FOX-2 fuselage hit (visual only — damage numbers unchanged).
+         * Durations are combat steps (~12 ms at 100 steps/turn).
+         */
+        missileHit: {
+            flashScale: 2.4,
+            flashLife: 8,
+            fireballScale: 1.55,
+            fireballLife: 16,
+            sparkCount: 52,
+            sparkPower: 0.7,
+            sparkLife: 14,
+            puffScale: 0.9,
+            puffOpacity: 0.3,
+            puffLife: 48,
+            shardCount: 7,
+            shardLife: 26,
+            joltSteps: 12,
+            joltRotAmp: 0.09,
+            joltPosAmp: 0.05,
+            camAmp: 0.3,
+            camMs: 170
+        },
+        /**
          * Aircraft vapor: wingtip vortices + high-AoA leading-edge fog.
          * Pure visual — no combat / physics side effects.
          */

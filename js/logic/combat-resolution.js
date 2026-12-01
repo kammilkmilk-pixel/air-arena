@@ -401,13 +401,6 @@ function resolveMissilesForStep(step, ratio, ctx) {
                 activeM.exploded = true; ctx.log[`${id}ExplodedAt`][activeM.pylonId] = step;
                 ctx.log[`${id}MslIsSelfDestruct`] = ctx.log[`${id}MslIsSelfDestruct`] || {}; 
                 ctx.log[`${id}MslIsSelfDestruct`][activeM.pylonId] = stepRes.lostTarget || stepRes.selfDestructed; 
-                
-                let mFwd = new THREE.Vector3(0,0,1).applyQuaternion(activeM.quat);
-                ctx.log.vfxTriggers.push(sparkBurstTrigger(step, activeM.pos, 80, 0.8, {
-                    wind: mFwd.clone().multiplyScalar(-0.005)
-                }));
-                ctx.log.vfxTriggers.push({ type: 'explosion', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.2 });
-                ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.5 });
 
                 const mType = activeM.missileType === 'fox1' ? 'fox1' : 'fox2';
                 const mCfg = (CONFIG.weapons && CONFIG.weapons[mType]) ? CONFIG.weapons[mType] : (CONFIG.weapons['fox2'] || {});
@@ -436,7 +429,26 @@ function resolveMissilesForStep(step, ratio, ctx) {
                     });
                 }
 
-                if (!isMissileCrashedIntoBuilding && victimId && ctx.hp[victimId] !== undefined) {
+                const hitAircraft = !isMissileCrashedIntoBuilding && victimId && ctx.hp[victimId] !== undefined;
+                if (hitAircraft) {
+                    ctx.log.vfxTriggers.push({
+                        type: 'missile_hit',
+                        step,
+                        pos: activeM.pos.clone(),
+                        victimId,
+                        weapon: mType,
+                        rot: Math.random() * Math.PI * 2
+                    });
+                } else {
+                    let mFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(activeM.quat);
+                    ctx.log.vfxTriggers.push(sparkBurstTrigger(step, activeM.pos, 80, 0.8, {
+                        wind: mFwd.clone().multiplyScalar(-0.005)
+                    }));
+                    ctx.log.vfxTriggers.push({ type: 'explosion', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.2 });
+                    ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.5 });
+                }
+
+                if (hitAircraft) {
                     const baseDmg = Number(mCfg.damage);
                     const damage = (Number.isFinite(baseDmg) ? baseDmg : MISSILE_DAMAGE) * frontDamageMult;
                     ctx.hp[victimId] -= damage;

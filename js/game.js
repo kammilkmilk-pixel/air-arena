@@ -1246,7 +1246,12 @@ function animate() {
         if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
         if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
         if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
+        if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
         if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
+        if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function' && camera) {
+            const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+            AirArenaMultiView.applyCameraShake(camera, sid);
+        }
         renderer.render(scene, camera);
         return;
     }
@@ -1302,6 +1307,10 @@ function animate() {
                         const mark = s + ':' + i;
                         if (fired[mark]) continue;
                         fired[mark] = 1;
+                        const mslHit = currentLog.vfxTriggers && currentLog.vfxTriggers.some((tr) =>
+                            tr && tr.type === 'missile_hit' && tr.victimId === id && Number(tr.step) === s
+                        );
+                        if (mslHit) continue;
                         window.triggerViewCameraShake(id, 0.26);
                     }
                 });
@@ -1347,6 +1356,7 @@ function animate() {
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
     if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
+    if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.render === 'function') {
         window.AirArenaMultiView.pruneDestroyed();
         window.AirArenaMultiView.render(scene, renderer);
@@ -1354,6 +1364,10 @@ function animate() {
             window.AirArenaMultiView.syncOverlayLabels();
         }
     } else {
+        if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function' && camera) {
+            const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+            AirArenaMultiView.applyCameraShake(camera, sid);
+        }
         renderer.render(scene, camera);
     }
 }
@@ -1407,7 +1421,12 @@ function refreshReplayDirectorFrame(opts) {
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
     if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
+    if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
     if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && typeof camera !== 'undefined') {
+        if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function') {
+            const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+            AirArenaMultiView.applyCameraShake(camera, sid);
+        }
         renderer.render(scene, camera);
     }
     if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
