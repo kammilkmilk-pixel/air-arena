@@ -126,12 +126,18 @@ const CONFIG = {
             coolPerTurn: 0.4,
             overheatAt: 1.0,
             /**
-             * Hit cylinder: coneRadius = range·tan(angle), then clamp to [hitRadiusFloor, hitRadiusMax].
-             * Without max, long-range cone was ~8–14m — tracers looked like misses but still scored.
-             * Fuselage visual scale ≈1.2 → keep max near ~1.5–2.0 airframe widths.
+             * Shared tracer / damage cone (rad). Visuals.autocannon.spreadRad must match.
+             * roundSpread() uses this so live tracers and combat rays are the same fan.
              */
-            hitRadiusFloor: 0.65,
-            hitRadiusMax: 1.75,
+            spreadRad: 0.018,
+            /**
+             * Airframe hit cylinder (m). Angular fan lives in spreadRad / roundSpread,
+             * not in this radius — so a tracer that visibly misses cannot score.
+             * Before: cone π/36 clamped [0.65, 1.75] (3.5 m cylinder at 20 m).
+             */
+            hitRadius: 0.72,
+            hitRadiusFloor: 0.50,
+            hitRadiusMax: 0.90,
             /** Past hitFalloffStart, each hitFalloffBand of range cuts hit chance by hitFalloffPerBand. */
             hitFalloffStart: 45,
             hitFalloffBand: 10,
@@ -655,7 +661,7 @@ const CONFIG = {
             enabled: true,
             roundsPerTurn: 28,
             maxFlightTime: 0.92,
-            spreadRad: 0.0045,
+            spreadRad: 0.018,
             tracerLength: 3.8,
             tracerWidth: 0.17,
             groundY: -0.02

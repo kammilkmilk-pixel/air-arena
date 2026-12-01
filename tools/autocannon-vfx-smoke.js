@@ -149,7 +149,19 @@ for (let b = 0; b < rounds; b++) {
 }
 
 assert(maxCenterErr < 1e-6, `Preview vs live centerline error must be ~0, got ${maxCenterErr}`);
-assert(maxSpreadOffset < 1.25, `Live twin-barrel spread should hug preview curve tightly (<1.25m), got ${maxSpreadOffset}`);
+// Before spreadRad 0.0045: maxSpreadOffset stayed < 1.25 m. After 0.018 (~1°) the fan
+// is supposed to be visible — still bounded so shells do not spray across the map.
+assert(Math.abs(vcfg.spreadRad - 0.018) < 1e-9, `visual spreadRad must be 0.018, got ${vcfg.spreadRad}`);
+assert(CONFIG.weapons.gun.spreadRad === 0.018, 'weapons.gun.spreadRad matches visual fan');
+assert(CONFIG.weapons.gun.hitRadius === 0.72, 'airframe hit cylinder is 0.72 m (was cone clamp 1.75)');
+assert(CONFIG.weapons.gun.hitRadiusMax === 0.90, 'hitRadiusMax 0.90 (was 1.75)');
+assert(CONFIG.weapons.gun.hitRadiusFloor === 0.50, 'hitRadiusFloor 0.50 (was 0.65)');
+assert(typeof B.evalRoundPoint === 'function', 'shared evalRoundPoint for combat + tracers');
+assert(maxSpreadOffset < 3.2, `Live twin-barrel spread at 0.018 rad should stay <3.2m, got ${maxSpreadOffset}`);
+const resSrc = fs.readFileSync(path.join(ROOT, 'js/logic/combat-resolution.js'), 'utf8');
+assert(/evalRoundPoint/.test(resSrc), 'combat damage uses the same spread rays as tracers');
+const tsSrc = fs.readFileSync(path.join(ROOT, 'js/core/team-state.js'), 'utf8');
+assert(!/dist \* Math\.tan/.test(tsSrc), 'gunHitRadiusAt is an airframe cylinder, not a growing cone');
 
 // 3. Analytic groundImpactTime accuracy check (diving strafe)
 const gHitT = B.groundImpactTime(12.0, -48.0, params.gravity, -0.02);

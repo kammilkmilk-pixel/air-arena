@@ -176,6 +176,19 @@ function resolveGunsForStep(step, ratio, ctx) {
                 : fwd.clone().multiplyScalar(muzzleSpeed);
             let closingSpeed = Math.max(1.0, v0.dot(fwd));
             const gunCfg = CONFIG.weapons.gun || {};
+            const vcfg = B ? B.vfxConfig() : { roundsPerTurn: 28, maxFlightTime: 0.92, spreadRad: 0.018 };
+            const logIdx = (typeof battleLog !== 'undefined' && Array.isArray(battleLog)) ? battleLog.length : 0;
+            const gunStops = (ctx.log[id] && Array.isArray(ctx.log[id].gunStops)) ? ctx.log[id].gunStops : null;
+            const roundScratch = B ? {
+                pos: new THREE.Vector3(),
+                quat: new THREE.Quaternion(),
+                acVel: new THREE.Vector3(),
+                muzzle: new THREE.Vector3(),
+                vel0: new THREE.Vector3(),
+                tmpA: new THREE.Vector3(),
+                tmpB: new THREE.Vector3()
+            } : null;
+            const roundPos = new THREE.Vector3();
 
             // Check every living hostile in 2v2 (sorted nearest along bore so bullets hit closest jet first).
             let hitCandidates = [];
@@ -194,15 +207,35 @@ function resolveGunsForStep(step, ratio, ctx) {
             for (let ci = 0; ci < hitCandidates.length; ci++) {
                 const { enemy, p2, forwardDist } = hitCandidates[ci];
                 let timeSinceSpawn = forwardDist / closingSpeed;
-                let expectedBulletPos = B
-                    ? B.evalBallisticPoint(gunMuzzlePos, v0, gravity, timeSinceSpawn, new THREE.Vector3())
-                    : gunMuzzlePos.clone().add(fwd.clone().multiplyScalar(forwardDist)).add(new THREE.Vector3(0, -0.5 * gravity * timeSinceSpawn * timeSinceSpawn, 0));
-
                 const hitRadius = typeof gunHitRadiusAt === 'function'
-                    ? gunHitRadiusAt(forwardDist, dAngle, gunCfg)
-                    : Math.min(1.75, Math.max(0.65, forwardDist * Math.tan(dAngle)));
+                    ? gunHitRadiusAt(forwardDist, vcfg.spreadRad, gunCfg)
+                    : Math.min(0.90, Math.max(0.50, Number(gunCfg.hitRadius) || 0.72));
 
-                if (expectedBulletPos.distanceTo(p2) <= hitRadius) {
+                // Same deterministic roundSpread rays as the tracers — score only if a
+                // flying shell is actually inside the airframe cylinder.
+                let hitRound = -1;
+                let hitDt = timeSinceSpawn;
+                if (B && params && t.pathPoints && t.pathQuats) {
+                    const rounds = vcfg.roundsPerTurn;
+                    for (let b = 0; b < rounds; b++) {
+                        const dt = B.evalRoundPoint(
+                            b, logIdx, ratio, t.pathPoints, t.pathQuats, params, roundPos, roundScratch
+                        );
+                        if (dt == null) continue;
+                        if (gunStops && Number.isFinite(Number(gunStops[b])) && dt > Number(gunStops[b]) + 0.008) continue;
+                        if (roundPos.distanceTo(p2) <= hitRadius) {
+                            hitRound = b;
+                            hitDt = dt;
+                            break;
+                        }
+                    }
+                } else {
+                    const expectedBulletPos = gunMuzzlePos.clone().add(fwd.clone().multiplyScalar(forwardDist))
+                        .add(new THREE.Vector3(0, -0.5 * gravity * timeSinceSpawn * timeSinceSpawn, 0));
+                    if (expectedBulletPos.distanceTo(p2) <= hitRadius) hitRound = 0;
+                }
+
+                if (hitRound >= 0) {
                     // Building occlusion raycast ONLY when target is actually inside hit envelope (big perf win!)
                     let isGunBlockedByBuilding = false;
                     if (typeof obstacles !== 'undefined' && obstacles.length > 0) {
@@ -240,12 +273,11 @@ function resolveGunsForStep(step, ratio, ctx) {
                         ctx.log.weaponDamageDealt[id].gun = (ctx.log.weaponDamageDealt[id].gun || 0) + gunStepDmg;
                         ctx.log.weaponDamageDealt[id].gunSteps = (ctx.log.weaponDamageDealt[id].gunSteps || 0) + 1;
 
-                        // Clamp nearest tracer round stop time so bullets terminate on the enemy fuselage
-                        if (B && ctx.log[id] && Array.isArray(ctx.log[id].gunStops)) {
-                            const rounds = ctx.log[id].gunStops.length;
-                            const rIdx = Math.min(rounds - 1, Math.max(0, Math.round((ratio / 0.96) * (rounds - 1))));
-                            if (timeSinceSpawn < ctx.log[id].gunStops[rIdx]) {
-                                ctx.log[id].gunStops[rIdx] = Number(timeSinceSpawn.toFixed(4));
+                        // Clamp the tracer that actually struck so it dies on the fuselage.
+                        if (B && ctx.log[id] && Array.isArray(ctx.log[id].gunStops) && hitRound >= 0
+                            && hitRound < ctx.log[id].gunStops.length) {
+                            if (hitDt < ctx.log[id].gunStops[hitRound]) {
+                                ctx.log[id].gunStops[hitRound] = Number(hitDt.toFixed(4));
                             }
                         }
 

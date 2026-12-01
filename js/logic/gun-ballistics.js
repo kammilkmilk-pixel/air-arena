@@ -36,7 +36,10 @@
             enabled: v.enabled !== false,
             roundsPerTurn: Math.max(12, Math.min(48, Math.round(num(v.roundsPerTurn, 28)))),
             maxFlightTime: Math.max(0.4, Math.min(2.0, num(v.maxFlightTime, 0.85))),
-            spreadRad: Math.max(0, Math.min(0.03, num(v.spreadRad, 0.0055))),
+            spreadRad: Math.max(0, Math.min(0.04, num(
+                v.spreadRad != null ? v.spreadRad : (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.gun && CONFIG.weapons.gun.spreadRad),
+                0.018
+            ))),
             tracerLength: Math.max(0.8, Math.min(6.0, num(v.tracerLength, 2.75))),
             tracerWidth: Math.max(0.03, Math.min(0.35, num(v.tracerWidth, 0.095))),
             groundY: num(v.groundY, -0.02)
@@ -210,7 +213,7 @@
 
     /** Deterministic round spread (rad) for round index `b` and turn index `logIdx`. */
     function roundSpread(b, logIdx, spreadRad) {
-        const amp = num(spreadRad, 0.0055);
+        const amp = num(spreadRad, 0.018);
         if (amp <= 0) return { right: 0, up: 0 };
         const h1 = Math.sin((b + 1) * 12.9898 + (logIdx + 1) * 78.233) * 43758.5453;
         const h2 = Math.sin((b + 1) * 93.9898 + (logIdx + 1) * 67.345) * 24634.6345;
@@ -224,6 +227,35 @@
         const n = Math.max(1, roundsPerTurn || 28);
         if (n <= 1) return 0;
         return (b / (n - 1)) * 0.96;
+    }
+
+    /**
+     * World position of round `b` at turn-time `tNow` — same muzzle, spread, and
+     * parabola as autocannon-vfx tracers. Returns elapsed dt, or null if not in flight.
+     * `scratch` may supply { pos, quat, acVel, muzzle, vel0, tmpA, tmpB }.
+     */
+    function evalRoundPoint(b, logIdx, tNow, pts, quats, params, outPos, scratch) {
+        if (!params || !outPos) return null;
+        const vcfg = vfxConfig();
+        const tSpawn = roundSpawnTime(b, vcfg.roundsPerTurn);
+        const dt = tNow - tSpawn;
+        if (dt <= 0.0005 || dt > vcfg.maxFlightTime) return null;
+        const s = scratch || {};
+        const pos = s.pos || new THREE.Vector3();
+        const quat = s.quat || new THREE.Quaternion();
+        const acVel = s.acVel || new THREE.Vector3();
+        const muzzle = s.muzzle || new THREE.Vector3();
+        const vel0 = s.vel0 || new THREE.Vector3();
+        samplePosAt(tSpawn, pts, pos, quats);
+        sampleQuatAt(tSpawn, quats, quat);
+        sampleAircraftVelocity(tSpawn, pts, acVel, s.tmpA, s.tmpB, quats);
+        const barrels = params.barrels || getBarrels();
+        const barrel = barrels[b % Math.max(1, barrels.length)];
+        computeMuzzleWorldPos(pos, quat, barrel, muzzle);
+        const sp = roundSpread(b, logIdx, vcfg.spreadRad);
+        computeBulletVelocity(quat, acVel, params.muzzleSpeed, params.elevation, sp.right, sp.up, vel0);
+        evalBallisticPoint(muzzle, vel0, params.gravity, dt, outPos);
+        return dt;
     }
 
     /** Exact parabolic bullet position at elapsed time dt (in turns). */
@@ -271,6 +303,7 @@
         computeBulletVelocity,
         roundSpread,
         roundSpawnTime,
+        evalRoundPoint,
         evalBallisticPoint,
         evalBallisticVel,
         groundImpactTime
