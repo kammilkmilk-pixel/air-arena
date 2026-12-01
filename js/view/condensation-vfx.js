@@ -30,7 +30,7 @@
             centerWakeWidth: Math.max(0.02, Number(v.centerWakeWidth) || 0.12),
             centerWakeOpacity: Math.max(0.05, Math.min(1, Number(v.centerWakeOpacity) || 0.68)),
             centerWakeHideMargin: Math.max(0, Number(v.centerWakeHideMargin) || 0.4),
-            centerWakeFeatherDist: Math.max(1, Number(v.centerWakeFeatherDist) || 8),
+            centerWakeFeatherDist: Math.max(1, Number(v.centerWakeFeatherDist) || 5),
             centerWakeTailFadeTurns: Math.max(0.2, Math.min(4, Number(v.centerWakeTailFadeTurns) || 1.2)),
             centerWakeSamplesPerTurn: Math.max(12, Math.min(48, Number(v.centerWakeSamplesPerTurn) || 32)),
             tipWakeTurns: Math.max(0.08, Math.min(2.5, Number(v.tipWakeTurns) || 0.55)),
@@ -344,16 +344,14 @@
 
     /**
      * Opacity of the jet-facing ribbon tip: 0 through the afterburner gap, then
-     * a slow ease-in over `featherDist` (羽化). Quadratic so the first half stays
-     * clearly translucent instead of jumping to a hard white bar.
+     * smoothstep over `featherDist` (羽化). Center-wake only — never the exhaust mesh.
      */
     function wakeHeadAlpha(pathDist, hideDist, featherDist) {
         const hide = Math.max(0, Number(hideDist) || 0);
-        const feather = Math.max(1e-4, Number(featherDist) || 8);
+        const feather = Math.max(1e-4, Number(featherDist) || 5);
         const d = Number(pathDist) || 0;
         if (d < hide) return 0;
-        const t = Math.max(0, Math.min(1, (d - hide) / feather));
-        return t * t;
+        return smooth01(hide, hide + feather, d);
     }
 
     /**

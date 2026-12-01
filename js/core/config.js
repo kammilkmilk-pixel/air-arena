@@ -499,8 +499,9 @@ const CONFIG = {
              * Oldest end fades over centerWakeTailFadeTurns. Tip wakes stay short / high-G gated.
              */
             centerWakeHideMargin: 0.4,
-            /** Jet-facing 羽化 after the flame gap (world units). Long enough to read in chase/AB. */
-            centerWakeFeatherDist: 8,
+            /** Jet-facing 羽化 after the flame gap (world units). Smoothstep so the white
+             *  ribbon is visible after the gap, with a soft (not hard) start. */
+            centerWakeFeatherDist: 5,
             centerWakeTailFadeTurns: 1.2,
             centerWakeSamplesPerTurn: 32,
             /** Shorter white ribbons from wingTipL / wingTipR emitters (length in turns).

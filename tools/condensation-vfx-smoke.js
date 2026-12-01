@@ -40,7 +40,7 @@ global.CONFIG = {
             onlyDuringFlightAnim: true,
             centerWakeTurns: 12,
             centerWakeHideMargin: 0.4,
-            centerWakeFeatherDist: 8,
+            centerWakeFeatherDist: 5,
             centerWakeTailFadeTurns: 1.2,
             centerWakeSamplesPerTurn: 32,
             vortexPts: 400,
@@ -88,7 +88,7 @@ assert(knobs.centerWakeSamplesPerTurn === 32, '32 history samples per turn, got 
 assert(knobs.vortexPts >= knobs.centerWakeTurns * knobs.centerWakeSamplesPerTurn,
     'vortexPts must cover 12 turns × samples/turn, got ' + knobs.vortexPts);
 assert(knobs.centerWakeHideMargin === 0.4, 'centerWakeHideMargin, got ' + knobs.centerWakeHideMargin);
-assert(knobs.centerWakeFeatherDist === 8, 'centerWakeFeatherDist, got ' + knobs.centerWakeFeatherDist);
+assert(knobs.centerWakeFeatherDist === 5, 'centerWakeFeatherDist, got ' + knobs.centerWakeFeatherDist);
 assert(knobs.centerWakeTailFadeTurns === 1.2, 'centerWakeTailFadeTurns, got ' + knobs.centerWakeTailFadeTurns);
 assert(Math.abs(knobs.tipWakeTurns - 0.55) < 1e-6, 'tip wake stays 0.55 turns, got ' + knobs.tipWakeTurns);
 assert(knobs.centerWakeTurns > knobs.tipWakeTurns, 'centerWakeTurns (' + knobs.centerWakeTurns + ') must exceed shorter tipWakeTurns (' + knobs.tipWakeTurns + ')');
@@ -123,16 +123,17 @@ assert(typeof C.wakeTailAlpha === 'function', 'wakeTailAlpha exported');
 assert(typeof C.centerWakeHideDistance === 'function', 'centerWakeHideDistance exported');
 
 const hide = 3.14;
-const feather = 8;
+const feather = 5;
 assert(C.wakeHeadAlpha(0, hide, feather) === 0, 'inside afterburner gap → alpha 0');
 assert(C.wakeHeadAlpha(hide - 0.01, hide, feather) === 0, 'just inside flame tip → alpha 0');
 assert(C.wakeHeadAlpha(hide, hide, feather) === 0, 'gap end / feather start → alpha 0 (no hard cut)');
 const midFeather = C.wakeHeadAlpha(hide + feather * 0.5, hide, feather);
-assert(midFeather > 0.20 && midFeather < 0.30, 'quadratic mid-feather ≈ 0.25, got ' + midFeather);
+assert(midFeather > 0.45 && midFeather < 0.55, 'smoothstep mid-feather ≈ 0.5, got ' + midFeather);
 const quarter = C.wakeHeadAlpha(hide + feather * 0.25, hide, feather);
-assert(quarter > 0.04 && quarter < 0.10, 'first quarter of 羽化 stays faint, got ' + quarter);
+assert(quarter > 0.10 && quarter < 0.22, 'first quarter of 羽化 is a soft taper, got ' + quarter);
 assert(C.wakeHeadAlpha(hide + feather, hide, feather) === 1, 'past feather → full alpha');
 assert(C.wakeHeadAlpha(hide + feather + 4, hide, feather) === 1, 'well down the trail → full');
+assert(C.cfg().centerWakeHideMargin === 0.4, 'hide margin unchanged');
 
 assert(C.wakeTailAlpha(0, 0.1) === 1, 'newest samples are not tail-faded');
 assert(C.wakeTailAlpha(0.85, 0.1) === 1, 'before last 10% still full');
