@@ -1769,7 +1769,11 @@ function renderCombatFrame(currentLog, animProgress) {
             ? currentLog.hpTrack[id][trackIdx]
             : t.hp;
         let isDead = hpNow <= 0;
-        let targetColorMultiplier = isDead ? 0.15 : 1.0; 
+        const deadMul = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage
+            && Number.isFinite(Number(CONFIG.visuals.damage.deadMul)))
+            ? Number(CONFIG.visuals.damage.deadMul)
+            : 0.15;
+        let targetColorMultiplier = isDead ? deadMul : 1.0; 
         
         if (t.wrapper.userData.isDeadState !== isDead) {
             t.wrapper.traverse(c => {
@@ -1781,6 +1785,8 @@ function renderCombatFrame(currentLog, animProgress) {
                 }
             });
             t.wrapper.userData.isDeadState = isDead;
+            // Let damage-vfx re-apply living soot (heavy) after this reset.
+            t.wrapper.userData.damageLookMul = targetColorMultiplier;
             
             if (t.wrapper.userData.exhaust) {
                 t.wrapper.userData.exhaust.group.visible = !isDead;

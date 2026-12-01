@@ -690,11 +690,20 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             }
         } else if (ctx.hp[id] > 0) {
             let acPos = getPosAt(ratio, t.pathPoints, t.pathQuats); let acQuat = getQuatAt(ratio, t.pathQuats);
-            if (ctx.hp[id] <= 30) {
-                if (step % 3 === 0) ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: acPos.clone(), rot: Math.random()*Math.PI*2, scale: 1.0, opacity: 0.4, drift: new THREE.Vector3(0,0,1).applyQuaternion(acQuat).multiplyScalar(-0.02) });
-                if (step % 15 === 0) ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: acPos.clone(), rot: Math.random()*Math.PI*2, scale: 0.6 });
-            } else if (ctx.hp[id] <= 80) {
-                if (step % 10 === 0) ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: acPos.clone(), rot: Math.random()*Math.PI*2, scale: 0.5, opacity: 0.24, drift: new THREE.Vector3(0,0,1).applyQuaternion(acQuat).multiplyScalar(-0.02) });
+            const dmgCfg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) ? CONFIG.visuals.damage : {};
+            const mediumHp = Number.isFinite(Number(dmgCfg.mediumHp)) ? Number(dmgCfg.mediumHp) : 80;
+            const smokeEvery = Number.isFinite(Number(dmgCfg.smokeEvery)) ? Number(dmgCfg.smokeEvery) : 10;
+            const smokeScale = Number.isFinite(Number(dmgCfg.smokeScale)) ? Number(dmgCfg.smokeScale) : 0.5;
+            const smokeOpacity = Number.isFinite(Number(dmgCfg.smokeOpacity)) ? Number(dmgCfg.smokeOpacity) : 0.24;
+            // Heavy (hp≤30) uses the same leak-smoke as medium so the airframe stays readable.
+            if (ctx.hp[id] <= mediumHp) {
+                if (step % smokeEvery === 0) {
+                    ctx.log.vfxTriggers.push({
+                        type: 'puff', step: step, pos: acPos.clone(), rot: Math.random() * Math.PI * 2,
+                        scale: smokeScale, opacity: smokeOpacity,
+                        drift: new THREE.Vector3(0, 0, 1).applyQuaternion(acQuat).multiplyScalar(-0.02)
+                    });
+                }
             }
         }
     });

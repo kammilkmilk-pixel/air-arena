@@ -1235,6 +1235,7 @@ function animate() {
 
         if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
         if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+        if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
         if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
         renderer.render(scene, camera);
         return;
@@ -1335,6 +1336,7 @@ function animate() {
     // After combat pose update (or planning idle): refresh / hide condensation & stall VFX.
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+    if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.render === 'function') {
         window.AirArenaMultiView.pruneDestroyed();
         window.AirArenaMultiView.render(scene, renderer);
@@ -1394,6 +1396,7 @@ function refreshReplayDirectorFrame(opts) {
     if (typeof updateReplayTags === 'function') updateReplayTags(battleLog[cur.turnIdx], cur.progress);
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+    if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
     if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && typeof camera !== 'undefined') {
         renderer.render(scene, camera);
     }

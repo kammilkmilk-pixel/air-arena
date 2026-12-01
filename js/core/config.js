@@ -475,6 +475,22 @@ const CONFIG = {
             color: 0xa8a8a8      
         },
         /**
+         * Living-aircraft damage look (AAE-47).
+         * Heavy (hp≤30) smoke uses the same puff scale/opacity/interval as medium
+         * (hp≤80) so the airframe stays readable. Soot, sporadic embers, and a
+         * gray center wake are heavy-only. Light (hp>80) is unchanged.
+         */
+        damage: {
+            mediumHp: 80,
+            heavyHp: 30,
+            sootMul: 0.28,
+            deadMul: 0.15,
+            wakeGray: 0x8a9096,
+            smokeEvery: 10,
+            smokeScale: 0.5,
+            smokeOpacity: 0.24
+        },
+        /**
          * Aircraft vapor: wingtip vortices + high-AoA leading-edge fog.
          * Pure visual — no combat / physics side effects.
          */

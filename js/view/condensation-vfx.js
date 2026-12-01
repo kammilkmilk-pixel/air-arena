@@ -746,6 +746,18 @@
                     vis.wingTipR, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
                     { samplesPerTurn: 24 }
                 );
+                if (fx.center && fx.center.material && fx.center.material.color) {
+                    let hpNow = Number(team.hp);
+                    if (typeof window !== 'undefined' && window.AirArenaDamageVfx
+                        && typeof window.AirArenaDamageVfx.visualHp === 'function') {
+                        hpNow = window.AirArenaDamageVfx.visualHp(id, team);
+                    }
+                    const hex = (typeof window !== 'undefined' && window.AirArenaDamageVfx
+                        && typeof window.AirArenaDamageVfx.wakeHex === 'function')
+                        ? window.AirArenaDamageVfx.wakeHex(hpNow)
+                        : 0xffffff;
+                    fx.center.material.color.setHex(hex);
+                }
             }
 
             // 2) High-AoA leading-edge fog — ONLY during high-speed combat animation / replay (suppressed in stall).
