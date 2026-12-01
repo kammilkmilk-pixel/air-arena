@@ -17944,12 +17944,26 @@ window.AirArenaAI = {
     },
 
     /**
+     * Overlay extras on a live team without Object.assign({}, team), which drops
+     * non-enumerable view getters (wrapper / userData on GameContext teams).
+     */
+    cloneTeamKeepView(team, extras) {
+        if (!team) return team;
+        const next = Object.create(team);
+        if (extras) {
+            const keys = Object.keys(extras);
+            for (let i = 0; i < keys.length; i++) next[keys[i]] = extras[keys[i]];
+        }
+        return next;
+    },
+
+    /**
      * Build a shallow enemy proxy with pathPoints stripped so AI gun/rocket ballistic
      * lead solvers use only inertial extrapolation (WEGO simultaneous-planning fair).
      */
     buildWegoSafeEnemyProxy(enemy) {
         if (!enemy || !enemy.wrapper) return enemy;
-        return Object.assign({}, enemy, {
+        return this.cloneTeamKeepView(enemy, {
             pathPoints: null,
             pathQuats: null,
             flightLength: this.estimateOtherAircraftTurnDist(enemy)
@@ -18205,9 +18219,8 @@ window.AirArenaAI = {
             return null;
         }
 
-        // Closed-loop VT solver: sample planned Bézier AND current pose (path
-        // sampling can throw or aim off-nose). Keep the better CPA. Do not
-        // mutate live pylons — clone standby nests to armed for the preview.
+        // Closed-loop VT solver: sample planned Bézier AND current pose.
+        // Keep live pylon objects so aimPods() sees standby rocket ammo.
         let bestCand = null;
         let bestCpa = Infinity;
         let bestSol = null;
@@ -18216,26 +18229,30 @@ window.AirArenaAI = {
         const cpaLimit = Doc.rocketVtCommitCpaMax
             ? Doc.rocketVtCommitCpaMax(null)
             : Math.max(vtR * 1.15, 6, 9);
-        const armPylonsOnTeam = (teamArg) => {
+        // Keep live pylon objects (bindPylonView getters). Shallow clones
+        // dropped weaponType and made aimPods() empty → 100% noSol.
+        const withFuze = (teamArg, stripPath) => {
             if (!teamArg) return teamArg;
-            const next = Object.assign({}, teamArg, { rocketFuze: 'vt' });
-            if (!Array.isArray(teamArg.pylons)) return next;
-            next.pylons = teamArg.pylons.map((p) => {
-                if (!p) return p;
-                const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(p) : p.weaponType;
-                if (wt !== 'rocket' || p.state === 'empty' || p.state === 'armed') return p;
-                return Object.assign({}, p, { state: 'armed' });
+            return this.cloneTeamKeepView(teamArg, {
+                rocketFuze: 'vt',
+                pathPoints: stripPath ? null : teamArg.pathPoints,
+                pathQuats: stripPath ? null : teamArg.pathQuats
             });
-            return next;
         };
+        let lastFail = 'none';
         const solve = (teamArg) => {
             try {
-                return AirArenaRocket.computeRocketAimSolution(teamArg, wegoEnemy);
-            } catch (_) {
+                const s = AirArenaRocket.computeRocketAimSolution(teamArg, wegoEnemy);
+                if (!s) lastFail = 'nullPods';
+                else if (s.aimError) lastFail = String(s.aimError);
+                else if (s.fuze !== 'vt') lastFail = 'fuze=' + s.fuze;
+                return s;
+            } catch (e) {
+                lastFail = 'throw:' + String((e && e.message) || e).slice(0, 72);
                 return null;
             }
         };
-        const vtSol = (s) => (s && s.fuze === 'vt' ? s : null);
+        const vtSol = (s) => (s && s.fuze === 'vt' && !s.aimError ? s : null);
         const solScore = (s) => {
             const cpa = Number.isFinite(Number(s && s.bestCpaDist)) ? Number(s.bestCpaDist) : Infinity;
             return cpa + (s && s.anyVtHit ? -2.0 : 0);
@@ -18258,13 +18275,8 @@ window.AirArenaAI = {
             } catch (_) {
                 plannedTeam = liveSelf;
             }
-            plannedTeam = armPylonsOnTeam(plannedTeam);
-            const poseTeam = armPylonsOnTeam(Object.assign({}, plannedTeam, {
-                pathPoints: null,
-                pathQuats: null
-            }));
-            const plannedSol = vtSol(solve(plannedTeam));
-            const poseSol = vtSol(solve(poseTeam));
+            const plannedSol = vtSol(solve(withFuze(plannedTeam, false)));
+            const poseSol = vtSol(solve(withFuze(plannedTeam, true)));
             let sol = null;
             if (plannedSol && poseSol) {
                 sol = solScore(plannedSol) <= solScore(poseSol) ? plannedSol : poseSol;
@@ -18351,7 +18363,7 @@ window.AirArenaAI = {
         if (angleDeg <= cardAngMax) {
             const why = bestSol
                 ? `cpa=${Number.isFinite(bestCpa) ? bestCpa.toFixed(1) : 'na'}m ang=${angleDeg.toFixed(1)}`
-                : `noSol ang=${angleDeg.toFixed(1)}`;
+                : `noSol ang=${angleDeg.toFixed(1)} ${lastFail}`;
             return makeCard(why, steered);
         }
         return null;
@@ -25962,7 +25974,7 @@ altitude,
         if (!team || !action || !team.wrapper || typeof simulateFlight !== 'function') return team;
         const sim = this.simulateBanked(team, [action], bankTarget);
         if (!sim || !Array.isArray(sim.points) || sim.points.length < 2) return team;
-        return Object.assign({}, team, {
+        return this.cloneTeamKeepView(team, {
             pathPoints: sim.points,
             pathQuats: sim.quats
         });

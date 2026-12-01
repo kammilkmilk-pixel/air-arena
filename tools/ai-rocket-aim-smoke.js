@@ -306,6 +306,38 @@ const ctxBase = {
 }
 
 {
+    // GameContext teams expose wrapper as a non-enumerable getter. Object.assign
+    // clones drop it and computeRocketAimSolution returns null (urban 155/155 noSol).
+    const red = makeTeam('red', [0, 35, 0], 0, { pitchDeg: -1.5 });
+    const blue = makeTeam('blue', [0, 34.2, 55], Math.PI);
+    const wrap = red.wrapper;
+    delete red.wrapper;
+    Object.defineProperty(red, 'wrapper', {
+        configurable: true,
+        enumerable: false,
+        get() { return wrap; }
+    });
+    const { AI, Rocket } = loadHarness({ red, blue });
+    assert.ok(red.wrapper && red.wrapper.position, 'getter wrapper still readable');
+    assert.strictEqual(Object.assign({}, red).wrapper, undefined, 'Object.assign drops getter wrapper');
+    const planned = AI.buildPlannedTeamForStores(red, {
+        throttle: 4, joyX: 0, joyY: 0, roll: 0, weapon: 'rocket', queueAction: 'rocket', rocketFuze: 'vt'
+    }, false);
+    assert.ok(planned && planned.wrapper && planned.wrapper.position, 'planned team must keep wrapper getter');
+    const sol = Rocket.computeRocketAimSolution(planned, blue);
+    assert.ok(sol && sol.fuze === 'vt' && !sol.aimError, 'planned getter-wrapper team must solve VT');
+    const act = AI.buildRocketLeadAttackAction('red', Object.assign({
+        liveSelf: red,
+        liveEnemy: blue,
+        enemy: { hp: 100 },
+        hasAnyMissile: false,
+        hasArmedMissile: false
+    }, ctxBase));
+    assert.ok(act && act.queueAction === 'rocket', 'getter-wrapper urban team must queue rocket: ' + (act && act.reason));
+    assert.ok(!/noSol/.test(String(act.reason || '')), 'getter-wrapper must not noSol: ' + (act && act.reason));
+}
+
+{
     assert.strictEqual(CONFIG.doctrine.munition.rocket.impactEnemyAltMax, 12, 'Impact alt cap stays 12m after urban samples');
     assert.strictEqual(CONFIG.weapons.rocket.vtRadius, 4.5, 'VT radius stays 4.5m after urban samples');
 }

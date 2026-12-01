@@ -258,6 +258,7 @@
         if (!team || !team.pylons) return [];
         return team.pylons.filter((p) => {
             if (!p || p.state === 'empty') return false;
+            if (p.weaponType === 'rocket') return true;
             const wt = (typeof pylonWeaponType === 'function') ? pylonWeaponType(p) : p.weaponType;
             return isRocketType(wt);
         });
@@ -413,6 +414,17 @@
             }
         }
         if (!candidates) return null;
+        const minY = Math.min(Number(a.y), Number(b.y));
+        if (Number.isFinite(minY)) {
+            let roof = 0;
+            for (let i = 0; i < entries.length; i++) {
+                const top = entries[i] && entries[i].box && entries[i].box.max
+                    ? Number(entries[i].box.max.y)
+                    : 0;
+                if (Number.isFinite(top) && top > roof) roof = top;
+            }
+            if (roof > 0 && minY > roof + 1) return null;
+        }
         try {
             const dir = temps().dir.subVectors(b, a);
             const len = dir.length();
@@ -635,9 +647,55 @@
      * - 'impact': simulates surface/building impact points and salvo impact centroid.
      */
     function computeRocketAimSolution(team, enemy) {
+        try {
+            return computeRocketAimSolutionImpl(team, enemy);
+        } catch (_) {
+            return {
+                fuze: 'vt',
+                salvo: 0,
+                ammo: 0,
+                vtRadius: vtRadius(),
+                blastRadius: blastRadius(),
+                rangeMax: rocketMaxRange(),
+                anyVtHit: false,
+                aimWorld: null,
+                targetEstWorld: null,
+                slantDist: NaN,
+                bestCpaDist: Infinity,
+                grounded: false,
+                shots: [],
+                aimError: 'throw'
+            };
+        }
+    }
+
+    function computeRocketAimSolutionImpl(team, enemy) {
         if (!team || !team.wrapper || team.isDestroyed) return null;
         const pods = aimPods(team);
-        if (!pods.length) return null;
+        if (!pods.length) {
+            const raw = Array.isArray(team.pylons) ? team.pylons : [];
+            const tag = raw.map((p) => {
+                if (!p) return 'nil';
+                const wt = (typeof pylonWeaponType === 'function') ? pylonWeaponType(p) : p.weaponType;
+                return `${p.id || '?'}:${p.weaponType || '-'}/${wt}/${p.state}/${p.ammo}`;
+            }).join(',');
+            return {
+                fuze: 'vt',
+                salvo: 0,
+                ammo: 0,
+                vtRadius: vtRadius(),
+                blastRadius: blastRadius(),
+                rangeMax: rocketMaxRange(),
+                anyVtHit: false,
+                aimWorld: null,
+                targetEstWorld: null,
+                slantDist: NaN,
+                bestCpaDist: Infinity,
+                grounded: false,
+                shots: [],
+                aimError: 'noPods n=' + raw.length + ' ' + tag
+            };
+        }
 
         const fuze = getTeamFuzeMode(team);
         const ammo = pods.reduce((s, p) => s + ensurePodAmmo(p), 0);
