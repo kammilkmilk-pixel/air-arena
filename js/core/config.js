@@ -419,15 +419,15 @@ const CONFIG = {
         munition: {
             gun: {
                 preferClose: true,
-                /** Urban mixed 2v2 was starving gunQ (Option B: 2 bursts / 6 matches). */
+                /** Urban gun window: still beats missile score 55, but mop-up is ~42 m not ~62 m. */
                 urbanSweetRangeFrac: 0.90,
                 urbanSweetAngleDeg: 32,
-                urbanScoreBonus: 66,
+                urbanScoreBonus: 60,
                 urbanPressRangePad: 24,
                 urbanPressAngleMult: 1.35,
                 urbanWantRangeFrac: 0.82,
                 urbanWantAngleDeg: 30,
-                mopUpRangeFrac: 0.88,
+                mopUpRangeFrac: 0.60,
                 storesSweetRangeFrac: 0.95,
                 storesSweetAngleMult: 1.35
             },
