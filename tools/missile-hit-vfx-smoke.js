@@ -34,8 +34,8 @@ global.CONFIG = {
         missileHit: {
             flashScale: 0.95,
             flashLife: 8,
-            fireballScale: 1.15,
-            fireballLife: 16,
+            fireballScale: 1.4,
+            fireballLife: 22,
             sparkCount: 28,
             sparkPower: 0.7,
             sparkLife: 14,
@@ -128,6 +128,8 @@ assert(worldFuse.z === 26.8, 'missileSmokeAnchor stays at world missile fuse poi
 
 const sepBits = H.expand(sepTrigger);
 assert(sepBits.every((b) => b.type !== 'explosion'), 'still no 8x8 explosion fireball');
+assert(sepBits.filter((b) => b.type === 'flash').length >= 2, 'airframe flash still expands when missilePos is set');
+assert(sepBits.some((b) => b.type === 'spark_explosion'), 'airframe sparks still expand when missilePos is set');
 const airframePuffs = sepBits.filter((b) => b.type === 'puff' && b.color === undefined);
 const blackMissilePuffs = sepBits.filter((b) => b.type === 'puff' && b.color !== undefined);
 assert(airframePuffs.length === 2, 'keeps 2 airframe-anchored puffs');
@@ -181,6 +183,12 @@ assert(/trigger\.color !== undefined/.test(rendSrc) && /mats\.puff\.color/.test(
     'render.js tints puff mesh by trigger.color and resets untinted puffs to mats.puff.color');
 const hitSrc = fs.readFileSync(path.join(__dirname, '../js/view/missile-hit-vfx.js'), 'utf8');
 assert(/hideCombatVfxPools/.test(hitSrc), 'missile-hit VFX hides combat pools when planning');
-assert(/fireballScale:\s*1\.15/.test(cfgSrc), 'dedicated glow fireball is aircraft-sized, not an 8m atlas quad');
+assert(/fireballScale:\s*1\.4/.test(cfgSrc), 'dedicated glow fireball is aircraft-sized, not an 8m atlas quad');
+assert(/fireballLife:\s*22/.test(cfgSrc), 'fireball lasts long enough to overlap warhead smoke');
+assert(/glowBall\.position\.set\(pos/.test(hitSrc), 'glow fireball stays on hitAnchor when missile smoke is present');
+assert(/tinted \? \(0\.65 \+ lifeRatio \* 1\.05\)/.test(rendSrc), 'tinted missile puffs grow less than grey puffs so they do not cover the fireball');
+assert(/Airframe flash\/sparks\/grey puffs AND/.test(hitSrc)
+    && /missilePos black puffs always emit together/.test(hitSrc),
+    'expand() comment documents dual emit: airframe fire AND missilePos smoke');
 
 console.log('missile-hit-vfx-smoke: PASS');

@@ -16,8 +16,8 @@
     const DEFAULT_CFG = {
         flashScale: 0.95,
         flashLife: 8,
-        fireballScale: 1.15,
-        fireballLife: 16,
+        fireballScale: 1.4,
+        fireballLife: 22,
         sparkCount: 28,
         sparkPower: 0.7,
         sparkLife: 14,
@@ -139,7 +139,7 @@
             glowBall.position.set(pos.x, pos.y + 0.05, pos.z);
             const s = c.fireballScale * (0.7 + 0.55 * ballU);
             glowBall.scale.set(s * 1.05, s * 1.05, 1);
-            glowBall.material.opacity = 0.5 * k;
+            glowBall.material.opacity = 0.72 * k;
             billboard(glowBall);
         } else {
             glowBall.visible = false;
@@ -224,7 +224,9 @@
 
     /**
      * Expand a missile_hit trigger into existing render.js primitives
-     * (flash / explosion / spark_explosion / puff). Does not change damage.
+     * (flash / spark_explosion / puff). Airframe flash/sparks/grey puffs AND
+     * missilePos black puffs always emit together — smoke does not replace fire.
+     * Fireball glow is updateGlow() on hitAnchor. Does not change damage.
      */
     function expand(trigger) {
         const c = getCfg();

@@ -1817,7 +1817,9 @@ function renderCombatFrame(currentLog, animProgress) {
                 }
                 let baseS = trigger.scale || 1.0;
                 let baseO = (trigger.opacity !== undefined ? trigger.opacity : smokeCfg.baseOpacity);
-                let s = (0.5 + (lifeRatio * 2.5)) * baseS;
+                // Tinted warhead puffs stay compact so they do not swallow the airframe fireball.
+                const tinted = trigger.color !== undefined && trigger.color !== null;
+                let s = (tinted ? (0.65 + lifeRatio * 1.05) : (0.5 + (lifeRatio * 2.5))) * baseS;
                 mesh.scale.set(s, s, s);
                 mesh.material.opacity = (1.0 - Math.pow(lifeRatio, 2)) * baseO;
             } else if (trigger.type === 'explosion') {
