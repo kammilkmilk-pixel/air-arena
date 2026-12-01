@@ -14,11 +14,11 @@
     'use strict';
 
     const DEFAULT_CFG = {
-        flashScale: 2.4,
+        flashScale: 0.95,
         flashLife: 8,
-        fireballScale: 1.55,
+        fireballScale: 0.62,
         fireballLife: 16,
-        sparkCount: 52,
+        sparkCount: 28,
         sparkPower: 0.7,
         sparkLife: 14,
         puffScale: 0.9,
@@ -116,9 +116,9 @@
             const k = 1 - flashU * flashU;
             glowFlash.visible = true;
             glowFlash.position.set(pos.x, pos.y, pos.z);
-            const s = c.flashScale * (0.55 + 0.7 * k);
+            const s = c.flashScale * (0.45 + 0.35 * k);
             glowFlash.scale.set(s, s, 1);
-            glowFlash.material.opacity = 0.95 * k;
+            glowFlash.material.opacity = 0.55 * k;
             billboard(glowFlash);
         } else {
             glowFlash.visible = false;
@@ -128,9 +128,9 @@
             const k = 1 - Math.pow(ballU, 1.35);
             glowBall.visible = true;
             glowBall.position.set(pos.x, pos.y + 0.05, pos.z);
-            const s = c.fireballScale * (0.7 + 1.1 * ballU);
-            glowBall.scale.set(s * 1.8, s * 1.8, 1);
-            glowBall.material.opacity = 0.85 * k;
+            const s = c.fireballScale * (0.7 + 0.55 * ballU);
+            glowBall.scale.set(s * 1.05, s * 1.05, 1);
+            glowBall.material.opacity = 0.5 * k;
             billboard(glowBall);
         } else {
             glowBall.visible = false;

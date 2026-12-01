@@ -25,11 +25,11 @@ global.sparkBurstTrigger = function (step, pos, count, power, extra) {
 global.CONFIG = {
     visuals: {
         missileHit: {
-            flashScale: 2.4,
+            flashScale: 0.95,
             flashLife: 8,
-            fireballScale: 1.55,
+            fireballScale: 0.62,
             fireballLife: 16,
-            sparkCount: 52,
+            sparkCount: 28,
             sparkPower: 0.7,
             sparkLife: 14,
             puffScale: 0.9,
@@ -73,9 +73,9 @@ assert(types.indexOf('explosion') >= 0, 'hit expands to short fireball');
 assert(types.indexOf('spark_explosion') >= 0, 'hit expands to sparks');
 assert(types.filter((t) => t === 'puff').length >= 2, 'hit expands to lingering puffs');
 const ball = bits.find((b) => b.type === 'explosion');
-assert(ball && ball.life === 16 && ball.scale === 1.55, 'fireball is short (life 16), not a wreck blast');
+assert(ball && ball.life === 16 && ball.scale === 0.62, 'fireball is short and small so the airframe stays readable');
 const flash = bits.find((b) => b.type === 'flash');
-assert(flash && flash.scale >= 2.2, 'impact flash is bright');
+assert(flash && flash.scale <= 1.1, 'impact flash is not a screen wash');
 const puff = bits.find((b) => b.type === 'puff');
 assert(puff && puff.opacity <= 0.35 && puff.scale <= 1.2, 'puffs stay medium so AAE-47 leak-smoke can take over');
 
@@ -90,5 +90,7 @@ assert(/ctx\.hp\[victimId\] -= damage/.test(resSrc), 'damage math is unchanged')
 
 const cfgSrc = fs.readFileSync(path.join(__dirname, '../js/core/config.js'), 'utf8');
 assert(/missileHit:\s*\{/.test(cfgSrc), 'CONFIG.visuals.missileHit present');
+assert(/flashScale:\s*0\.95/.test(cfgSrc), 'hit flash is small enough to keep the airframe readable');
+assert(/fireballScale:\s*0\.62/.test(cfgSrc), 'fireball is smaller than the old screen-wash blast');
 
 console.log('missile-hit-vfx-smoke: PASS');

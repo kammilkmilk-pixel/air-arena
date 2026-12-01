@@ -505,11 +505,11 @@ const CONFIG = {
          * Durations are combat steps (~12 ms at 100 steps/turn).
          */
         missileHit: {
-            flashScale: 2.4,
+            flashScale: 0.95,
             flashLife: 8,
-            fireballScale: 1.55,
+            fireballScale: 0.62,
             fireballLife: 16,
-            sparkCount: 52,
+            sparkCount: 28,
             sparkPower: 0.7,
             sparkLife: 14,
             puffScale: 0.9,
