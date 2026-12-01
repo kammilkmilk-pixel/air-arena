@@ -18205,12 +18205,41 @@ window.AirArenaAI = {
             return null;
         }
 
-        // Closed-loop VT solver refinement (up to 3 solves): use actual miss vector to steer salvo into VT sphere.
+        // Closed-loop VT solver: sample planned Bézier AND current pose (path
+        // sampling can throw or aim off-nose). Keep the better CPA. Do not
+        // mutate live pylons — clone standby nests to armed for the preview.
         let bestCand = null;
         let bestCpa = Infinity;
         let bestSol = null;
         let curJx = baseJoyX;
         let curJy = baseJoyY;
+        const cpaLimit = Doc.rocketVtCommitCpaMax
+            ? Doc.rocketVtCommitCpaMax(null)
+            : Math.max(vtR * 1.15, 6, 9);
+        const armPylonsOnTeam = (teamArg) => {
+            if (!teamArg) return teamArg;
+            const next = Object.assign({}, teamArg, { rocketFuze: 'vt' });
+            if (!Array.isArray(teamArg.pylons)) return next;
+            next.pylons = teamArg.pylons.map((p) => {
+                if (!p) return p;
+                const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(p) : p.weaponType;
+                if (wt !== 'rocket' || p.state === 'empty' || p.state === 'armed') return p;
+                return Object.assign({}, p, { state: 'armed' });
+            });
+            return next;
+        };
+        const solve = (teamArg) => {
+            try {
+                return AirArenaRocket.computeRocketAimSolution(teamArg, wegoEnemy);
+            } catch (_) {
+                return null;
+            }
+        };
+        const vtSol = (s) => (s && s.fuze === 'vt' ? s : null);
+        const solScore = (s) => {
+            const cpa = Number.isFinite(Number(s && s.bestCpaDist)) ? Number(s.bestCpaDist) : Infinity;
+            return cpa + (s && s.anyVtHit ? -2.0 : 0);
+        };
         const evalStick = (jxIn, jyIn, thrIn) => {
             const jx = this.clamp(jxIn, -0.92, 0.92);
             const jy = this.clamp(jyIn, -0.52, 0.62);
@@ -18223,31 +18252,26 @@ window.AirArenaAI = {
                 queueAction: 'rocket',
                 rocketFuze: 'vt'
             };
-            const plannedTeam = this.buildPlannedTeamForStores(liveSelf, cand, false);
-            plannedTeam.rocketFuze = 'vt';
-            // Aim against nests the AI will arm on queue; do not mutate live pylons.
-            if (Array.isArray(plannedTeam.pylons)) {
-                plannedTeam.pylons = plannedTeam.pylons.map((p) => {
-                    if (!p) return p;
-                    const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(p) : p.weaponType;
-                    if (wt !== 'rocket' || p.state === 'empty') return p;
-                    if (p.state === 'armed') return p;
-                    return Object.assign({}, p, { state: 'armed' });
-                });
+            let plannedTeam = liveSelf;
+            try {
+                plannedTeam = this.buildPlannedTeamForStores(liveSelf, cand, false) || liveSelf;
+            } catch (_) {
+                plannedTeam = liveSelf;
             }
-            const solve = (teamArg) => {
-                try {
-                    return AirArenaRocket.computeRocketAimSolution(teamArg, wegoEnemy);
-                } catch (_) {
-                    return null;
-                }
-            };
-            let sol = solve(plannedTeam);
-            // Stale/empty pathPoints can throw the Bézier sample off the nose; retry current pose.
-            if ((!sol || sol.fuze !== 'vt') && plannedTeam.pathPoints) {
-                sol = solve(Object.assign({}, plannedTeam, { pathPoints: null, pathQuats: null }));
+            plannedTeam = armPylonsOnTeam(plannedTeam);
+            const poseTeam = armPylonsOnTeam(Object.assign({}, plannedTeam, {
+                pathPoints: null,
+                pathQuats: null
+            }));
+            const plannedSol = vtSol(solve(plannedTeam));
+            const poseSol = vtSol(solve(poseTeam));
+            let sol = null;
+            if (plannedSol && poseSol) {
+                sol = solScore(plannedSol) <= solScore(poseSol) ? plannedSol : poseSol;
+            } else {
+                sol = plannedSol || poseSol;
             }
-            if (!sol || sol.fuze !== 'vt') return null;
+            if (!sol) return null;
             const cpa = Number.isFinite(Number(sol.bestCpaDist)) ? Number(sol.bestCpaDist) : Infinity;
             const hitBonus = sol.anyVtHit ? -2.0 : 0;
             const prevScore = bestSol ? (bestCpa + (bestSol.anyVtHit ? -2.0 : 0)) : Infinity;
@@ -18259,27 +18283,48 @@ window.AirArenaAI = {
             return { cand, sol, cpa };
         };
 
-        for (let iter = 0; iter < 3; iter++) {
+        for (let iter = 0; iter < 6; iter++) {
             const r = evalStick(curJx, curJy, baseThr);
-            if (!r) break;
+            if (!r) {
+                curJx = this.clamp(curJx * 0.85 + baseJoyX * 0.15, -0.92, 0.92);
+                curJy = this.clamp(curJy * 0.85 + baseJoyY * 0.15, -0.52, 0.62);
+                continue;
+            }
             if (r.sol.anyVtHit && r.cpa <= vtR * 0.8) break;
+            if (r.cpa <= cpaLimit) break;
             const aimW = r.sol.aimWorld;
             const tgtW = r.sol.targetEstWorld;
             const slant = Number.isFinite(Number(r.sol.slantDist)) && Number(r.sol.slantDist) > 8
                 ? Number(r.sol.slantDist)
                 : dist;
-            if (!aimW || !tgtW) break;
-            const missLocal = tgtW.clone().sub(aimW).applyQuaternion(invSelfQuat);
-            const gain = iter === 0 ? 0.85 : 0.65;
-            const dJx = this.clamp(-(missLocal.x / Math.max(10, slant)) / (midRatio * maxYaw) * gain, -0.55, 0.55);
-            const dJy = this.clamp((missLocal.y / Math.max(10, slant)) / (midRatio * maxPitch) * gain, -0.4, 0.4);
-            if (Math.abs(dJx) < 0.015 && Math.abs(dJy) < 0.015) break;
+            let dJx = 0;
+            let dJy = 0;
+            if (aimW && tgtW && typeof tgtW.clone === 'function') {
+                const missLocal = tgtW.clone().sub(aimW).applyQuaternion(invSelfQuat);
+                const gain = iter === 0 ? 0.9 : 0.55;
+                dJx = this.clamp(-(missLocal.x / Math.max(10, slant)) / (midRatio * maxYaw) * gain, -0.55, 0.55);
+                dJy = this.clamp((missLocal.y / Math.max(10, slant)) / (midRatio * maxPitch) * gain, -0.4, 0.4);
+            } else {
+                dJx = this.clamp((baseJoyX - curJx) * 0.35, -0.2, 0.2);
+                dJy = this.clamp((baseJoyY - curJy) * 0.35, -0.2, 0.2);
+            }
+            if (Math.abs(dJx) < 0.012 && Math.abs(dJy) < 0.012) break;
             curJx = this.clamp(curJx + dJx, -0.92, 0.92);
             curJy = this.clamp(curJy + dJy, -0.52, 0.62);
         }
-        const cpaLimit = Doc.rocketVtCommitCpaMax
-            ? Doc.rocketVtCommitCpaMax(bestSol)
-            : Math.max(vtR * 1.15, 6, 9);
+        const committed = !!(bestSol && (Doc.rocketVtCpaOk
+            ? Doc.rocketVtCpaOk(bestSol)
+            : (bestSol.anyVtHit || bestCpa <= cpaLimit)));
+        if (!committed) {
+            const ox = [0.1, -0.1, 0, 0, 0.08, -0.08];
+            const oy = [0, 0, 0.1, -0.1, 0.08, -0.08];
+            for (let k = 0; k < ox.length; k++) {
+                evalStick(curJx + ox[k], curJy + oy[k], baseThr);
+                if (bestSol && (Doc.rocketVtCpaOk
+                    ? Doc.rocketVtCpaOk(bestSol)
+                    : (bestSol.anyVtHit || bestCpa <= cpaLimit))) break;
+            }
+        }
         if ((!bestSol || !(Doc.rocketVtCpaOk ? Doc.rocketVtCpaOk(bestSol) : (bestSol.anyVtHit || bestCpa <= cpaLimit))) && baseThr > 2) {
             evalStick(bestCand ? bestCand.joyX : curJx, bestCand ? bestCand.joyY : curJy, baseThr - 1);
         }

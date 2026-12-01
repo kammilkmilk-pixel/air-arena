@@ -79,6 +79,29 @@ function makeFakeTHREE() {
             this.x /= L; this.y /= L; this.z /= L; this.w /= L;
             return this;
         }
+        slerp(qb, t) {
+            const ax = this.x, ay = this.y, az = this.z, aw = this.w;
+            let bx = qb.x, by = qb.y, bz = qb.z, bw = qb.w;
+            let cosom = ax * bx + ay * by + az * bz + aw * bw;
+            if (cosom < 0) { bx = -bx; by = -by; bz = -bz; bw = -bw; cosom = -cosom; }
+            const s = 1 - t;
+            if (1 - cosom > 1e-6) {
+                const omega = Math.acos(Math.min(1, cosom));
+                const sinom = Math.sin(omega);
+                const so = Math.sin(s * omega) / sinom;
+                const to = Math.sin(t * omega) / sinom;
+                this.x = ax * so + bx * to;
+                this.y = ay * so + by * to;
+                this.z = az * so + bz * to;
+                this.w = aw * so + bw * to;
+            } else {
+                this.x = ax * s + bx * t;
+                this.y = ay * s + by * t;
+                this.z = az * s + bz * t;
+                this.w = aw * s + bw * t;
+            }
+            return this;
+        }
     }
     class Object3D {
         constructor() {
@@ -229,6 +252,62 @@ const ctxBase = {
         angleDeg: 3
     }, ctxBase, { angleDeg: 3, frontAspect: false, distance: 55 }));
     assert.strictEqual(act, null, 'in-cone FOX-2 must keep rocket from stealing the shot');
+}
+
+{
+    // Urban 2v2 dump-like geometry (T150 blue2 vs red2): ~67m, ~91m alt, ~3° nose.
+    // Planned-path sampling used to throw (getQuatAt/slerp) and card 100% noSol.
+    const qFromFwd = (fwd) => {
+        const q = new FakeTHREE.Quaternion();
+        q.setFromUnitVectors(new FakeTHREE.Vector3(0, 0, 1), new FakeTHREE.Vector3(fwd[0], fwd[1], fwd[2]).normalize());
+        return q;
+    };
+    const redQ = qFromFwd([-0.81, 0.05, 0.58]);
+    const blueQ = qFromFwd([-0.956, -0.077, 0.283]);
+    const red = makeTeam('red2', [-45.83, 86.44, 150], 0);
+    red.wrapper.quaternion = redQ.clone();
+    red.wrapper.userData.logicalQuat = redQ.clone();
+    red.flightLength = 42;
+    const blue = makeTeam('blue2', [19.25, 90.8, 134.15], 0, {
+        pylons: [1, 2, 3, 4].map((id) => ({ id, weaponType: 'rocket', state: 'standby', ammo: 9, ammoMax: 9 }))
+    });
+    blue.wrapper.quaternion = blueQ.clone();
+    blue.wrapper.userData.logicalQuat = blueQ.clone();
+    blue.ap = 300;
+    blue.flightLength = 45;
+    blue.aiEnabled = true;
+    const { AI, Rocket } = loadHarness({ red2: red, blue2: blue });
+    const dist = blue.wrapper.position.distanceTo(red.wrapper.position);
+    const toE = red.wrapper.position.clone().sub(blue.wrapper.position).normalize();
+    const fwd = new FakeTHREE.Vector3(0, 0, 1).applyQuaternion(blue.wrapper.quaternion);
+    const ang = Math.acos(Math.max(-1, Math.min(1, fwd.dot(toE)))) * 180 / Math.PI;
+    const sol = Rocket.computeRocketAimSolution(blue, red);
+    assert.ok(sol && sol.fuze === 'vt', 'urban pose must return VT sol, not null');
+    assert.ok(Number.isFinite(Number(sol.bestCpaDist)), 'urban pose CPA must be finite');
+    const cand = {
+        throttle: 4, joyX: -0.08, joyY: 0.02, roll: -0.053,
+        weapon: 'rocket', queueAction: 'rocket', rocketFuze: 'vt'
+    };
+    const planned = AI.buildPlannedTeamForStores(blue, cand, false);
+    assert.ok(planned && planned.pathPoints && planned.pathPoints.length >= 2, 'planned path samples');
+    const pSol = Rocket.computeRocketAimSolution(planned, red);
+    assert.ok(pSol && pSol.fuze === 'vt', 'planned Bézier must return VT (not throw/noSol): ' + (pSol && pSol.fuze));
+    const act = AI.buildRocketLeadAttackAction('blue2', Object.assign({
+        liveSelf: blue,
+        liveEnemy: red,
+        enemy: { hp: 100 },
+        hasAnyMissile: false,
+        hasArmedMissile: false
+    }, ctxBase, { distance: dist, angleDeg: ang, frontAspect: true }));
+    assert.ok(act && act.state === 'rocketLeadAttack', 'urban dump pose must card/fire, not drop');
+    assert.ok(!/noSol/.test(String(act.reason || '')), 'urban dump pose must not noSol: ' + act.reason);
+    assert.ok(act.queueAction === 'rocket' || Number.isFinite(Number(act.rocketBestCpa)),
+        'urban dump pose must queue or at least publish CPA: ' + act.reason);
+}
+
+{
+    assert.strictEqual(CONFIG.doctrine.munition.rocket.impactEnemyAltMax, 12, 'Impact alt cap stays 12m after urban samples');
+    assert.strictEqual(CONFIG.weapons.rocket.vtRadius, 4.5, 'VT radius stays 4.5m after urban samples');
 }
 
 console.log('ai-rocket-aim-smoke: ok');

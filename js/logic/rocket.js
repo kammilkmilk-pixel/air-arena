@@ -380,10 +380,12 @@
             _obs.entries = [];
             obstacles.forEach((obj) => {
                 if (!obj) return;
-                if (obj.updateMatrixWorld) obj.updateMatrixWorld(true);
-                const box = new THREE.Box3().setFromObject(obj);
-                if (!Number.isFinite(box.min.x) || !Number.isFinite(box.max.x)) return;
-                _obs.entries.push({ obj, box });
+                try {
+                    if (obj.updateMatrixWorld) obj.updateMatrixWorld(true);
+                    const box = new THREE.Box3().setFromObject(obj);
+                    if (!Number.isFinite(box.min.x) || !Number.isFinite(box.max.x)) return;
+                    _obs.entries.push({ obj, box });
+                } catch (_) { /* skip non-raycastable city meshes */ }
             });
             _obs.len = obstacles.length;
             _obs.first = first;
@@ -411,17 +413,23 @@
             }
         }
         if (!candidates) return null;
-        const dir = temps().dir.subVectors(b, a);
-        const len = dir.length();
-        if (len < 1e-4) return null;
-        dir.multiplyScalar(1 / len);
-        if (!_obs.raycaster) _obs.raycaster = new THREE.Raycaster();
-        const ray = _obs.raycaster;
-        ray.set(a, dir);
-        ray.near = 0;
-        ray.far = len;
-        const hits = ray.intersectObjects(candidates, false);
-        return hits.length ? hits[0] : null;
+        try {
+            const dir = temps().dir.subVectors(b, a);
+            const len = dir.length();
+            if (len < 1e-4) return null;
+            dir.multiplyScalar(1 / len);
+            if (!_obs.raycaster) _obs.raycaster = new THREE.Raycaster();
+            const ray = _obs.raycaster;
+            ray.set(a, dir);
+            ray.near = 0;
+            ray.far = len;
+            const hits = ray.intersectObjects(candidates, false);
+            const hit = hits && hits.length ? hits[0] : null;
+            if (hit && !hit.point) return null;
+            return hit;
+        } catch (_) {
+            return null;
+        }
     }
 
     /**
@@ -462,45 +470,77 @@
         let quat;
         let vel;
 
+        const wrapQuatOf = (t) => {
+            if (!t || !t.wrapper) return null;
+            const ud = t.wrapper.userData;
+            return (ud && ud.logicalQuat) || t.wrapper.quaternion || null;
+        };
+        const cloneQuat = (q) => {
+            if (q && typeof q.clone === 'function') return q.clone();
+            return new THREE.Quaternion();
+        };
+
+        let usedPath = false;
         if (team.pathPoints && team.pathPoints.length >= 2 && typeof getPosAt === 'function') {
-            const eps = 1 / Math.max(8, stepsPerTurn);
-            const r0 = ratio;
-            const r1 = Math.min(1, ratio + eps);
-            const p0 = getPosAt(r0, team.pathPoints, team.pathQuats);
-            const p1 = getPosAt(r1, team.pathPoints, team.pathQuats);
-            pos = p0.clone();
-            quat = (team.pathQuats && typeof getQuatAt === 'function')
-                ? getQuatAt(r0, team.pathQuats)
-                : ((team.wrapper && (team.wrapper.userData && team.wrapper.userData.logicalQuat || team.wrapper.quaternion))
-                    || new THREE.Quaternion()).clone();
-            // Aircraft velocity at this path point + rocket motor impulse along (dispersed) nose.
-            const acVel = new THREE.Vector3().subVectors(p1, p0).multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
-            const aimQuat = quat.clone();
-            if (disp.yaw) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
-            if (disp.pitch) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
-            const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(aimQuat);
-            vel = acVel.add(fwd.multiplyScalar(baseSpeed * scale));
-            quat = aimQuat;
-        } else if (team.wrapper) {
+            try {
+                const eps = 1 / Math.max(8, stepsPerTurn);
+                const r0 = ratio;
+                const r1 = Math.min(1, ratio + eps);
+                const p0 = getPosAt(r0, team.pathPoints, team.pathQuats);
+                const p1 = getPosAt(r1, team.pathPoints, team.pathQuats);
+                if (p0 && typeof p0.clone === 'function' && p1) {
+                    pos = p0.clone();
+                    quat = (team.pathQuats && typeof getQuatAt === 'function')
+                        ? getQuatAt(r0, team.pathQuats)
+                        : cloneQuat(wrapQuatOf(team));
+                    const acVel = new THREE.Vector3().subVectors(p1, p0)
+                        .multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
+                    const aimQuat = cloneQuat(quat);
+                    if (disp.yaw) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
+                    if (disp.pitch) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
+                    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(aimQuat);
+                    vel = acVel.add(fwd.multiplyScalar(baseSpeed * scale));
+                    quat = aimQuat;
+                    usedPath = true;
+                }
+            } catch (_) {
+                usedPath = false;
+            }
+        }
+        if (!usedPath && team.wrapper) {
             pos = team.wrapper.position.clone();
-            quat = (team.wrapper.userData.logicalQuat || team.wrapper.quaternion).clone();
+            quat = cloneQuat(wrapQuatOf(team));
             if (disp.yaw) quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
             if (disp.pitch) quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
             const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
-            vel = fwd.multiplyScalar(baseSpeed * scale);
-        } else {
+            const turnDist = Number(team.flightLength);
+            const acSpeed = (Number.isFinite(turnDist) && turnDist > 0)
+                ? turnDist
+                : ((Number(team.ap) || 120) * 0.015);
+            vel = fwd.clone().multiplyScalar(baseSpeed * scale);
+            vel.add(fwd.clone().multiplyScalar(acSpeed));
+        } else if (!usedPath) {
             pos = new THREE.Vector3();
             quat = new THREE.Quaternion();
             vel = new THREE.Vector3(0, 0, baseSpeed * scale);
         }
 
         if (pylon && pylon.localPosition && pos && quat) {
-            // Pylon offset uses airframe attitude (pre-dispersion stored separately — use path quat).
-            const bodyQuat = (team.pathQuats && typeof getQuatAt === 'function' && team.pathPoints)
-                ? getQuatAt(ratio, team.pathQuats)
-                : ((team.wrapper && (team.wrapper.userData && team.wrapper.userData.logicalQuat || team.wrapper.quaternion))
-                    || quat).clone();
-            pos.add(pylon.localPosition.clone().applyQuaternion(bodyQuat));
+            let bodyQuat = quat;
+            try {
+                bodyQuat = (team.pathQuats && typeof getQuatAt === 'function' && team.pathPoints && usedPath)
+                    ? getQuatAt(ratio, team.pathQuats)
+                    : cloneQuat(wrapQuatOf(team) || quat);
+            } catch (_) {
+                bodyQuat = cloneQuat(wrapQuatOf(team) || quat);
+            }
+            const loc = pylon.localPosition;
+            if (loc && typeof loc.clone === 'function') {
+                pos.add(loc.clone().applyQuaternion(bodyQuat));
+            } else if (loc) {
+                pos.add(new THREE.Vector3(Number(loc.x) || 0, Number(loc.y) || 0, Number(loc.z) || 0)
+                    .applyQuaternion(bodyQuat));
+            }
             pos.add(new THREE.Vector3(0, -0.05, 0.15).applyQuaternion(bodyQuat));
         }
         return { pos, quat, vel, ratio };
