@@ -363,6 +363,22 @@ const explosionPool = [];
 const flashPool = [];
 const puffPool = [];
 const aircraftDebris = [];
+/** Pooled wreck shards — avoid mid-hit `new BoxGeometry` / material alloc + dispose. */
+const aircraftDebrisPool = [];
+const aircraftDebrisGeoShared = (typeof THREE !== 'undefined')
+    ? new THREE.BoxGeometry(1, 1, 1)
+    : null;
+const _mslTrailScratch = {
+    htmlPos: new THREE.Vector3(),
+    offset: new THREE.Vector3(),
+    localNozzle: new THREE.Vector3(),
+    nozzlePos: new THREE.Vector3(),
+    toCam: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    fwd: new THREE.Vector3(),
+    leftP: new THREE.Vector3(),
+    rightP: new THREE.Vector3()
+};
 
 // Each pool mesh needs its own geometry — shared UV buffers made every sprite show the same frame,
 // and default 0–1 UVs show the entire 3×3 explosion atlas (9 copies).
@@ -413,13 +429,46 @@ function hideCombatVfxPools() {
 }
 window.hideCombatVfxPools = hideCombatVfxPools;
 
+function acquireAircraftDebrisMesh() {
+    let mesh = aircraftDebrisPool.pop();
+    if (mesh) return mesh;
+    const geo = aircraftDebrisGeoShared || new THREE.BoxGeometry(1, 1, 1);
+    mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.95 })
+    );
+    mesh.frustumCulled = false;
+    mesh.userData.vel = new THREE.Vector3();
+    mesh.userData.spin = new THREE.Vector3();
+    mesh.userData.pooledDebris = true;
+    return mesh;
+}
+
+function releaseAircraftDebrisMesh(mesh) {
+    if (!mesh) return;
+    if (mesh.parent) mesh.parent.remove(mesh);
+    else if (typeof scene !== 'undefined') scene.remove(mesh);
+    mesh.visible = false;
+    if (mesh.userData) {
+        mesh.userData.life = 0;
+        if (mesh.userData.vel) mesh.userData.vel.set(0, 0, 0);
+        if (mesh.userData.spin) mesh.userData.spin.set(0, 0, 0);
+    }
+    if (mesh.userData && mesh.userData.pooledDebris) {
+        aircraftDebrisPool.push(mesh);
+        return;
+    }
+    if (mesh.geometry && mesh.geometry !== aircraftDebrisGeoShared) mesh.geometry.dispose();
+    if (mesh.material) mesh.material.dispose();
+}
+
 /**
  * Burst a destroyed aircraft into tumbling debris + a one-shot explosion sprite.
  */
 function spawnAircraftDebris(pos, quat, colorHex) {
     if (!pos || typeof THREE === 'undefined' || typeof scene === 'undefined') return;
     const baseColor = (typeof colorHex === 'string') ? new THREE.Color(colorHex) : new THREE.Color(colorHex || 0x555555);
-    const fwd = new THREE.Vector3(0, 0, 1);
+    const fwd = _mslTrailScratch.fwd.set(0, 0, 1);
     if (quat) fwd.applyQuaternion(quat);
 
     // Explosion + flash from existing pools (one-shot visual).
@@ -454,35 +503,32 @@ function spawnAircraftDebris(pos, quat, colorHex) {
         const w = 0.12 + Math.random() * 0.28;
         const h = 0.03 + Math.random() * 0.06;
         const d = 0.08 + Math.random() * 0.32;
-        const mesh = new THREE.Mesh(
-            new THREE.BoxGeometry(w, h, d),
-            new THREE.MeshBasicMaterial({
-                color: baseColor.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.25),
-                transparent: true,
-                opacity: 0.95
-            })
+        const mesh = acquireAircraftDebrisMesh();
+        mesh.material.color.copy(baseColor).offsetHSL(0, 0, (Math.random() - 0.5) * 0.25);
+        mesh.material.opacity = 0.95;
+        mesh.scale.set(w, h, d);
+        mesh.position.set(
+            pos.x + (Math.random() - 0.5) * 0.6,
+            pos.y + (Math.random() - 0.5) * 0.4,
+            pos.z + (Math.random() - 0.5) * 0.6
         );
-        mesh.position.copy(pos).add(new THREE.Vector3(
-            (Math.random() - 0.5) * 0.6,
-            (Math.random() - 0.5) * 0.4,
-            (Math.random() - 0.5) * 0.6
-        ));
         if (quat) mesh.quaternion.copy(quat);
+        else mesh.quaternion.identity();
         mesh.rotateX((Math.random() - 0.5) * 1.2);
         mesh.rotateY((Math.random() - 0.5) * 1.2);
-        const blast = new THREE.Vector3(
-            (Math.random() - 0.5) * 0.35,
-            0.08 + Math.random() * 0.28,
-            (Math.random() - 0.5) * 0.35
-        ).add(fwd.clone().multiplyScalar(0.05 + Math.random() * 0.12));
-        mesh.userData.vel = blast;
-        mesh.userData.spin = new THREE.Vector3(
+        mesh.userData.vel.set(
+            (Math.random() - 0.5) * 0.35 + fwd.x * (0.05 + Math.random() * 0.12),
+            0.08 + Math.random() * 0.28 + fwd.y * (0.05 + Math.random() * 0.12),
+            (Math.random() - 0.5) * 0.35 + fwd.z * (0.05 + Math.random() * 0.12)
+        );
+        mesh.userData.spin.set(
             (Math.random() - 0.5) * 0.25,
             (Math.random() - 0.5) * 0.25,
             (Math.random() - 0.5) * 0.25
         );
         mesh.userData.life = 70 + Math.floor(Math.random() * 40);
         mesh.userData.maxLife = mesh.userData.life;
+        mesh.visible = true;
         scene.add(mesh);
         aircraftDebris.push(mesh);
     }
@@ -491,13 +537,7 @@ window.spawnAircraftDebris = spawnAircraftDebris;
 
 function clearAircraftDebris() {
     for (let i = aircraftDebris.length - 1; i >= 0; i--) {
-        const mesh = aircraftDebris[i];
-        if (mesh) {
-            if (mesh.parent) mesh.parent.remove(mesh);
-            else if (typeof scene !== 'undefined') scene.remove(mesh);
-            if (mesh.geometry) mesh.geometry.dispose();
-            if (mesh.material) mesh.material.dispose();
-        }
+        releaseAircraftDebrisMesh(aircraftDebris[i]);
         aircraftDebris.splice(i, 1);
     }
     [explosionPool, flashPool].forEach((pool) => {
@@ -539,9 +579,7 @@ function updateAircraftDebris() {
             mesh.material.opacity = Math.max(0, ud.life / ud.maxLife);
         }
         if (ud.life <= 0) {
-            scene.remove(mesh);
-            if (mesh.geometry) mesh.geometry.dispose();
-            if (mesh.material) mesh.material.dispose();
+            releaseAircraftDebrisMesh(mesh);
             aircraftDebris.splice(i, 1);
         }
     }
@@ -2012,37 +2050,40 @@ function renderCombatFrame(currentLog, animProgress) {
                     const maxPts = 65; 
                     let posArr = p.trailMesh.geometry.attributes.position.array; let colArr = p.trailMesh.geometry.attributes.color.array; let uvArr = p.trailMesh.geometry.attributes.uv.array;
                     let validPts = 0;
+                    const ts = _mslTrailScratch;
                     
                     for (let h = 0; h < maxPts; h++) {
-                        let pastStep = trackIdx - h; let htmlPos = null; let histQuat = null;
+                        let pastStep = trackIdx - h; let histPos = null; let histQuat = null;
                         if (pastStep >= 0) {
-                            if (mTracks[pastStep] && mTracks[pastStep].pos) { htmlPos = mTracks[pastStep].pos.clone(); histQuat = mTracks[pastStep].quat; }
+                            if (mTracks[pastStep] && mTracks[pastStep].pos) { histPos = mTracks[pastStep].pos; histQuat = mTracks[pastStep].quat; }
                         } else {
                             let prevTurnIdx = turnIdx - 1;
                             if (prevTurnIdx >= 0 && battleLog[prevTurnIdx] && battleLog[prevTurnIdx][`${id}MslTracks`] && battleLog[prevTurnIdx][`${id}MslTracks`][p.id]) {
                                 let prevTracks = battleLog[prevTurnIdx][`${id}MslTracks`][p.id]; let prevStep = stepsPerTurn + pastStep; 
-                                if (prevStep >= 0 && prevTracks[prevStep] && prevTracks[prevStep].pos) { htmlPos = prevTracks[prevStep].pos.clone(); histQuat = prevTracks[prevStep].quat; }
+                                if (prevStep >= 0 && prevTracks[prevStep] && prevTracks[prevStep].pos) { histPos = prevTracks[prevStep].pos; histQuat = prevTracks[prevStep].quat; }
                             }
                         }
                         
-                        if (htmlPos && histQuat) {
-                            let lifeRatio = h / maxPts; 
-                            let offset = masterMissileOffset.clone().applyQuaternion(histQuat);
-                            htmlPos.add(offset);
+                        if (histPos && histQuat) {
+                            let lifeRatio = h / maxPts;
+                            ts.htmlPos.copy(histPos);
+                            ts.offset.copy(masterMissileOffset).applyQuaternion(histQuat);
+                            ts.htmlPos.add(ts.offset);
+                            ts.localNozzle.copy(nozzleOffset).applyQuaternion(histQuat);
+                            ts.nozzlePos.copy(ts.htmlPos).add(ts.localNozzle);
                             
-                            let localNozzle = nozzleOffset.clone().applyQuaternion(histQuat);
-                            let nozzlePos = htmlPos.clone().add(localNozzle);
+                            let width = 0.05 + (lifeRatio * 1.5);
+                            ts.toCam.subVectors(camera.position, ts.nozzlePos).normalize();
+                            ts.fwd.set(0, 0, 1).applyQuaternion(histQuat).normalize();
+                            ts.right.crossVectors(ts.fwd, ts.toCam);
+                            if (ts.right.lengthSq() < 0.0001) ts.right.set(1, 0, 0).applyQuaternion(histQuat);
+                            ts.right.normalize().multiplyScalar(width);
                             
-                            let width = 0.05 + (lifeRatio * 1.5); 
-                            let toCam = new THREE.Vector3().subVectors(camera.position, nozzlePos).normalize();
-                            let right = new THREE.Vector3().crossVectors(new THREE.Vector3(0,0,1).applyQuaternion(histQuat).normalize(), toCam);
-                            if (right.lengthSq() < 0.0001) right.set(1,0,0).applyQuaternion(histQuat);
-                            right.normalize().multiplyScalar(width);
-                            
-                            let leftP = nozzlePos.clone().add(right); let rightP = nozzlePos.clone().sub(right);
+                            ts.leftP.copy(ts.nozzlePos).add(ts.right);
+                            ts.rightP.copy(ts.nozzlePos).sub(ts.right);
                             let idx = validPts * 2;
-                            posArr[idx*3+0] = leftP.x;  posArr[idx*3+1] = leftP.y;  posArr[idx*3+2] = leftP.z;
-                            posArr[idx*3+3] = rightP.x; posArr[idx*3+4] = rightP.y; posArr[idx*3+5] = rightP.z;
+                            posArr[idx*3+0] = ts.leftP.x;  posArr[idx*3+1] = ts.leftP.y;  posArr[idx*3+2] = ts.leftP.z;
+                            posArr[idx*3+3] = ts.rightP.x; posArr[idx*3+4] = ts.rightP.y; posArr[idx*3+5] = ts.rightP.z;
                             
                             let intensity = Math.pow(1.0 - lifeRatio, 1.8); 
                             let r = intensity * 1.0; let g = intensity * 0.9; let b = intensity * 0.8;
@@ -2664,7 +2705,8 @@ function ensurePylonCombatMeshes(p) {
             indices.push(i * 2 + 2, i * 2 + 1, i * 2 + 3);
         }
         tGeo.setIndex(indices);
-        p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared.clone());
+        // Share trail material across pylons — avoids per-pylon MeshBasicMaterial clones/compiles.
+        p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared);
         p.trailMesh.frustumCulled = false;
         p.trailMesh.isAAA_V3 = true;
         p.trailMesh.userData.tailFeather = true;
@@ -2718,7 +2760,8 @@ function warmupCombatVfxAndShaders() {
     if (visualFlaresPool && visualFlaresPool[0]) stageMeshes.push(visualFlaresPool[0]);
     if (chaff0 && chaff0.group) stageMeshes.push(chaff0.group);
 
-    let stagedPylonSample = false;
+    // Pre-build EVERY pylon flyingMesh/trailMesh so the first missile in flight never
+    // pays geometry/material alloc or a mid-turn hitch before impact.
     if (teamsRef) {
         for (let i = 0; i < teamIds.length; i++) {
             const t = teamsRef[teamIds[i]];
@@ -2732,13 +2775,20 @@ function warmupCombatVfxAndShaders() {
                 for (let j = 0; j < t.pylons.length; j++) {
                     const p = t.pylons[j];
                     ensurePylonCombatMeshes(p);
-                    if (!stagedPylonSample && p && p.flyingMesh && p.trailMesh) {
-                        stageMeshes.push(p.flyingMesh, p.trailMesh);
-                        stagedPylonSample = true;
-                    }
+                    if (p && p.flyingMesh) stageMeshes.push(p.flyingMesh);
+                    if (p && p.trailMesh) stageMeshes.push(p.trailMesh);
                 }
             }
         }
+    }
+    // Warm wreck-debris pool + shared unit box so first kill never allocates 16 geometries.
+    for (let di = 0; di < 16; di++) {
+        const dm = acquireAircraftDebrisMesh();
+        dm.visible = false;
+        dm.position.set(0, -9999, 0);
+        stageMeshes.push(dm);
+        transientMeshes.push(dm);
+        aircraftDebrisPool.push(dm);
     }
 
     const collectWarmup = (res) => {

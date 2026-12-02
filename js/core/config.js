@@ -592,6 +592,11 @@ const CONFIG = {
             enabled: true,
             /** LE fog only during combat animation / ACMI replay — never while planning stick. */
             onlyDuringFlightAnim: true,
+            /**
+             * Live MultiView split previously hid wakes (AAE-21) for 4-pane budget.
+             * After Remedy 3 wake cache + adaptive density, keep wakes visible in split.
+             */
+            hideWakesInSplit: false,
             /** Center white ribbon behind aircraft (length in turns, width matches forward ribbon 0.12). */
             centerWakeTurns: 12,
             centerWakeWidth: 0.12,

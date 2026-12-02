@@ -27,6 +27,8 @@
         return {
             enabled: v.enabled !== false,
             onlyDuringFlightAnim: v.onlyDuringFlightAnim !== false,
+            /** Opt-in: hide live MultiView wakes (default false — show 光帶 in split). */
+            hideWakesInSplit: v.hideWakesInSplit === true,
             centerWakeTurns: Math.max(0.2, Math.min(16, Number(v.centerWakeTurns) || 12)),
             centerWakeWidth: Math.max(0.02, Number(v.centerWakeWidth) || 0.12),
             centerWakeOpacity: Math.max(0.05, Math.min(1, Number(v.centerWakeOpacity) || 0.68)),
@@ -879,11 +881,11 @@
         const inFlightAnim = isFlightAnimActive();
         const isReplay = (typeof GameContext !== 'undefined' && GameContext.isReplayMode && GameContext.isReplayMode())
             || !!(typeof window !== 'undefined' && window.replayMode);
-        // AAE-21: live split chase hides wakes. ACMI replay draws a single director
-        // camera (syncReplayFullFrame) even if pane IDs are still open — do not
-        // treat replay as split.
+        // Live MultiView split: wakes stay visible by default (CONFIG.visuals.condensation.hideWakesInSplit).
+        // ACMI replay draws a single director camera even if pane IDs are still open.
         const splitView = !!(typeof window !== 'undefined' && window.AirArenaMultiView && window.AirArenaMultiView.isSplit && window.AirArenaMultiView.isSplit());
-        const hideWakesForSplit = splitView && !isReplay;
+        const hideWakesInSplitCfg = !!(c && c.hideWakesInSplit);
+        const hideWakesForSplit = splitView && !isReplay && hideWakesInSplitCfg;
 
         ensureSharedMats();
         const ids = activeIds();

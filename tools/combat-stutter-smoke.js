@@ -330,6 +330,14 @@ const renderSrc = readRel('js/view/render.js');
 assert.ok(/function warmupCombatVfxAndShaders/.test(renderSrc), 'render.js defines warmupCombatVfxAndShaders');
 assert.ok(/renderer\.initTexture/.test(renderSrc) && /renderer\.compile/.test(renderSrc),
     'warmupCombatVfxAndShaders uploads textures and pre-compiles shaders');
+assert.ok(/aircraftDebrisPool/.test(renderSrc) && /acquireAircraftDebrisMesh/.test(renderSrc),
+    'render.js pools wreck debris instead of mid-hit BoxGeometry alloc');
+assert.ok(/_mslTrailScratch/.test(renderSrc), 'render.js rebuilds missile trails with scratch vectors (no per-frame clone storm)');
+assert.ok(/Pre-build EVERY pylon flyingMesh/.test(renderSrc),
+    'warmup pre-builds every pylon flyingMesh/trailMesh before first launch');
+
+const cfgSrc = readRel('js/core/config.js');
+assert.ok(/hideWakesInSplit:\s*false/.test(cfgSrc), 'config keeps MultiView condensation wakes visible by default');
 
 const gameSrc = readRel('js/game.js');
 assert.ok(/warmupCombatVfxAndShaders\(\)/.test(gameSrc), 'game.js calls warmupCombatVfxAndShaders during checkInit');
