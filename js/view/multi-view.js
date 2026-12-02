@@ -982,7 +982,11 @@
     function syncCamControls(forceRebuild) {
         const rootEl = ensureCamControlsRoot();
         const ids = displayPaneIds();
-        if (ids.length <= 1) {
+        const replay = typeof GameContext !== 'undefined'
+            && GameContext.isReplayMode
+            && GameContext.isReplayMode();
+        // Live-split picker only — hide during ACMI replay (director owns the angle).
+        if (replay || ids.length <= 1) {
             _openPaneCamId = null;
             _camControlsSig = '';
             rootEl.style.display = 'none';
