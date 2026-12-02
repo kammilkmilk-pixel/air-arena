@@ -830,9 +830,41 @@
         }
     }
 
+    function warmup(teamIds) {
+        ensurePools();
+        if (!pools.ready) return null;
+        const ids = Array.isArray(teamIds) ? teamIds : ['red', 'red2', 'blue', 'blue2'];
+        const rigMeshes = [];
+        for (let i = 0; i < ids.length; i++) {
+            const rig = ensureMuzzleRig(ids[i]);
+            if (rig && rig.barrels && rig.barrels[0] && i === 0) {
+                rigMeshes.push(rig.barrels[0].cone, rig.barrels[0].star, rig.barrels[0].gas);
+            }
+        }
+        hideAll();
+        return {
+            textures: [
+                textures.tracerHalo,
+                textures.tracerCore,
+                textures.muzzleCone,
+                textures.hitFlash,
+                textures.hitPuff,
+                textures.groundSpout
+            ].filter(Boolean),
+            meshes: [
+                pools.tracerHalo,
+                pools.tracerCore,
+                pools.hitSparks,
+                pools.hitFlashes[0],
+                pools.hitPuffs[0]
+            ].concat(rigMeshes).filter(Boolean)
+        };
+    }
+
     root.AirArenaAutocannonVfx = {
         renderCombatAutocannon,
         hideAll,
+        warmup,
         MAX_TRACERS,
         MAX_HIT_SPARKS
     };

@@ -342,6 +342,9 @@ const _chaseTo = new THREE.Vector3();
 function isChaseLosBlocked(fromPos, toPos) {
     if (typeof THREE === 'undefined' || !fromPos || !toPos) return false;
     if (typeof obstacles === 'undefined' || !obstacles || !obstacles.length) return false;
+    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh && typeof AirArenaObstacleBvh.anyHitBetween === 'function') {
+        return AirArenaObstacleBvh.anyHitBetween(fromPos, toPos, 0.1, obstacles);
+    }
     _chaseLosDir.subVectors(toPos, fromPos);
     const dist = _chaseLosDir.length();
     if (dist < 0.2) return false;
@@ -657,6 +660,9 @@ function checkInit() {
                 t.startQuat = t.wrapper.quaternion.clone();
             });
             if (typeof tryAttachAllPylons === 'function') tryAttachAllPylons(); 
+            if (typeof window.warmupCombatVfxAndShaders === 'function') {
+                window.warmupCombatVfxAndShaders();
+            }
 
             bootIds.forEach(id => {
                 let t = teams[id];

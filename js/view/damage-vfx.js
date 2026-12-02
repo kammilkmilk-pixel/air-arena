@@ -422,7 +422,6 @@
                     // Tail soot uses vertex colors only — keep nose/canopy/wings team albedo.
                     mat.color.copy(orig);
                 }
-                mat.needsUpdate = true;
                 if (typeof mat.roughness === 'number') {
                     if (c.userData.origRoughness == null) c.userData.origRoughness = mat.roughness;
                     mat.roughness = mode === 'wreck'
@@ -529,6 +528,43 @@
         }
     }
 
+    function warmup(teamsMap) {
+        ensureTextures();
+        const tMap = teamsMap || (typeof teams !== 'undefined' ? teams : null);
+        const meshes = [];
+        if (tMap) {
+            const ids = Object.keys(tMap);
+            for (let i = 0; i < ids.length; i++) {
+                const team = tMap[ids[i]];
+                if (!team || !team.wrapper) continue;
+                const fx = ensureFx(team);
+                if (fx && i === 0) {
+                    if (fx.embers && fx.embers[0]) meshes.push(fx.embers[0]);
+                    if (fx.smokes && fx.smokes[0]) meshes.push(fx.smokes[0]);
+                }
+                hideFx(fx);
+                // Pre-clone geometry & attach white COLOR_0 vertex attribute at boot so
+                // heavy damage / wreck transitions never clone 3.77 MB GLBs or recompile PBR shaders mid-combat.
+                const skipGroup = fx && fx.group;
+                const exhaust = team.wrapper.userData && team.wrapper.userData.exhaust && team.wrapper.userData.exhaust.group;
+                team.wrapper.traverse((c) => {
+                    if (!c.isMesh || c.isAAA_V3) return;
+                    if (skipGroup && (c === skipGroup || (c.parent && (c.parent === skipGroup || (c.parent.parent === skipGroup))))) return;
+                    if (exhaust && (c === exhaust || c.parent === exhaust)) return;
+                    if (c.name && /damageVfx|condensation/i.test(c.name || '')) return;
+                    ensureColorAttr(c);
+                    restoreVertexColors(c);
+                });
+                team.wrapper.userData.damageLookSig = 'clean:1';
+                team.wrapper.userData.damageLookMul = 1;
+            }
+        }
+        return {
+            textures: [smokeTex, emberTex].filter(Boolean),
+            meshes
+        };
+    }
+
     return {
         getCfg,
         band,
@@ -539,6 +575,7 @@
         smokeParams,
         visualHp,
         sampleHpTrack,
-        updateDamageVfx
+        updateDamageVfx,
+        warmup
     };
 });

@@ -38,6 +38,7 @@
     "test:stall-vfx": "node tools/stall-vfx-smoke.js",
     "test:ground-explosion": "node tools/ground-explosion-vfx-smoke.js",
     "test:autocannon": "node tools/autocannon-vfx-smoke.js",
+    "test:combat-stutter": "node tools/combat-stutter-smoke.js",
     "test:replay-director": "node tools/replay-director-smoke.js",
     "test:inbound-diverge": "node tools/inbound-diverge-smoke.js",
     "test:ai:missing": "node tools/missile-prep-timeout-smoke.js && node tools/climb-defer-smoke.js && node tools/collapse-hold-yield-smoke.js && node tools/alley-time-smoke.js",

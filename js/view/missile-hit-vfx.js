@@ -41,6 +41,14 @@
     let glowFlash = null;
     let glowBall = null;
     let glowTex = null;
+    let sharedShardGeo = null;
+
+    function ensureShardGeo() {
+        if (!sharedShardGeo && typeof THREE !== 'undefined' && THREE.BoxGeometry) {
+            sharedShardGeo = new THREE.BoxGeometry(1, 1, 1);
+        }
+        return sharedShardGeo;
+    }
 
     function ensureGlow() {
         if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return;
@@ -339,9 +347,13 @@
         const c = getCfg();
         const base = (typeof colorHex === 'string') ? new THREE.Color(colorHex) : new THREE.Color(colorHex || 0x444444);
         const n = Math.max(3, Math.min(12, Number(c.shardCount) || 7));
+        const unitGeo = ensureShardGeo();
         for (let i = 0; i < n; i++) {
+            const sx = 0.03 + Math.random() * 0.04;
+            const sy = 0.012 + Math.random() * 0.018;
+            const sz = 0.025 + Math.random() * 0.04;
             const mesh = new THREE.Mesh(
-                new THREE.BoxGeometry(0.03 + Math.random() * 0.04, 0.012 + Math.random() * 0.018, 0.025 + Math.random() * 0.04),
+                unitGeo || new THREE.BoxGeometry(sx, sy, sz),
                 new THREE.MeshBasicMaterial({
                     color: base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.2),
                     transparent: true,
@@ -350,6 +362,9 @@
                     depthWrite: false
                 })
             );
+            if (unitGeo && mesh.scale && typeof mesh.scale.set === 'function') {
+                mesh.scale.set(sx, sy, sz);
+            }
             mesh.name = 'missileHitShard';
             mesh.frustumCulled = true;
             mesh.renderOrder = 3;
@@ -392,7 +407,7 @@
         if (!m) return;
         if (m.parent) m.parent.remove(m);
         else if (typeof scene !== 'undefined' && scene) scene.remove(m);
-        if (m.geometry) m.geometry.dispose();
+        if (m.geometry && m.geometry !== sharedShardGeo) m.geometry.dispose();
         if (m.material) m.material.dispose();
     }
 
@@ -537,6 +552,29 @@
         }
     }
 
+    function warmup() {
+        ensureGlow();
+        ensureShardGeo();
+        if (glowFlash) glowFlash.visible = false;
+        if (glowBall) glowBall.visible = false;
+        let shardProto = null;
+        if (sharedShardGeo && typeof THREE !== 'undefined' && THREE.Mesh && THREE.MeshBasicMaterial) {
+            shardProto = new THREE.Mesh(sharedShardGeo, new THREE.MeshBasicMaterial({
+                color: 0x555555,
+                transparent: true,
+                opacity: 0.92,
+                depthTest: true,
+                depthWrite: false
+            }));
+            shardProto.visible = false;
+        }
+        return {
+            textures: glowTex ? [glowTex] : [],
+            meshes: [glowFlash, glowBall].filter(Boolean),
+            transientMeshes: shardProto ? [shardProto] : []
+        };
+    }
+
     return {
         getCfg,
         joltEnvelope,
@@ -546,6 +584,7 @@
         noteHit,
         spawnHitShards,
         clearHitShards,
-        updateMissileHitVfx
+        updateMissileHitVfx,
+        warmup
     };
 });

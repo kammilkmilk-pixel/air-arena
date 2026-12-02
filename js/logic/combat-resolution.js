@@ -40,7 +40,10 @@ function precomputeGunRoundStops(id, t, ctx) {
     const stops = new Array(rounds);
     const logIdx = (typeof battleLog !== 'undefined' && Array.isArray(battleLog)) ? battleLog.length : 0;
     const hasObs = (typeof obstacles !== 'undefined' && Array.isArray(obstacles) && obstacles.length > 0);
-    const ray = hasObs ? new THREE.Raycaster() : null;
+    const bvhApi = (hasObs && typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.raycastFirst)
+        ? AirArenaObstacleBvh : null;
+    const ray = (hasObs && !bvhApi) ? new THREE.Raycaster() : null;
+    const bvhHit = bvhApi ? { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0, object: null } : null;
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     const acVel = new THREE.Vector3();
@@ -50,6 +53,7 @@ function precomputeGunRoundStops(id, t, ctx) {
     const pB = new THREE.Vector3();
     const segDir = new THREE.Vector3();
     const hitNorm = new THREE.Vector3();
+    const hitPos = new THREE.Vector3();
     const scratchA = new THREE.Vector3();
     const scratchB = new THREE.Vector3();
     const stepsPerTurn = (typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.stepsPerTurn)
@@ -67,7 +71,6 @@ function precomputeGunRoundStops(id, t, ctx) {
 
         let bestT = maxFlight;
         let hitKind = null;
-        const hitPos = new THREE.Vector3();
 
         // Analytic ground intersection
         const gHitT = B.groundImpactTime(muzzle.y, vel0.y, params.gravity, vcfg.groundY);
@@ -80,7 +83,7 @@ function precomputeGunRoundStops(id, t, ctx) {
         }
 
         // Parabolic chord-sampled building intersection (4 chords covers full arc accurately)
-        if (ray) {
+        if (bvhApi || ray) {
             const chords = 4;
             B.evalBallisticPoint(muzzle, vel0, params.gravity, 0, pA);
             for (let c = 1; c <= chords; c++) {
@@ -91,20 +94,33 @@ function precomputeGunRoundStops(id, t, ctx) {
                 const segLen = segDir.length();
                 if (segLen > 1e-4) {
                     segDir.divideScalar(segLen);
-                    ray.set(pA, segDir);
-                    ray.far = segLen;
-                    const hits = ray.intersectObjects(obstacles, false);
-                    if (hits.length > 0 && hits[0].distance <= segLen) {
-                        const frac = hits[0].distance / segLen;
-                        bestT = t0 + (t1 - t0) * frac;
-                        hitKind = 'building';
-                        hitPos.copy(hits[0].point);
-                        if (hits[0].face && hits[0].face.normal) {
-                            hitNorm.copy(hits[0].face.normal).transformDirection(hits[0].object.matrixWorld).normalize();
-                        } else {
-                            hitNorm.copy(segDir).negate();
+                    if (bvhApi) {
+                        const hit = bvhApi.raycastFirst(pA, segDir, 0, segLen, obstacles, bvhHit);
+                        if (hit && hit.distance <= segLen) {
+                            const frac = hit.distance / segLen;
+                            bestT = t0 + (t1 - t0) * frac;
+                            hitKind = 'building';
+                            hitPos.copy(hit.point);
+                            hitNorm.copy(hit.normal);
+                            if (hitNorm.dot(segDir) > 0) hitNorm.negate();
+                            break;
                         }
-                        break;
+                    } else {
+                        ray.set(pA, segDir);
+                        ray.far = segLen;
+                        const hits = ray.intersectObjects(obstacles, false);
+                        if (hits.length > 0 && hits[0].distance <= segLen) {
+                            const frac = hits[0].distance / segLen;
+                            bestT = t0 + (t1 - t0) * frac;
+                            hitKind = 'building';
+                            hitPos.copy(hits[0].point);
+                            if (hits[0].face && hits[0].face.normal) {
+                                hitNorm.copy(hits[0].face.normal).transformDirection(hits[0].object.matrixWorld).normalize();
+                            } else {
+                                hitNorm.copy(segDir).negate();
+                            }
+                            break;
+                        }
                     }
                 }
                 pA.copy(pB);
@@ -239,13 +255,17 @@ function resolveGunsForStep(step, ratio, ctx) {
                     // Building occlusion raycast ONLY when target is actually inside hit envelope (big perf win!)
                     let isGunBlockedByBuilding = false;
                     if (typeof obstacles !== 'undefined' && obstacles.length > 0) {
-                        const losDir = new THREE.Vector3().subVectors(p2, gunMuzzlePos);
-                        const losDist = losDir.length();
-                        if (losDist > 1e-4) {
-                            const raycaster = new THREE.Raycaster(gunMuzzlePos, losDir.divideScalar(losDist), 0, losDist);
-                            const hits = raycaster.intersectObjects(obstacles, false);
-                            if (hits.length > 0 && hits[0].distance < losDist) {
-                                isGunBlockedByBuilding = true;
+                        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+                            isGunBlockedByBuilding = AirArenaObstacleBvh.anyHitBetween(gunMuzzlePos, p2, 0, obstacles, 1e-4);
+                        } else {
+                            const losDir = new THREE.Vector3().subVectors(p2, gunMuzzlePos);
+                            const losDist = losDir.length();
+                            if (losDist > 1e-4) {
+                                const raycaster = new THREE.Raycaster(gunMuzzlePos, losDir.divideScalar(losDist), 0, losDist);
+                                const hits = raycaster.intersectObjects(obstacles, false);
+                                if (hits.length > 0 && hits[0].distance < losDist) {
+                                    isGunBlockedByBuilding = true;
+                                }
                             }
                         }
                     }
@@ -403,11 +423,20 @@ function resolveMissilesForStep(step, ratio, ctx) {
                 let moveVec = new THREE.Vector3().subVectors(stepRes.pos, oldPos);
                 let dist = moveVec.length();
                 if (dist > 0.0001) {
-                    let raycaster = new THREE.Raycaster(oldPos, moveVec.normalize());
-                    let hits = raycaster.intersectObjects(obstacles, false);
-                    if (hits.length > 0 && hits[0].distance <= dist) {
-                        isMissileCrashedIntoBuilding = true;
-                        stepRes.pos.copy(hits[0].point); 
+                    moveVec.divideScalar(dist);
+                    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.raycastFirst) {
+                        const hit = AirArenaObstacleBvh.raycastFirst(oldPos, moveVec, 0, dist, obstacles);
+                        if (hit && hit.distance <= dist) {
+                            isMissileCrashedIntoBuilding = true;
+                            stepRes.pos.copy(hit.point);
+                        }
+                    } else {
+                        let raycaster = new THREE.Raycaster(oldPos, moveVec, 0, dist);
+                        let hits = raycaster.intersectObjects(obstacles, false);
+                        if (hits.length > 0 && hits[0].distance <= dist) {
+                            isMissileCrashedIntoBuilding = true;
+                            stepRes.pos.copy(hits[0].point); 
+                        }
                     }
                 }
             }    
@@ -588,11 +617,20 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
         let dist = moveVec.length();
 
         if (!isFallingWreck && ctx.death[id] === -1 && typeof obstacles !== 'undefined' && obstacles.length > 0 && dist > 0.0001) {
-            let raycaster = new THREE.Raycaster(pPrev, moveVec.normalize());
-            let hits = raycaster.intersectObjects(obstacles, false);
-            if (hits.length > 0 && hits[0].distance <= dist) {
-                hasCollided = true; collisionType = "building";
-                currentPos.copy(hits[0].point);
+            moveVec.divideScalar(dist);
+            if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.raycastFirst) {
+                const hit = AirArenaObstacleBvh.raycastFirst(pPrev, moveVec, 0, dist, obstacles);
+                if (hit && hit.distance <= dist) {
+                    hasCollided = true; collisionType = "building";
+                    currentPos.copy(hit.point);
+                }
+            } else {
+                let raycaster = new THREE.Raycaster(pPrev, moveVec, 0, dist);
+                let hits = raycaster.intersectObjects(obstacles, false);
+                if (hits.length > 0 && hits[0].distance <= dist) {
+                    hasCollided = true; collisionType = "building";
+                    currentPos.copy(hits[0].point);
+                }
             }
         }
 

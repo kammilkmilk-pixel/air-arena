@@ -295,6 +295,9 @@ window.MapLoader = (function () {
         mesh.receiveShadow = true;
         mesh.userData.mapObjectId = obj.id;
         mesh.userData.mapCollision = obj.collision !== false;
+        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.installMeshBvh) {
+            AirArenaObstacleBvh.installMeshBvh(mesh);
+        }
         return mesh;
     }
 
@@ -304,7 +307,9 @@ window.MapLoader = (function () {
         if (!root) return;
         root.traverse((child) => {
             if (!child.isMesh || !child.material) return;
-            child.frustumCulled = false;
+            if (child.geometry && !child.geometry.boundingSphere) {
+                child.geometry.computeBoundingSphere();
+            }
             const mats = Array.isArray(child.material) ? child.material : [child.material];
             mats.forEach((mat) => {
                 if (!mat) return;
@@ -329,7 +334,6 @@ window.MapLoader = (function () {
             group.scale.set(obj.scaleX, obj.scaleY, obj.scaleZ);
             group.userData.mapObjectId = obj.id;
             group.userData.mapCollision = obj.collision !== false;
-            group.frustumCulled = false;
 
             const applyModel = (sourceScene) => {
                 const model = sourceScene.clone(true);
@@ -337,9 +341,14 @@ window.MapLoader = (function () {
                     if (child.isMesh) {
                         child.castShadow = true;
                         child.receiveShadow = true;
-                        child.frustumCulled = false;
+                        if (child.geometry && !child.geometry.boundingSphere) {
+                            child.geometry.computeBoundingSphere();
+                        }
                         child.userData.mapObjectId = obj.id;
                         child.userData.mapCollision = obj.collision !== false;
+                        if (obj.collision !== false && typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.installMeshBvh) {
+                            AirArenaObstacleBvh.installMeshBvh(child);
+                        }
                     }
                 });
                 prepareGlbMaterials(model);
@@ -357,6 +366,9 @@ window.MapLoader = (function () {
             loader.load(
                 obj.src,
                 (gltf) => {
+                    if (gltf && gltf.scene && typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.installMeshBvh) {
+                        AirArenaObstacleBvh.installMeshBvh(gltf.scene);
+                    }
                     gltfSourceCache.set(obj.src, gltf.scene);
                     applyModel(gltf.scene);
                 },

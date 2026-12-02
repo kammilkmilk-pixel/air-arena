@@ -246,11 +246,17 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
         }
         let losBlocked = false;
         if (illumPos && tgtPos && typeof obstacles !== 'undefined' && obstacles.length) {
-            const dir = tgtPos.clone().sub(illumPos);
-            const dist = dir.length();
-            if (dist > 0.2) {
-                const ray = new THREE.Raycaster(illumPos, dir.normalize(), 0.1, dist);
-                losBlocked = ray.intersectObjects(obstacles, true).length > 0;
+            if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+                if (illumPos.distanceTo(tgtPos) > 0.2) {
+                    losBlocked = AirArenaObstacleBvh.anyHitBetween(illumPos, tgtPos, 0.1, obstacles);
+                }
+            } else {
+                const dir = tgtPos.clone().sub(illumPos);
+                const dist = dir.length();
+                if (dist > 0.2) {
+                    const ray = new THREE.Raycaster(illumPos, dir.normalize(), 0.1, dist);
+                    losBlocked = ray.intersectObjects(obstacles, true).length > 0;
+                }
             }
         }
         const support = computeSarhSupport({

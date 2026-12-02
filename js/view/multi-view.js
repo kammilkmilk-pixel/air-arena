@@ -613,25 +613,38 @@
         const ids = displayPaneIds();
         const rects = layoutRectsForIds(ids, width, height);
         updateCameras();
+        const prevSceneAutoUpdate = scene.autoUpdate;
+        const prevShadowAutoUpdate = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
         renderer.setScissorTest(true);
-        for (let i = 0; i < ids.length; i++) {
-            const id = ids[i];
-            const r = rects[i];
-            // GL scissor/viewport: y from bottom.
-            const gy = height - r.y - r.height;
-            const cam = (id === activeId && typeof camera !== 'undefined' && camera)
-                ? camera
-                : getOrCreateCamera(id);
-            cam.aspect = r.width / Math.max(1, r.height);
-            cam.updateProjectionMatrix();
-            syncCameraToTeam(cam, id);
-            applyCameraShake(cam, id);
-            renderer.setViewport(r.x, gy, r.width, r.height);
-            renderer.setScissor(r.x, gy, r.width, r.height);
-            renderer.render(scene, cam);
+        try {
+            for (let i = 0; i < ids.length; i++) {
+                const id = ids[i];
+                const r = rects[i];
+                // GL scissor/viewport: y from bottom.
+                const gy = height - r.y - r.height;
+                const cam = (id === activeId && typeof camera !== 'undefined' && camera)
+                    ? camera
+                    : getOrCreateCamera(id);
+                cam.aspect = r.width / Math.max(1, r.height);
+                cam.updateProjectionMatrix();
+                applyCameraShake(cam, id);
+                cam.updateMatrixWorld();
+                if (i === 1) {
+                    // Pane 0 already updated all scene world matrices and rendered the 2048x2048
+                    // directional shadow map for this frame — skip repeating both on panes 1..N-1!
+                    scene.autoUpdate = false;
+                    if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
+                }
+                renderer.setViewport(r.x, gy, r.width, r.height);
+                renderer.setScissor(r.x, gy, r.width, r.height);
+                renderer.render(scene, cam);
+            }
+        } finally {
+            scene.autoUpdate = prevSceneAutoUpdate;
+            if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
+            renderer.setScissorTest(false);
+            renderer.setViewport(0, 0, width, height);
         }
-        renderer.setScissorTest(false);
-        renderer.setViewport(0, 0, width, height);
         syncStallOverlays();
         return true;
     }

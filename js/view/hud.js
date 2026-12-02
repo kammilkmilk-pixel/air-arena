@@ -514,12 +514,20 @@ function updateFox1SupportHud(team, enemy, enemyPos, enemyProj, isObscured) {
         ? globalChaff.map((c) => ({ pos: c.pos, ageSteps: c.ageSteps || c.age || 0 }))
         : [];
     let losBlocked = false;
-    if (enemyPos && typeof obstacles !== 'undefined' && obstacles.length) {
-        const dir = enemyPos.clone().sub(shooterPos);
-        const dist = dir.length();
-        if (dist > 0.2) {
-            const ray = new THREE.Raycaster(shooterPos, dir.normalize(), 0.1, dist);
-            losBlocked = ray.intersectObjects(obstacles, true).length > 0;
+    if (typeof isObscured === 'boolean') {
+        losBlocked = isObscured;
+    } else if (enemyPos && typeof obstacles !== 'undefined' && obstacles.length) {
+        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+            if (shooterPos.distanceTo(enemyPos) > 0.2) {
+                losBlocked = AirArenaObstacleBvh.anyHitBetween(shooterPos, enemyPos, 0.1, obstacles);
+            }
+        } else {
+            const dir = enemyPos.clone().sub(shooterPos);
+            const dist = dir.length();
+            if (dist > 0.2) {
+                const ray = new THREE.Raycaster(shooterPos, dir.normalize(), 0.1, dist);
+                losBlocked = ray.intersectObjects(obstacles, true).length > 0;
+            }
         }
     }
 
@@ -1171,11 +1179,17 @@ window.updateDynamicHUD = function() {
 
     let isObscured = false;
     if (typeof obstacles !== 'undefined' && obstacles.length > 0) {
-        let dir = new THREE.Vector3().subVectors(enemyCurrentPos, t.wrapper.position).normalize();
-        let dist = t.wrapper.position.distanceTo(enemyCurrentPos);
-        let ray = new THREE.Raycaster(t.wrapper.position, dir, 0.1, dist);
-        let hits = ray.intersectObjects(obstacles, true);
-        if (hits.length > 0) isObscured = true;
+        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+            if (t.wrapper.position.distanceTo(enemyCurrentPos) > 0.1) {
+                isObscured = AirArenaObstacleBvh.anyHitBetween(t.wrapper.position, enemyCurrentPos, 0.1, obstacles);
+            }
+        } else {
+            let dir = new THREE.Vector3().subVectors(enemyCurrentPos, t.wrapper.position).normalize();
+            let dist = t.wrapper.position.distanceTo(enemyCurrentPos);
+            let ray = new THREE.Raycaster(t.wrapper.position, dir, 0.1, dist);
+            let hits = ray.intersectObjects(obstacles, true);
+            if (hits.length > 0) isObscured = true;
+        }
     }
 
     // ========================================================================

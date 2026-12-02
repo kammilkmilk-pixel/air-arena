@@ -521,10 +521,11 @@
             blending: THREE.NormalBlending, renderOrder: 6, fog: false
         });
 
-        // Pre-allocate 3 PointLights at intensity 0 so adding a blast never recompiles shaders.
+        // Pre-allocate 3 PointLights at intensity 0 and keep `visible = true` permanently
+        // so WebGLRenderer's `numPointLights` stays constant (0 shader recompiles on blast!).
         for (let i = 0; i < 3; i++) {
             const lt = new THREE.PointLight(0xff9c3b, 0, c.lightDistance, 1.6);
-            lt.visible = false;
+            lt.visible = true;
             scene.add(lt);
             pools.lights.push(lt);
         }
@@ -573,7 +574,7 @@
         pools.collarPuffs.forEach((m) => { m.visible = false; });
         pools.plumePuffs.forEach((m) => { m.visible = false; });
         pools.fireLobes.forEach((m) => { m.visible = false; });
-        pools.lights.forEach((lt) => { lt.intensity = 0; lt.visible = false; });
+        pools.lights.forEach((lt) => { lt.intensity = 0; lt.visible = true; });
         if (pools.clodMesh) { pools.clodMesh.count = 0; pools.clodMesh.visible = false; }
         if (pools.hotChunkMesh) { pools.hotChunkMesh.count = 0; pools.hotChunkMesh.visible = false; }
     }
@@ -824,7 +825,8 @@
                 lt.intensity = c.lightIntensity * Math.pow(1 - t, 2.1) * Math.min(1.4, s);
                 lt.distance = c.lightDistance * Math.max(0.75, s);
                 lt.color.setHex(t < 0.22 ? 0xffe4a0 : 0xff8c28);
-                lt.visible = lt.intensity > 0.05;
+                if (lt.intensity <= 0.05) lt.intensity = 0;
+                lt.visible = true;
             }
 
             // -----------------------------------------------------------------
@@ -1063,10 +1065,42 @@
         hideAllPools(false);
     }
 
+    function warmup() {
+        ensurePools();
+        if (!pools.ready) return null;
+        hideAllPools(false);
+        return {
+            textures: [
+                textures.crater,
+                textures.ember,
+                textures.shockRing,
+                textures.dustRing,
+                textures.collarSmoke,
+                textures.plumeSmoke,
+                textures.fireCore,
+                textures.flash
+            ].filter(Boolean),
+            meshes: [
+                pools.craters[0],
+                pools.embers[0],
+                pools.dustRings[0],
+                pools.shockRings[0],
+                pools.flashes[0],
+                pools.collarPuffs[0],
+                pools.plumePuffs[0],
+                pools.fireLobes[0],
+                pools.clodMesh,
+                pools.hotChunkMesh
+            ].filter(Boolean),
+            lights: pools.lights
+        };
+    }
+
     root.AirArenaGroundExplosionVfx = {
         renderGroundExplosions,
         syncPlanningCraters,
         clearAll,
+        warmup,
         isGroundExplosionTrigger,
         isSurfaceGround,
         computeBlastSpec,

@@ -235,6 +235,9 @@ function applyArenaMode(mode = (GameContext && GameContext.getArenaMode ? GameCo
         }
     }
     window.obstacles = obstacles;
+    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh && typeof AirArenaObstacleBvh.indexObstacles === 'function') {
+        AirArenaObstacleBvh.indexObstacles(obstacles);
+    }
     if (GameContext && GameContext.three) {
         GameContext.three.obstacles = obstacles;
         GameContext.three.cityObstacles = cityObstacles;
@@ -1978,47 +1981,8 @@ function renderCombatFrame(currentLog, animProgress) {
                 
                 const masterMissileOffset = typeof window.mslVisOffset !== 'undefined' ? window.mslVisOffset : new THREE.Vector3(0.0, 0.0, 0.0);
                 
-                // Rebuild if pre-aft-nozzle mesh (missing nozzleOffset) or legacy non-V3.
-                if (p.flyingMesh && (!p.flyingMesh.isAAA_V3 || !p.flyingMesh.userData.nozzleOffset)) {
-                    scene.remove(p.flyingMesh);
-                    p.flyingMesh = null;
-                    p.flyingGlowMesh = null;
-                }
-                
                 if (mTracks) {
-                    if (!p.flyingMesh && typeof missileMeshBase !== 'undefined' && missileMeshBase) {
-                        p.flyingMesh = new THREE.Group(); 
-                        p.flyingMesh.isAAA_V3 = true; 
-                        
-                        let mBody = missileMeshBase.clone(); 
-                        mBody.traverse(c => { if(c.isMesh) c.visible = true; }); 
-                        mBody.scale.set(2.5, 2.5, 2.5); 
-                        p.flyingMesh.add(mBody);
-                        // Nose = +Z; place plume at aft tip (min Z), not belly (−Y).
-                        const nozzleOffset = (typeof computeAftNozzleLocal === 'function')
-                            ? computeAftNozzleLocal(mBody, p.flyingMesh, 0.03)
-                            : new THREE.Vector3(0, 0, -0.2);
-                        p.flyingMesh.userData.nozzleOffset = nozzleOffset.clone();
-                        
-                        let fGlowGroup = new THREE.Group();
-                        let fOuterMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff4400, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-                        let fOuterGeo = new THREE.PlaneGeometry(0.3, 1.8); fOuterGeo.translate(0, -0.9, 0); fOuterGeo.rotateX(Math.PI / 2);  
-                        let outer1 = new THREE.Mesh(fOuterGeo, fOuterMat); let outer2 = new THREE.Mesh(fOuterGeo, fOuterMat); outer2.rotateZ(Math.PI / 2); 
-                        
-                        let fInnerMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-                        let fInnerGeo = new THREE.PlaneGeometry(0.12, 0.8); fInnerGeo.translate(0, -0.4, 0); fInnerGeo.rotateX(Math.PI / 2); 
-                        let inner1 = new THREE.Mesh(fInnerGeo, fInnerMat); let inner2 = new THREE.Mesh(fInnerGeo, fInnerMat); inner2.rotateZ(Math.PI / 2);
-                        
-                        let fHaloMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff8800, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-                        let fHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), fHaloMat); fHalo.name = 'halo';
-                        
-                        fGlowGroup.add(outer1, outer2, inner1, inner2, fHalo);
-                        fGlowGroup.position.copy(nozzleOffset); 
-                        
-                        p.flyingGlowMesh = fGlowGroup; 
-                        p.flyingMesh.add(p.flyingGlowMesh); 
-                        scene.add(p.flyingMesh);
-                    }
+                    ensurePylonCombatMeshes(p);
                     const nozzleOffset = (p.flyingMesh && p.flyingMesh.userData.nozzleOffset)
                         ? p.flyingMesh.userData.nozzleOffset
                         : new THREE.Vector3(0, 0, -0.2);
@@ -2046,22 +2010,6 @@ function renderCombatFrame(currentLog, animProgress) {
                     }
                     
                     const maxPts = 65; 
-                    if (p.trailMesh && (!p.trailMesh.isAAA_V3 || !p.trailMesh.userData.tailFeather)) {
-                        scene.remove(p.trailMesh); p.trailMesh = null;
-                    }
-                    
-                    if (!p.trailMesh) {
-                        const tGeo = new THREE.BufferGeometry();
-                        tGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
-                        tGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
-                        tGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 2), 2));
-                        const indices = []; for (let i = 0; i < maxPts - 1; i++) { indices.push(i*2, i*2+1, i*2+2); indices.push(i*2+2, i*2+1, i*2+3); } tGeo.setIndex(indices);
-                        p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared.clone());
-                        p.trailMesh.frustumCulled = false; p.trailMesh.isAAA_V3 = true;
-                        p.trailMesh.userData.tailFeather = true;
-                        scene.add(p.trailMesh);
-                    }
-                    
                     let posArr = p.trailMesh.geometry.attributes.position.array; let colArr = p.trailMesh.geometry.attributes.color.array; let uvArr = p.trailMesh.geometry.attributes.uv.array;
                     let validPts = 0;
                     
@@ -2203,6 +2151,12 @@ function loadCityGlbFallback() {
                         }
 
                         // Store city meshes separately; arena mode decides if they enter the active collision matrix.
+                        if (child.geometry && !child.geometry.boundingSphere) {
+                            child.geometry.computeBoundingSphere();
+                        }
+                        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh && typeof AirArenaObstacleBvh.installMeshBvh === 'function') {
+                            AirArenaObstacleBvh.installMeshBvh(child);
+                        }
                         cityObstacles.push(child);
                     }
                 });
@@ -2651,6 +2605,281 @@ GameContext.three = {
         };
     }
 };
+
+function ensurePylonCombatMeshes(p) {
+    if (!p || typeof THREE === 'undefined' || typeof scene === 'undefined') return;
+    if (p.flyingMesh && (!p.flyingMesh.isAAA_V3 || !p.flyingMesh.userData.nozzleOffset)) {
+        scene.remove(p.flyingMesh);
+        p.flyingMesh = null;
+        p.flyingGlowMesh = null;
+    }
+    if (!p.flyingMesh && typeof missileMeshBase !== 'undefined' && missileMeshBase) {
+        p.flyingMesh = new THREE.Group();
+        p.flyingMesh.isAAA_V3 = true;
+
+        const mBody = missileMeshBase.clone();
+        mBody.traverse(c => { if (c.isMesh) c.visible = true; });
+        mBody.scale.set(2.5, 2.5, 2.5);
+        p.flyingMesh.add(mBody);
+        // Nose = +Z; place plume at aft tip (min Z), not belly (−Y).
+        const nozzleOffset = (typeof computeAftNozzleLocal === 'function')
+            ? computeAftNozzleLocal(mBody, p.flyingMesh, 0.03)
+            : new THREE.Vector3(0, 0, -0.2);
+        p.flyingMesh.userData.nozzleOffset = nozzleOffset.clone();
+
+        const fGlowGroup = new THREE.Group();
+        const fOuterMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff4400, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const fOuterGeo = new THREE.PlaneGeometry(0.3, 1.8); fOuterGeo.translate(0, -0.9, 0); fOuterGeo.rotateX(Math.PI / 2);
+        const outer1 = new THREE.Mesh(fOuterGeo, fOuterMat); const outer2 = new THREE.Mesh(fOuterGeo, fOuterMat); outer2.rotateZ(Math.PI / 2);
+
+        const fInnerMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const fInnerGeo = new THREE.PlaneGeometry(0.12, 0.8); fInnerGeo.translate(0, -0.4, 0); fInnerGeo.rotateX(Math.PI / 2);
+        const inner1 = new THREE.Mesh(fInnerGeo, fInnerMat); const inner2 = new THREE.Mesh(fInnerGeo, fInnerMat); inner2.rotateZ(Math.PI / 2);
+
+        const fHaloMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff8800, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const fHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), fHaloMat); fHalo.name = 'halo';
+
+        fGlowGroup.add(outer1, outer2, inner1, inner2, fHalo);
+        fGlowGroup.position.copy(nozzleOffset);
+
+        p.flyingGlowMesh = fGlowGroup;
+        p.flyingMesh.add(p.flyingGlowMesh);
+        p.flyingMesh.visible = false;
+        scene.add(p.flyingMesh);
+    }
+
+    const maxPts = 65;
+    if (p.trailMesh && (!p.trailMesh.isAAA_V3 || !p.trailMesh.userData.tailFeather)) {
+        scene.remove(p.trailMesh);
+        p.trailMesh = null;
+    }
+    if (!p.trailMesh) {
+        const tGeo = new THREE.BufferGeometry();
+        tGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
+        tGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
+        tGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 2), 2));
+        const indices = [];
+        for (let i = 0; i < maxPts - 1; i++) {
+            indices.push(i * 2, i * 2 + 1, i * 2 + 2);
+            indices.push(i * 2 + 2, i * 2 + 1, i * 2 + 3);
+        }
+        tGeo.setIndex(indices);
+        p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared.clone());
+        p.trailMesh.frustumCulled = false;
+        p.trailMesh.isAAA_V3 = true;
+        p.trailMesh.userData.tailFeather = true;
+        p.trailMesh.visible = false;
+        scene.add(p.trailMesh);
+    }
+}
+
+/**
+ * Eagerly build procedural VFX textures/pools, upload GPU textures via `renderer.initTexture`,
+ * and pre-compile combat shaders via `renderer.compile(scene, camera)` at boot so the first
+ * autocannon burst, missile hit, ground explosion, flare/chaff pop, or heavy-damage transition
+ * never stalls a live combat frame.
+ */
+function warmupCombatVfxAndShaders() {
+    if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return null;
+    const teamIds = (GameContext && GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'blue', 'blue2'];
+    const teamsRef = (typeof teams !== 'undefined' && teams) ? teams : (GameContext && GameContext.teams) || null;
+
+    const texList = [
+        smokeManager && smokeManager.texture,
+        explosionManager && explosionManager.texture,
+        flashManager && flashManager.texture,
+        puffManager && puffManager.texture,
+        sparkTexShared,
+        ribbonTexShared,
+        sparkStreakTex,
+        chaffSmokeTex
+    ];
+    if (typeof window !== 'undefined' && window.AirArenaFlareVfx && typeof window.AirArenaFlareVfx.getFlareSpriteTex === 'function') {
+        texList.push(window.AirArenaFlareVfx.getFlareSpriteTex());
+    }
+
+    ensureLegacyVisualBullets();
+    if (!visualFlaresPool.length && typeof makeFlareMesh === 'function') {
+        const fm = makeFlareMesh();
+        fm.visible = false;
+        scene.add(fm);
+        visualFlaresPool.push(fm);
+    }
+    const chaff0 = (typeof ensureChaffVisual === 'function') ? ensureChaffVisual(0) : null;
+    if (chaff0 && chaff0.group) chaff0.group.visible = false;
+
+    const stageMeshes = [];
+    const transientMeshes = [];
+    if (explosionPool && explosionPool[0]) stageMeshes.push(explosionPool[0]);
+    if (flashPool && flashPool[0]) stageMeshes.push(flashPool[0]);
+    if (puffPool && puffPool[0]) stageMeshes.push(puffPool[0]);
+    if (sparkStreakPool && sparkStreakPool[0]) stageMeshes.push(sparkStreakPool[0]);
+    if (visualBullets && visualBullets[0]) stageMeshes.push(visualBullets[0]);
+    if (visualFlaresPool && visualFlaresPool[0]) stageMeshes.push(visualFlaresPool[0]);
+    if (chaff0 && chaff0.group) stageMeshes.push(chaff0.group);
+
+    let stagedPylonSample = false;
+    if (teamsRef) {
+        for (let i = 0; i < teamIds.length; i++) {
+            const t = teamsRef[teamIds[i]];
+            if (!t) continue;
+            if (t.wrapper && t.wrapper.userData && t.wrapper.userData.exhaust) {
+                const ex = t.wrapper.userData.exhaust;
+                if (ex.machTex) texList.push(ex.machTex);
+                if (ex.outerTex) texList.push(ex.outerTex);
+            }
+            if (Array.isArray(t.pylons)) {
+                for (let j = 0; j < t.pylons.length; j++) {
+                    const p = t.pylons[j];
+                    ensurePylonCombatMeshes(p);
+                    if (!stagedPylonSample && p && p.flyingMesh && p.trailMesh) {
+                        stageMeshes.push(p.flyingMesh, p.trailMesh);
+                        stagedPylonSample = true;
+                    }
+                }
+            }
+        }
+    }
+
+    const collectWarmup = (res) => {
+        if (!res) return;
+        if (Array.isArray(res.textures)) {
+            for (let i = 0; i < res.textures.length; i++) {
+                if (res.textures[i]) texList.push(res.textures[i]);
+            }
+        }
+        if (Array.isArray(res.meshes)) {
+            for (let i = 0; i < res.meshes.length; i++) {
+                if (res.meshes[i]) stageMeshes.push(res.meshes[i]);
+            }
+        }
+        if (Array.isArray(res.transientMeshes)) {
+            for (let i = 0; i < res.transientMeshes.length; i++) {
+                if (res.transientMeshes[i]) transientMeshes.push(res.transientMeshes[i]);
+            }
+        }
+    };
+
+    try {
+        if (window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaAutocannonVfx.warmup(teamIds));
+        }
+        if (window.AirArenaGroundExplosionVfx && typeof window.AirArenaGroundExplosionVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaGroundExplosionVfx.warmup());
+        }
+        if (window.AirArenaMissileHit && typeof window.AirArenaMissileHit.warmup === 'function') {
+            collectWarmup(window.AirArenaMissileHit.warmup());
+        }
+        if (window.AirArenaDamageVfx && typeof window.AirArenaDamageVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaDamageVfx.warmup(teamsRef));
+        }
+        if (window.AirArenaCondensation && typeof window.AirArenaCondensation.warmup === 'function') {
+            collectWarmup(window.AirArenaCondensation.warmup(teamsRef));
+        }
+        if (window.AirArenaStallVfx && typeof window.AirArenaStallVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaStallVfx.warmup(teamIds));
+        }
+    } catch (e) {
+        if (CONFIG && CONFIG.debug) console.warn('[Warmup] VFX pool warmup error:', e);
+    }
+
+    const seenTex = new Set();
+    let uploadedTextures = 0;
+    if (typeof renderer !== 'undefined' && renderer && typeof renderer.initTexture === 'function') {
+        for (let i = 0; i < texList.length; i++) {
+            const tex = texList[i];
+            if (!tex || seenTex.has(tex)) continue;
+            seenTex.add(tex);
+            try {
+                renderer.initTexture(tex);
+                uploadedTextures++;
+            } catch (_) { /* headless / stub context */ }
+        }
+    }
+
+    let compiledShaders = false;
+    if (typeof renderer !== 'undefined' && renderer && typeof renderer.compile === 'function'
+        && typeof camera !== 'undefined' && camera) {
+        const restoreRecords = [];
+        const offscreenDummy = new THREE.Matrix4().makeTranslation(0, -9999, 0);
+        const markVisibleTree = (obj) => {
+            if (!obj || restoreRecords.some(r => r.obj === obj)) return;
+            const rec = {
+                obj,
+                visible: obj.visible,
+                frustumCulled: obj.frustumCulled,
+                wasInstancedZero: false,
+                prevCount: 0
+            };
+            obj.visible = true;
+            obj.frustumCulled = false;
+            if (obj.isInstancedMesh && obj.count === 0) {
+                rec.wasInstancedZero = true;
+                rec.prevCount = 0;
+                obj.count = 1;
+                obj.setMatrixAt(0, offscreenDummy);
+                if (obj.instanceMatrix) obj.instanceMatrix.needsUpdate = true;
+            }
+            restoreRecords.push(rec);
+            if (obj.children && obj.children.length) {
+                for (let k = 0; k < obj.children.length; k++) {
+                    markVisibleTree(obj.children[k]);
+                }
+            }
+            let p = obj.parent;
+            while (p && p !== scene) {
+                if (!p.visible && !restoreRecords.some(r => r.obj === p)) {
+                    restoreRecords.push({
+                        obj: p,
+                        visible: p.visible,
+                        frustumCulled: p.frustumCulled,
+                        wasInstancedZero: false,
+                        prevCount: 0
+                    });
+                    p.visible = true;
+                }
+                p = p.parent;
+            }
+        };
+
+        try {
+            for (let i = 0; i < transientMeshes.length; i++) {
+                const tm = transientMeshes[i];
+                if (!tm) continue;
+                tm.position.set(0, -9999, 0);
+                scene.add(tm);
+                markVisibleTree(tm);
+            }
+            for (let i = 0; i < stageMeshes.length; i++) {
+                markVisibleTree(stageMeshes[i]);
+            }
+            scene.updateMatrixWorld(true);
+            camera.updateMatrixWorld(true);
+            renderer.compile(scene, camera);
+            compiledShaders = true;
+        } catch (e) {
+            if (CONFIG && CONFIG.debug) console.warn('[Warmup] Shader compile error:', e);
+        } finally {
+            for (let i = restoreRecords.length - 1; i >= 0; i--) {
+                const rec = restoreRecords[i];
+                rec.obj.visible = rec.visible;
+                rec.obj.frustumCulled = rec.frustumCulled;
+                if (rec.wasInstancedZero) {
+                    rec.obj.count = rec.prevCount;
+                }
+            }
+            for (let i = 0; i < transientMeshes.length; i++) {
+                if (transientMeshes[i] && transientMeshes[i].parent === scene) {
+                    scene.remove(transientMeshes[i]);
+                }
+            }
+        }
+    }
+
+    return { uploadedTextures, compiledShaders, stagedCount: stageMeshes.length + transientMeshes.length };
+}
+window.warmupCombatVfxAndShaders = warmupCombatVfxAndShaders;
+GameContext.registerService('warmupCombatVfxAndShaders', warmupCombatVfxAndShaders);
 
 GameContext.registerService('setArenaMode', applyArenaMode);
 GameContext.registerService('applySelectedMap', applySelectedMap);

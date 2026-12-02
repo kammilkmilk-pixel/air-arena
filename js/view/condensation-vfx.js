@@ -518,11 +518,134 @@
     }
 
     /**
+     * Per-turn baked wake cache on `battleLog[tIdx]._condWakeCache[id]`.
+     * Historical turns (`0 .. N-2`) never change once resolved, so caching 32 samples/turn
+     * of `(pos, quat, centerIntensity, tipIntensity)` in flat Float32Arrays eliminates
+     * ~1,500 redundant cross-turn Bezier + stall + maneuver evaluations and ~14,000
+     * temporary object allocations per frame across 12-turn wakes!
+     */
+    const _cachePos = new THREE.Vector3();
+    const _cacheQuat = new THREE.Quaternion();
+
+    function getTurnWakeCache(id, tIdx, c) {
+        if (!Array.isArray(battleLog) || tIdx < 0 || tIdx >= battleLog.length) return null;
+        const turnLog = battleLog[tIdx];
+        const entry = turnLog && turnLog[id];
+        if (!entry || !Array.isArray(entry.pts) || entry.pts.length < 2 || !Array.isArray(entry.quats) || entry.quats.length < 2) {
+            return null;
+        }
+        const ptsLen = entry.pts.length;
+        const lastPt = entry.pts[ptsLen - 1];
+        const hasNext = (tIdx + 1 < battleLog.length && !!(battleLog[tIdx + 1] && battleLog[tIdx + 1][id])) ? 1 : 0;
+        const samples = Math.max(16, Math.min(48, Number(c && c.centerWakeSamplesPerTurn) || 32));
+        const endX = lastPt ? Number(lastPt.x) || 0 : 0;
+        const endY = lastPt ? Number(lastPt.y) || 0 : 0;
+        const endZ = lastPt ? Number(lastPt.z) || 0 : 0;
+
+        if (!turnLog._condWakeCache) turnLog._condWakeCache = Object.create(null);
+        let rec = turnLog._condWakeCache[id];
+        if (rec
+            && rec.samples === samples
+            && rec.ptsRef === entry.pts
+            && rec.ptsLen === ptsLen
+            && rec.hasNext === hasNext
+            && rec.endX === endX && rec.endY === endY && rec.endZ === endZ) {
+            return rec;
+        }
+
+        const count = samples + 1;
+        const posArr = (rec && rec.posArr && rec.posArr.length === count * 3) ? rec.posArr : new Float32Array(count * 3);
+        const quatArr = (rec && rec.quatArr && rec.quatArr.length === count * 4) ? rec.quatArr : new Float32Array(count * 4);
+        const centerInt = (rec && rec.centerInt && rec.centerInt.length === count) ? rec.centerInt : new Float32Array(count);
+        const tipInt = (rec && rec.tipInt && rec.tipInt.length === count) ? rec.tipInt : new Float32Array(count);
+
+        for (let k = 0; k < count; k++) {
+            const frac = k / samples;
+            // Clamp exact 1.0 inside turn `tIdx` when `tIdx < battleLog.length - 1` so `Math.floor(u)` stays `tIdx`
+            const u = (k === samples && tIdx + 1 < battleLog.length) ? (tIdx + 0.999999) : (tIdx + frac);
+            samplePoseAtU(id, u, _cachePos, _cacheQuat);
+            const p3 = k * 3;
+            posArr[p3] = _cachePos.x;
+            posArr[p3 + 1] = _cachePos.y;
+            posArr[p3 + 2] = _cachePos.z;
+            const q4 = k * 4;
+            quatArr[q4] = _cacheQuat.x;
+            quatArr[q4 + 1] = _cacheQuat.y;
+            quatArr[q4 + 2] = _cacheQuat.z;
+            quatArr[q4 + 3] = _cacheQuat.w;
+            centerInt[k] = sampleCenterIntensityAtU(id, u);
+            tipInt[k] = sampleTipIntensityAtU(id, u, c);
+        }
+
+        rec = {
+            samples,
+            ptsRef: entry.pts,
+            ptsLen,
+            hasNext,
+            endX,
+            endY,
+            endZ,
+            posArr,
+            quatArr,
+            centerInt,
+            tipInt
+        };
+        turnLog._condWakeCache[id] = rec;
+        return rec;
+    }
+
+    const _cachedSampleOut = { centerInt: 1, tipInt: 0 };
+    function sampleCachedWakeAtU(id, u, c, outPos, outQuat) {
+        if (u < 0 || !Array.isArray(battleLog) || !battleLog.length) return null;
+        let tIdx = Math.floor(u);
+        let frac = u - tIdx;
+        if (tIdx >= battleLog.length) {
+            tIdx = battleLog.length - 1;
+            frac = 1.0;
+        }
+        const rec = getTurnWakeCache(id, tIdx, c);
+        if (!rec) return null;
+
+        const f = Math.max(0, Math.min(1, frac)) * rec.samples;
+        const i0 = Math.min(rec.samples, Math.floor(f));
+        const i1 = Math.min(rec.samples, i0 + 1);
+        const t = f - i0;
+        const invT = 1 - t;
+
+        const p0 = i0 * 3, p1 = i1 * 3;
+        outPos.set(
+            rec.posArr[p0] * invT + rec.posArr[p1] * t,
+            rec.posArr[p0 + 1] * invT + rec.posArr[p1 + 1] * t,
+            rec.posArr[p0 + 2] * invT + rec.posArr[p1 + 2] * t
+        );
+
+        const q0 = i0 * 4, q1 = i1 * 4;
+        const q0x = rec.quatArr[q0], q0y = rec.quatArr[q0 + 1], q0z = rec.quatArr[q0 + 2], q0w = rec.quatArr[q0 + 3];
+        let q1x = rec.quatArr[q1], q1y = rec.quatArr[q1 + 1], q1z = rec.quatArr[q1 + 2], q1w = rec.quatArr[q1 + 3];
+        if (q0x * q1x + q0y * q1y + q0z * q1z + q0w * q1w < 0) {
+            q1x = -q1x; q1y = -q1y; q1z = -q1z; q1w = -q1w;
+        }
+        let qx = q0x * invT + q1x * t;
+        let qy = q0y * invT + q1y * t;
+        let qz = q0z * invT + q1z * t;
+        let qw = q0w * invT + q1w * t;
+        const qLen = Math.hypot(qx, qy, qz, qw) || 1;
+        outQuat.set(qx / qLen, qy / qLen, qz / qLen, qw / qLen);
+
+        _cachedSampleOut.centerInt = rec.centerInt[i0] * invT + rec.centerInt[i1] * t;
+        _cachedSampleOut.tipInt = rec.tipInt[i0] * invT + rec.tipInt[i1] * t;
+        return _cachedSampleOut;
+    }
+
+    // Reusable buffer of timeline `u` sample coordinates (max 512)
+    const _uStepsBuf = new Float64Array(520);
+
+    /**
      * Build a white vapor ribbon from `uNow` backward over `spanTurns`,
      * emitted at `localOffset` ([x, y, z] in wrapper-local coordinates).
      * Uses billboard-assisted width so ribbons stay visible from top-down AND edge-on bank angles.
      * Optional `intensityFn(u)` modulates per-segment visibility/width for maneuver-gated wingtip trails.
-     * Optional `ribbonOpts`: { hideDist, featherDist, tailFadeTurns, samplesPerTurn }
+     * Optional `ribbonOpts`: { hideDist, featherDist, tailFadeTurns, samplesPerTurn, intensityKind, cfgRef, adaptiveFarSamplesPerTurn }
      *   hideDist/featherDist skip the afterburner overlap then smoothstep the jet-facing tip.
      */
     function buildHistoryRibbon(mesh, id, uNow, spanTurns, maxPts, localOffset, halfWidth, baseOpacity, fadePow, intensityFn, ribbonOpts) {
@@ -542,7 +665,33 @@
         const featherDist = Math.max(0, Number(opts.featherDist) || 0);
         const tailFadeTurns = Math.max(0, Number(opts.tailFadeTurns) || 0);
         const samplesPerTurn = Math.max(8, Number(opts.samplesPerTurn) || 24);
-        const segs = Math.max(8, Math.min(maxPts - 1, Math.round(actualSpan * samplesPerTurn)));
+        const farSpt = Number(opts.adaptiveFarSamplesPerTurn) || 0;
+        const intensityKind = opts.intensityKind || '';
+        const cfgRef = opts.cfgRef || null;
+
+        let uCount = 0;
+        if (farSpt > 0 && actualSpan > 2.5) {
+            // High density (32/turn) over newest 2.5 turns for crisp head gap, feathering & tight turns;
+            // coarser density (14/turn) across older turns 2.5..12 (~45% fewer vertices & buffer uploads).
+            const nearSpan = Math.min(actualSpan, 2.5);
+            const nearSegs = Math.max(8, Math.round(nearSpan * samplesPerTurn));
+            const farSpan = actualSpan - nearSpan;
+            const farSegs = Math.max(2, Math.round(farSpan * farSpt));
+            const totalCap = Math.min(maxPts, _uStepsBuf.length);
+            for (let i = 0; i <= nearSegs && uCount < totalCap; i++) {
+                _uStepsBuf[uCount++] = uNow - (i / nearSegs) * nearSpan;
+            }
+            const uSplit = uNow - nearSpan;
+            for (let j = 1; j <= farSegs && uCount < totalCap; j++) {
+                _uStepsBuf[uCount++] = uSplit - (j / farSegs) * farSpan;
+            }
+        } else {
+            const segs = Math.max(8, Math.min(maxPts - 1, Math.round(actualSpan * samplesPerTurn)));
+            for (let i = 0; i <= segs; i++) {
+                _uStepsBuf[uCount++] = uNow - (i / segs) * actualSpan;
+            }
+        }
+
         const posArr = mesh.geometry.attributes.position.array;
         const uvArr = mesh.geometry.attributes.uv.array;
         const cam = (typeof camera !== 'undefined') ? camera : null;
@@ -551,13 +700,19 @@
         let pathDist = 0;
         let havePrev = false;
 
-        for (let i = 0; i <= segs; i++) {
-            const frac = i / segs; // 0 at aircraft (newest) → 1 at oldest tail end
-            const u = uNow - frac * actualSpan;
-            if (!samplePoseAtU(id, u, _samplePos, _sampleQuat)) break;
+        for (let i = 0; i < uCount; i++) {
+            const u = _uStepsBuf[i];
+            let intensity = 1.0;
+            const cached = intensityKind ? sampleCachedWakeAtU(id, u, cfgRef, _samplePos, _sampleQuat) : null;
+            if (cached) {
+                intensity = intensityKind === 'center' ? cached.centerInt : cached.tipInt;
+                intensity = Math.max(0, Math.min(1, intensity));
+            } else {
+                if (!samplePoseAtU(id, u, _samplePos, _sampleQuat)) break;
+                intensity = intensityFn ? Math.max(0, Math.min(1, intensityFn(u))) : 1.0;
+            }
 
             const age = Math.min(1, Math.max(0, (uNow - u) / spanTurns));
-            const intensity = intensityFn ? Math.max(0, Math.min(1, intensityFn(u))) : 1.0;
             if (intensity > maxIntensity) maxIntensity = intensity;
 
             _tmpLocal.set(Number(localOffset[0]) || 0, Number(localOffset[1]) || 0, Number(localOffset[2]) || 0);
@@ -751,10 +906,9 @@
                 if (fx.center) fx.center.visible = false;
                 if (fx.left) fx.left.visible = false;
                 if (fx.right) fx.right.visible = false;
+                fx._lastWakeSig = '';
             } else {
                 const centerEmitter = [0, vis.engineOffsetY, 0];
-                const centerIntensityFn = (u) => sampleCenterIntensityAtU(id, u);
-                const tipIntensityFn = (u) => sampleTipIntensityAtU(id, u, c);
                 const hideDist = centerWakeHideDistance(team, c);
                 let hpNow = Number(team.hp);
                 if (typeof window !== 'undefined' && window.AirArenaDamageVfx
@@ -769,40 +923,63 @@
                 const wakeWidthMul = heavyWake
                     ? (Number.isFinite(Number(dmg.wakeWidthMul)) ? Number(dmg.wakeWidthMul) : 2.6)
                     : 1;
-                buildHistoryRibbon(
-                    fx.center, id, uNow,
-                    c.centerWakeTurns, c.vortexPts,
-                    centerEmitter, c.centerWakeWidth * 0.5 * wakeWidthMul,
-                    c.centerWakeOpacity, 1.15, centerIntensityFn,
-                    {
-                        hideDist,
-                        featherDist: c.centerWakeFeatherDist,
-                        tailFadeTurns: c.centerWakeTailFadeTurns,
-                        samplesPerTurn: c.centerWakeSamplesPerTurn
+                const hex = (typeof window !== 'undefined' && window.AirArenaDamageVfx
+                    && typeof window.AirArenaDamageVfx.wakeHex === 'function')
+                    ? window.AirArenaDamageVfx.wakeHex(hpNow)
+                    : (heavyWake ? 0x6f6a64 : 0xffffff);
+
+                // Dirty-skip during static planning idle when cursor, camera, exhaust gap, and damage band are unchanged.
+                const cam = (typeof camera !== 'undefined' && camera) ? camera : null;
+                let skipStaticRebuild = false;
+                if (!inFlightAnim && !isReplay && cam) {
+                    const cp = cam.position;
+                    const wakeSig = `${uNow.toFixed(4)}|${Math.round(cp.x * 50)},${Math.round(cp.y * 50)},${Math.round(cp.z * 50)}|${hideDist.toFixed(2)}|${wakeWidthMul}|${hex}|${battleLog.length}`;
+                    if (fx._lastWakeSig === wakeSig) {
+                        skipStaticRebuild = true;
+                    } else {
+                        fx._lastWakeSig = wakeSig;
                     }
-                );
-                buildHistoryRibbon(
-                    fx.left, id, uNow,
-                    c.tipWakeTurns, c.vortexPts,
-                    vis.wingTipL, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
-                    { samplesPerTurn: 24 }
-                );
-                buildHistoryRibbon(
-                    fx.right, id, uNow,
-                    c.tipWakeTurns, c.vortexPts,
-                    vis.wingTipR, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
-                    { samplesPerTurn: 24 }
-                );
+                } else {
+                    fx._lastWakeSig = '';
+                }
+
+                if (!skipStaticRebuild) {
+                    const centerIntensityFn = (u) => sampleCenterIntensityAtU(id, u);
+                    const tipIntensityFn = (u) => sampleTipIntensityAtU(id, u, c);
+                    buildHistoryRibbon(
+                        fx.center, id, uNow,
+                        c.centerWakeTurns, c.vortexPts,
+                        centerEmitter, c.centerWakeWidth * 0.5 * wakeWidthMul,
+                        c.centerWakeOpacity, 1.15, centerIntensityFn,
+                        {
+                            hideDist,
+                            featherDist: c.centerWakeFeatherDist,
+                            tailFadeTurns: c.centerWakeTailFadeTurns,
+                            samplesPerTurn: c.centerWakeSamplesPerTurn,
+                            adaptiveFarSamplesPerTurn: 14,
+                            intensityKind: 'center',
+                            cfgRef: c
+                        }
+                    );
+                    buildHistoryRibbon(
+                        fx.left, id, uNow,
+                        c.tipWakeTurns, c.vortexPts,
+                        vis.wingTipL, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
+                        { samplesPerTurn: 24, intensityKind: 'tip', cfgRef: c }
+                    );
+                    buildHistoryRibbon(
+                        fx.right, id, uNow,
+                        c.tipWakeTurns, c.vortexPts,
+                        vis.wingTipR, c.tipWakeWidth * 0.5, c.tipWakeOpacity, 0.95, tipIntensityFn,
+                        { samplesPerTurn: 24, intensityKind: 'tip', cfgRef: c }
+                    );
+                }
                 if (fx.center && fx.center.material && fx.center.material.color) {
-                    const hex = (typeof window !== 'undefined' && window.AirArenaDamageVfx
-                        && typeof window.AirArenaDamageVfx.wakeHex === 'function')
-                        ? window.AirArenaDamageVfx.wakeHex(hpNow)
-                        : (heavyWake ? 0x6f6a64 : 0xffffff);
                     fx.center.material.color.setHex(hex);
                     if (hex !== 0xffffff) {
                         const ashOp = Number(dmg.wakeOpacity);
                         fx.center.material.opacity = Number.isFinite(ashOp) ? ashOp : 0.96;
-                        if (ashFadeTex) {
+                        if (ashFadeTex && fx.center.material.map !== ashFadeTex) {
                             fx.center.material.map = ashFadeTex;
                             fx.center.material.needsUpdate = true;
                         }
@@ -860,6 +1037,30 @@
         delete team.wrapper.userData.condensation;
     }
 
+    function warmup(teamsMap) {
+        if (typeof THREE === 'undefined' || typeof document === 'undefined') return null;
+        ensureSharedMats();
+        const tMap = teamsMap || (typeof teams !== 'undefined' ? teams : null);
+        const meshes = [];
+        if (tMap) {
+            const ids = Object.keys(tMap);
+            for (let i = 0; i < ids.length; i++) {
+                const team = tMap[ids[i]];
+                if (!team || !team.wrapper) continue;
+                const fx = ensureFx(team);
+                if (fx && i === 0) {
+                    if (fx.center) meshes.push(fx.center);
+                    if (fx.fogSprites && fx.fogSprites[0]) meshes.push(fx.fogSprites[0]);
+                }
+                hideAllMeshes(fx);
+            }
+        }
+        return {
+            textures: [vaporTex, wakeFadeTex, ashFadeTex].filter(Boolean),
+            meshes
+        };
+    }
+
     root.updateCondensationVfx = updateCondensationVfx;
     root.disposeTeamCondensation = disposeTeamCondensation;
     root.AirArenaCondensation = {
@@ -879,6 +1080,7 @@
         wakeHeadAlpha,
         wakeTailAlpha,
         centerWakeHideDistance,
+        warmup,
         cfg
     };
 })(typeof window !== 'undefined' ? window : globalThis);
