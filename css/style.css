@@ -2018,6 +2018,89 @@ body:not(:has(#replay-team-roster)) .team-seat-row {
     background: rgba(0, 0, 0, 0.72);
     box-shadow: 0 0 8px rgba(255, 255, 255, 0.2);
 }
+#multi-view-cam-controls {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9105;
+    font-family: 'Courier New', monospace;
+}
+.multi-view-cam-pane {
+    position: fixed;
+    transform: translate(-100%, -100%);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    pointer-events: none;
+}
+.multi-view-cam-pane-btn {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 5px 10px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.03em;
+    color: #f5f0e6;
+    background: rgba(12, 14, 18, 0.82);
+    border: 1px solid rgba(255, 220, 120, 0.55);
+    border-radius: 3px;
+    white-space: nowrap;
+}
+.multi-view-cam-pane.is-open .multi-view-cam-pane-btn,
+.multi-view-cam-pane-btn:hover {
+    background: rgba(28, 24, 12, 0.92);
+    border-color: rgba(255, 220, 120, 0.9);
+}
+.multi-view-cam-pane.faction-red .multi-view-cam-pane-btn {
+    border-color: rgba(255, 102, 136, 0.55);
+}
+.multi-view-cam-pane.faction-blue .multi-view-cam-pane-btn {
+    border-color: rgba(102, 224, 239, 0.55);
+}
+.multi-view-cam-pane-menu {
+    pointer-events: auto;
+    min-width: 168px;
+    max-width: min(240px, 46vw);
+    padding: 8px;
+    background: rgba(8, 10, 14, 0.94);
+    border: 1px solid rgba(255, 220, 120, 0.5);
+    border-radius: 4px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+.multi-view-cam-pane-menu-title {
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: #ffe08a;
+    margin-bottom: 6px;
+}
+.multi-view-cam-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.multi-view-cam-chip {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 3px 8px;
+    font-family: inherit;
+    font-size: 10px;
+    color: #ddd;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 2px;
+}
+.multi-view-cam-chip.is-active {
+    color: #111;
+    background: #ffe08a;
+    border-color: #ffe08a;
+    font-weight: bold;
+}
+.multi-view-cam-chip:hover:not(.is-active) {
+    border-color: rgba(255, 220, 120, 0.7);
+}
 .multi-view-sub {
     font-family: 'Courier New', monospace;
     font-size: 12px;

@@ -1282,6 +1282,14 @@ GameContext.stateMachine = {
 
     commitTurn(log) {
         GameContext.state.battleLog.push(log);
+        // Bake newest (+ previous) wake caches during resolve, before anim frame 0.
+        if (typeof window !== 'undefined'
+            && window.AirArenaCondensation
+            && typeof window.AirArenaCondensation.prebakeWakeCaches === 'function') {
+            try {
+                window.AirArenaCondensation.prebakeWakeCaches({ alsoPrev: true });
+            } catch (e) { /* non-fatal: on-demand bake still works */ }
+        }
         return GameContext.state.battleLog.length;
     },
 

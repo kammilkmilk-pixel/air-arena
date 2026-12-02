@@ -596,6 +596,61 @@
         return rec;
     }
 
+    function aircraftIdsOnTurn(turnLog) {
+        if (!turnLog || typeof turnLog !== 'object') return [];
+        const ids = [];
+        const keys = Object.keys(turnLog);
+        for (let i = 0; i < keys.length; i++) {
+            const id = keys[i];
+            if (id.charAt(0) === '_') continue;
+            const entry = turnLog[id];
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+            if (!Array.isArray(entry.pts) || entry.pts.length < 2) continue;
+            if (!Array.isArray(entry.quats) || entry.quats.length < 2) continue;
+            ids.push(id);
+        }
+        return ids;
+    }
+
+    /**
+     * Eagerly bake `_condWakeCache` for a turn (and previous turn when `hasNext` flips)
+     * so the first anim / replay frame does not pay Bezier+intensity cost mid-frame.
+     * Idempotent: cache hits return immediately.
+     */
+    function prebakeWakeCaches(opts) {
+        if (!Array.isArray(battleLog) || battleLog.length === 0) return { baked: 0, turns: [] };
+        const c = cfg();
+        let tIdx = (opts && Number.isFinite(Number(opts.tIdx)))
+            ? Math.floor(Number(opts.tIdx))
+            : (battleLog.length - 1);
+        tIdx = Math.max(0, Math.min(battleLog.length - 1, tIdx));
+        const alsoPrev = !opts || opts.alsoPrev !== false;
+        const turns = [tIdx];
+        if (alsoPrev && tIdx > 0) turns.push(tIdx - 1);
+        let baked = 0;
+        for (let ti = 0; ti < turns.length; ti++) {
+            const turnLog = battleLog[turns[ti]];
+            const ids = aircraftIdsOnTurn(turnLog);
+            for (let i = 0; i < ids.length; i++) {
+                if (getTurnWakeCache(ids[i], turns[ti], c)) baked += 1;
+            }
+        }
+        return { baked, turns };
+    }
+
+    /** Bake the newest N turns (default 12) — used when entering ACMI with a full log. */
+    function prebakeRecentWakeCaches(windowTurns) {
+        if (!Array.isArray(battleLog) || battleLog.length === 0) return { baked: 0 };
+        const n = Math.max(1, Math.min(16, Number(windowTurns) || 12));
+        const end = battleLog.length - 1;
+        const start = Math.max(0, end - n + 1);
+        let baked = 0;
+        for (let ti = start; ti <= end; ti++) {
+            baked += prebakeWakeCaches({ tIdx: ti, alsoPrev: false }).baked;
+        }
+        return { baked, from: start, to: end };
+    }
+
     const _cachedSampleOut = { centerInt: 1, tipInt: 0 };
     function sampleCachedWakeAtU(id, u, c, outPos, outQuat) {
         if (u < 0 || !Array.isArray(battleLog) || !battleLog.length) return null;
@@ -1082,6 +1137,9 @@
         wakeHeadAlpha,
         wakeTailAlpha,
         centerWakeHideDistance,
+        getTurnWakeCache,
+        prebakeWakeCaches,
+        prebakeRecentWakeCaches,
         warmup,
         cfg
     };

@@ -1046,10 +1046,17 @@ window.startCombatAnimation = function() {
     GameContext.state.animProgress = 0.0;
     GameContext.state._awaitingRadio = false;
     GameContext.state._shakeFiredSteps = Object.create(null);
+    // Idempotent wake prebake (covers guest path / any commit without bake).
+    if (window.AirArenaCondensation && typeof window.AirArenaCondensation.prebakeWakeCaches === 'function') {
+        try { window.AirArenaCondensation.prebakeWakeCaches({ alsoPrev: true }); } catch (e) { /* ignore */ }
+    }
     GameContext.setAnimating(true);
     // Human matches: restore remembered multi-view only while combat plays.
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.restoreCombatSplit === 'function') {
         window.AirArenaMultiView.restoreCombatSplit();
+    }
+    if (window.AirArenaMultiView && typeof window.AirArenaMultiView.rerollAutoPaneCameras === 'function') {
+        window.AirArenaMultiView.rerollAutoPaneCameras();
     }
 
     let btnExit = document.getElementById('btn-rep-exit');
@@ -1468,6 +1475,16 @@ function enterReplayMode() {
             labels.innerHTML = '';
             labels.style.display = 'none';
         }
+        // Replay animate path returns before MultiView.syncOverlayLabels — clear cam picker here.
+        if (window.AirArenaMultiView && typeof window.AirArenaMultiView.syncCamControls === 'function') {
+            try { window.AirArenaMultiView.syncCamControls(true); } catch (e) { /* ignore */ }
+        } else {
+            const camCtl = document.getElementById('multi-view-cam-controls');
+            if (camCtl) {
+                camCtl.innerHTML = '';
+                camCtl.style.display = 'none';
+            }
+        }
         if (Array.isArray(battleLog)) {
             battleLog.forEach((lg) => {
                 if (!lg || !Array.isArray(lg.vfxTriggers)) return;
@@ -1479,6 +1496,10 @@ function enterReplayMode() {
                 typeof camera !== 'undefined' ? camera : null,
                 typeof controls !== 'undefined' ? controls : null
             );
+        }
+        // Prebake up to 12-turn wake window so first ACMI frame is not a bake spike.
+        if (window.AirArenaCondensation && typeof window.AirArenaCondensation.prebakeRecentWakeCaches === 'function') {
+            try { window.AirArenaCondensation.prebakeRecentWakeCaches(12); } catch (e) { /* ignore */ }
         }
         if (typeof window.uiHidePhaseBanner === 'function') window.uiHidePhaseBanner();
         if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
@@ -1559,6 +1580,9 @@ function exitReplayMode() {
             typeof camera !== 'undefined' ? camera : null,
             typeof controls !== 'undefined' ? controls : null
         );
+    }
+    if (window.AirArenaMultiView && typeof window.AirArenaMultiView.syncOverlayLabels === 'function') {
+        try { window.AirArenaMultiView.syncOverlayLabels(); } catch (e) { /* ignore */ }
     }
     
     const currentTeam = GameContext.getActiveTeamId();

@@ -5,6 +5,32 @@
     const MAX_PANES = 4;
     const camerasByTeam = Object.create(null);
 
+    /** Live split pane camera archetypes (not ACMI director). */
+    const PANE_CAM_MODES = ['auto', 'chase', 'chase_cinematic', 'over_shoulder', 'flyby_hero'];
+    const PANE_CAM_LABELS = {
+        auto: '隨機',
+        chase: '尾隨',
+        chase_cinematic: '尾隨（電影）',
+        over_shoulder: '越肩',
+        flyby_hero: '機側'
+    };
+    const PANE_CAM_AUTO_POOL = ['chase_cinematic', 'over_shoulder', 'flyby_hero'];
+    /** Random (auto) keeps one effective angle for this many combat turns. */
+    const PANE_CAM_AUTO_HOLD_MIN = 4;
+    const PANE_CAM_AUTO_HOLD_MAX = 7;
+
+    const _paneFwd = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneRight = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneCam = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneTgt = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneAim = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneAxis = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneSide = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    /** Which pane's local cam menu is open (null = none). */
+    let _openPaneCamId = null;
+    let _camControlsBound = false;
+    let _camControlsSig = '';
+
     function state() {
         return (typeof GameContext !== 'undefined' && GameContext.state) ? GameContext.state : null;
     }
@@ -16,7 +42,141 @@
         if (!Array.isArray(st.viewPaneIdsSaved)) {
             st.viewPaneIdsSaved = st.viewPaneIds.slice();
         }
+        if (!st.viewPaneCamModes || typeof st.viewPaneCamModes !== 'object') {
+            st.viewPaneCamModes = Object.create(null);
+        }
+        if (!st.viewPaneCamAutoPick || typeof st.viewPaneCamAutoPick !== 'object') {
+            st.viewPaneCamAutoPick = Object.create(null);
+        }
+        if (!st.viewPaneCamAutoHold || typeof st.viewPaneCamAutoHold !== 'object') {
+            st.viewPaneCamAutoHold = Object.create(null);
+        }
         return st;
+    }
+
+    function normalizePaneCamMode(mode) {
+        const m = String(mode || 'chase');
+        return PANE_CAM_MODES.indexOf(m) >= 0 ? m : 'chase';
+    }
+
+    function rollAutoHoldTurns() {
+        const span = PANE_CAM_AUTO_HOLD_MAX - PANE_CAM_AUTO_HOLD_MIN + 1;
+        return PANE_CAM_AUTO_HOLD_MIN + Math.floor(Math.random() * span);
+    }
+
+    function pickAutoPaneCam(prev) {
+        if (PANE_CAM_AUTO_POOL.length <= 1) return PANE_CAM_AUTO_POOL[0] || 'chase_cinematic';
+        let next = PANE_CAM_AUTO_POOL[Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)];
+        // Prefer a different angle when rotating after a hold.
+        if (prev && PANE_CAM_AUTO_POOL.indexOf(prev) >= 0 && PANE_CAM_AUTO_POOL.length > 1) {
+            let guard = 0;
+            while (next === prev && guard < 6) {
+                next = PANE_CAM_AUTO_POOL[Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)];
+                guard += 1;
+            }
+        }
+        return next;
+    }
+
+    function getPaneCamMode(teamId) {
+        const st = ensureState();
+        if (!st || !teamId) return 'chase';
+        return normalizePaneCamMode(st.viewPaneCamModes[teamId]);
+    }
+
+    function getPaneCamAutoHold(teamId) {
+        const st = ensureState();
+        if (!st || !teamId) return 0;
+        const n = Number(st.viewPaneCamAutoHold[teamId]);
+        return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+    }
+
+    function setPaneCamMode(teamId, mode) {
+        const st = ensureState();
+        if (!st || !teamId) return 'chase';
+        const next = normalizePaneCamMode(mode);
+        st.viewPaneCamModes[teamId] = next;
+        if (next === 'auto') {
+            st.viewPaneCamAutoPick[teamId] = pickAutoPaneCam(st.viewPaneCamAutoPick[teamId]);
+            st.viewPaneCamAutoHold[teamId] = rollAutoHoldTurns();
+        } else {
+            delete st.viewPaneCamAutoHold[teamId];
+        }
+        syncOverlayLabels();
+        syncCamControls(true);
+        return next;
+    }
+
+    function cyclePaneCamMode(teamId) {
+        const cur = getPaneCamMode(teamId);
+        const idx = PANE_CAM_MODES.indexOf(cur);
+        const next = PANE_CAM_MODES[(idx + 1) % PANE_CAM_MODES.length];
+        return setPaneCamMode(teamId, next);
+    }
+
+    function resolveEffectivePaneCamMode(teamId) {
+        const mode = getPaneCamMode(teamId);
+        if (mode !== 'auto') return mode;
+        const st = ensureState();
+        if (!st) return 'chase_cinematic';
+        let pick = st.viewPaneCamAutoPick[teamId];
+        if (PANE_CAM_AUTO_POOL.indexOf(pick) < 0) {
+            pick = pickAutoPaneCam(null);
+            st.viewPaneCamAutoPick[teamId] = pick;
+            if (!(Number(st.viewPaneCamAutoHold[teamId]) > 0)) {
+                st.viewPaneCamAutoHold[teamId] = rollAutoHoldTurns();
+            }
+        }
+        return pick;
+    }
+
+    /**
+     * Tick auto (random) pane cameras once per combat turn.
+     * Effective angle holds for 4–7 turns, then rotates.
+     */
+    function rerollAutoPaneCameras() {
+        const st = ensureState();
+        if (!st) return;
+        const ids = getOpenIds();
+        let changed = false;
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i];
+            if (getPaneCamMode(id) !== 'auto') continue;
+            let hold = Number(st.viewPaneCamAutoHold[id]);
+            if (!Number.isFinite(hold) || hold <= 0) {
+                // First tick or missing hold: seed without forcing a new angle yet.
+                if (PANE_CAM_AUTO_POOL.indexOf(st.viewPaneCamAutoPick[id]) < 0) {
+                    st.viewPaneCamAutoPick[id] = pickAutoPaneCam(null);
+                    changed = true;
+                }
+                st.viewPaneCamAutoHold[id] = rollAutoHoldTurns();
+                continue;
+            }
+            hold -= 1;
+            if (hold <= 0) {
+                const prev = st.viewPaneCamAutoPick[id];
+                st.viewPaneCamAutoPick[id] = pickAutoPaneCam(prev);
+                st.viewPaneCamAutoHold[id] = rollAutoHoldTurns();
+                changed = true;
+            } else {
+                st.viewPaneCamAutoHold[id] = hold;
+            }
+        }
+        if (changed) syncCamControls(true);
+        else syncCamControls(false);
+    }
+
+    function paneCamLabel(mode) {
+        const m = normalizePaneCamMode(mode);
+        return PANE_CAM_LABELS[m] || m;
+    }
+
+    function paneCamBtnText(teamId) {
+        const mode = getPaneCamMode(teamId);
+        if (mode === 'auto') {
+            return `鏡頭·${paneCamLabel(mode)}→${paneCamLabel(resolveEffectivePaneCamMode(teamId))}`;
+        }
+        return `鏡頭·${paneCamLabel(mode)}`;
     }
 
     function liveTeam(teamId) {
@@ -519,20 +679,100 @@
             : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
     }
 
+    /**
+     * Live split pose for a pane mode. Returns { camPos, targetPos } (THREE.Vector3).
+     * chase → existing getAircraftChaseCamPose; other modes mirror ACMI archetypes.
+     */
+    function computeLivePanePose(host, mode, lookTeam) {
+        if (!host || !host.wrapper || !_paneFwd) return null;
+        const effective = normalizePaneCamMode(mode === 'auto' ? 'chase_cinematic' : mode);
+        if (effective === 'chase' && typeof getAircraftChaseCamPose === 'function') {
+            return getAircraftChaseCamPose(host, lookTeam);
+        }
+
+        const pos = host.wrapper.position;
+        const quat = host.wrapper.quaternion;
+        _paneFwd.set(0, 0, 1).applyQuaternion(quat).normalize();
+        _paneRight.set(1, 0, 0).applyQuaternion(quat).normalize();
+
+        if (effective === 'over_shoulder') {
+            let aimX; let aimY; let aimZ;
+            if (lookTeam && lookTeam.wrapper) {
+                aimX = lookTeam.wrapper.position.x;
+                aimY = lookTeam.wrapper.position.y;
+                aimZ = lookTeam.wrapper.position.z;
+            } else {
+                aimX = pos.x + _paneFwd.x * 40;
+                aimY = pos.y + _paneFwd.y * 40;
+                aimZ = pos.z + _paneFwd.z * 40;
+            }
+            _paneAim.set(aimX - pos.x, aimY - pos.y, aimZ - pos.z);
+            if (_paneAim.lengthSq() < 1e-4) _paneAim.copy(_paneFwd);
+            else _paneAim.normalize();
+            _paneAxis.set(0, 1, 0);
+            _paneSide.crossVectors(_paneAxis, _paneAim);
+            if (_paneSide.lengthSq() < 1e-4) _paneSide.copy(_paneRight);
+            else _paneSide.normalize();
+            _paneCam.set(
+                pos.x - _paneAim.x * 7.2 + _paneSide.x * 1.8,
+                pos.y - _paneAim.y * 7.2 + 1.9,
+                pos.z - _paneAim.z * 7.2 + _paneSide.z * 1.8
+            );
+            _paneTgt.set(
+                pos.x * 0.35 + aimX * 0.65,
+                pos.y * 0.35 + aimY * 0.65 - 0.55,
+                pos.z * 0.35 + aimZ * 0.65
+            );
+            // Scratch vectors — caller must copy immediately (syncCameraToTeam does).
+            return { camPos: _paneCam, targetPos: _paneTgt };
+        }
+
+        if (effective === 'flyby_hero') {
+            if (host._paneCamSideSign !== 1 && host._paneCamSideSign !== -1) {
+                host._paneCamSideSign = (Math.random() < 0.5) ? 1 : -1;
+            }
+            const sideSign = host._paneCamSideSign;
+            const lead = 2.5;
+            _paneCam.set(
+                pos.x + _paneFwd.x * lead + _paneRight.x * (7.2 * sideSign),
+                pos.y + _paneFwd.y * lead + 2.4,
+                pos.z + _paneFwd.z * lead + _paneRight.z * (7.2 * sideSign)
+            );
+            _paneTgt.copy(pos);
+            return { camPos: _paneCam, targetPos: _paneTgt };
+        }
+
+        // chase_cinematic (default / auto fallback): 3/4 tail chase
+        const swing = 1.4;
+        _paneCam.set(
+            pos.x - _paneFwd.x * 8.6 + _paneRight.x * swing,
+            pos.y - _paneFwd.y * 8.6 + 2.5,
+            pos.z - _paneFwd.z * 8.6 + _paneRight.z * swing
+        );
+        _paneTgt.set(
+            pos.x + _paneFwd.x * 3.5,
+            pos.y + _paneFwd.y * 3.5 + 0.5,
+            pos.z + _paneFwd.z * 3.5
+        );
+        return { camPos: _paneCam, targetPos: _paneTgt };
+    }
+
     function syncCameraToTeam(cam, teamId) {
-        if (!cam || typeof getAircraftChaseCamPose !== 'function') return;
+        if (!cam) return null;
         const host = liveTeam(teamId) || (GameContext.getTeam && GameContext.getTeam(teamId));
-        if (!host || !host.wrapper) return;
+        if (!host || !host.wrapper) return null;
         const look = (typeof resolveChaseLookTeam === 'function') ? resolveChaseLookTeam(host) : null;
-        const pose = getAircraftChaseCamPose(host, look);
+        const effective = resolveEffectivePaneCamMode(teamId);
+        const pose = computeLivePanePose(host, effective, look);
+        if (!pose) return null;
         cam.position.copy(pose.camPos);
         cam.lookAt(pose.targetPos);
         cam.updateMatrixWorld();
+        return pose;
     }
 
     function updateCameras() {
         const ids = getOpenIds();
-        const st = ensureState();
         const activeId = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || null;
         // Single pane: keep OrbitControls ownership on global camera.
         if (ids.length <= 1) {
@@ -540,14 +780,9 @@
             if (id && typeof camera !== 'undefined' && camera) {
                 // During multi→single handoff, snap chase once if soft-follow idle.
                 if (GameContext.isAnimating && GameContext.isAnimating()) {
-                    syncCameraToTeam(camera, id);
-                    if (typeof controls !== 'undefined' && controls) {
-                        const host = liveTeam(id);
-                        if (host && host.wrapper && typeof getAircraftChaseCamPose === 'function') {
-                            const look = resolveChaseLookTeam(host);
-                            const pose = getAircraftChaseCamPose(host, look);
-                            controls.target.copy(pose.targetPos);
-                        }
+                    const pose = syncCameraToTeam(camera, id);
+                    if (pose && typeof controls !== 'undefined' && controls) {
+                        controls.target.copy(pose.targetPos);
                     }
                 }
             }
@@ -555,19 +790,14 @@
         }
         ids.forEach((id) => {
             const cam = getOrCreateCamera(id);
-            syncCameraToTeam(cam, id);
+            const pose = syncCameraToTeam(cam, id);
             // Keep main camera aligned with active pane for HUD/billboards/picking.
             if (id === activeId && typeof camera !== 'undefined' && camera) {
                 camera.position.copy(cam.position);
                 camera.quaternion.copy(cam.quaternion);
                 camera.aspect = cam.aspect;
-                if (typeof controls !== 'undefined' && controls) {
-                    const host = liveTeam(id);
-                    if (host && host.wrapper && typeof getAircraftChaseCamPose === 'function') {
-                        const look = resolveChaseLookTeam(host);
-                        const pose = getAircraftChaseCamPose(host, look);
-                        controls.target.copy(pose.targetPos);
-                    }
+                if (pose && typeof controls !== 'undefined' && controls) {
+                    controls.target.copy(pose.targetPos);
                 }
             }
         });
@@ -685,6 +915,134 @@
         if (radioHud) radioHud.classList.toggle('is-split-paned', !!split);
     }
 
+    function ensureCamControlsRoot() {
+        let rootEl = document.getElementById('multi-view-cam-controls');
+        if (!rootEl) {
+            rootEl = document.createElement('div');
+            rootEl.id = 'multi-view-cam-controls';
+            rootEl.className = 'multi-view-cam-controls';
+            document.body.appendChild(rootEl);
+        }
+        if (!_camControlsBound) {
+            _camControlsBound = true;
+            rootEl.addEventListener('click', (ev) => {
+                const t = ev.target;
+                if (!t || !t.closest) return;
+                const toggle = t.closest('[data-pane-cam-toggle]');
+                if (toggle) {
+                    const id = toggle.getAttribute('data-pane-cam-toggle');
+                    _openPaneCamId = (_openPaneCamId === id) ? null : id;
+                    syncCamControls(true);
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    return;
+                }
+                const modeBtn = t.closest('[data-pane-cam-set]');
+                if (modeBtn) {
+                    const id = modeBtn.getAttribute('data-pane-id');
+                    const mode = modeBtn.getAttribute('data-pane-cam-set');
+                    if (id && mode) {
+                        _openPaneCamId = id;
+                        setPaneCamMode(id, mode);
+                    }
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                }
+            });
+            // Close open pane menu on outside click (capture so HUD clicks still work).
+            document.addEventListener('mousedown', (ev) => {
+                if (!_openPaneCamId) return;
+                const root = document.getElementById('multi-view-cam-controls');
+                if (root && root.contains(ev.target)) return;
+                _openPaneCamId = null;
+                syncCamControls(true);
+            }, true);
+        }
+        return rootEl;
+    }
+
+    function buildPaneCamMenuHtml(teamId) {
+        const mode = getPaneCamMode(teamId);
+        const chips = PANE_CAM_MODES.map((m) => {
+            const active = mode === m ? ' is-active' : '';
+            return `<button type="button" class="multi-view-cam-chip${active}" data-pane-id="${escHtml(teamId)}" data-pane-cam-set="${m}">${escHtml(paneCamLabel(m))}</button>`;
+        }).join('');
+        return [
+            `<div class="multi-view-cam-pane-menu" data-pane-cam-menu="${escHtml(teamId)}">`,
+            `<div class="multi-view-cam-pane-menu-title">顯示／選擇</div>`,
+            `<div class="multi-view-cam-chips">${chips}</div>`,
+            `</div>`
+        ].join('');
+    }
+
+    /**
+     * Per-pane BR camera button + local popover.
+     * Structure only rebuilds when pane set / open menu changes — never every frame —
+     * so chip clicks are not destroyed by the animate loop.
+     */
+    function syncCamControls(forceRebuild) {
+        const rootEl = ensureCamControlsRoot();
+        const ids = displayPaneIds();
+        const replay = typeof GameContext !== 'undefined'
+            && GameContext.isReplayMode
+            && GameContext.isReplayMode();
+        // Live-split picker only — hide during ACMI replay (director owns the angle).
+        if (replay || ids.length <= 1) {
+            _openPaneCamId = null;
+            _camControlsSig = '';
+            rootEl.style.display = 'none';
+            rootEl.innerHTML = '';
+            return;
+        }
+        if (_openPaneCamId && ids.indexOf(_openPaneCamId) < 0) _openPaneCamId = null;
+        rootEl.style.display = 'block';
+        const bounds = canvasBounds();
+        const rects = layoutRectsForIds(ids, bounds.width, bounds.height);
+        const sig = ids.join('|') + '::' + (_openPaneCamId || '');
+        if (forceRebuild || sig !== _camControlsSig) {
+            _camControlsSig = sig;
+            rootEl.innerHTML = ids.map((id, i) => {
+                const r = rects[i];
+                if (!r) return '';
+                const faction = factionOf(id);
+                const open = _openPaneCamId === id;
+                const left = Math.round(bounds.left + r.x + r.width - 8);
+                const top = Math.round(bounds.top + r.y + r.height - 8);
+                const menu = open ? buildPaneCamMenuHtml(id) : '';
+                return [
+                    `<div class="multi-view-cam-pane faction-${faction}${open ? ' is-open' : ''}" data-pane-cam-wrap="${escHtml(id)}" style="left:${left}px;top:${top}px">`,
+                    menu,
+                    `<button type="button" class="multi-view-cam-pane-btn" data-pane-cam-toggle="${escHtml(id)}"`,
+                    ` title="顯示／選擇此分屏鏡頭" aria-expanded="${open ? 'true' : 'false'}">${escHtml(paneCamBtnText(id))}</button>`,
+                    `</div>`
+                ].join('');
+            }).join('');
+            return;
+        }
+        // Soft update: positions + labels + chip active state (no DOM destroy).
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i];
+            const r = rects[i];
+            if (!r) continue;
+            const wrap = rootEl.querySelector(`[data-pane-cam-wrap="${id}"]`);
+            if (!wrap) continue;
+            wrap.style.left = Math.round(bounds.left + r.x + r.width - 8) + 'px';
+            wrap.style.top = Math.round(bounds.top + r.y + r.height - 8) + 'px';
+            const btn = wrap.querySelector('.multi-view-cam-pane-btn');
+            if (btn) {
+                const nextText = paneCamBtnText(id);
+                if (btn.textContent !== nextText) btn.textContent = nextText;
+            }
+            const mode = getPaneCamMode(id);
+            const chips = wrap.querySelectorAll('[data-pane-cam-set]');
+            for (let c = 0; c < chips.length; c++) {
+                const chip = chips[c];
+                const m = chip.getAttribute('data-pane-cam-set');
+                chip.classList.toggle('is-active', m === mode);
+            }
+        }
+    }
+
     function syncOverlayLabels() {
         let rootEl = document.getElementById('multi-view-labels');
         if (!rootEl) {
@@ -695,6 +1053,7 @@
         }
         const ids = displayPaneIds();
         setSplitRadioHud(ids.length > 1);
+        syncCamControls(false);
         if (ids.length <= 1) {
             rootEl.innerHTML = '';
             rootEl.style.display = 'none';
@@ -839,6 +1198,17 @@
         applyCameraShake,
         triggerViewCameraShake,
         layoutRects,
-        cameraForClient
+        cameraForClient,
+        getPaneCamMode,
+        setPaneCamMode,
+        cyclePaneCamMode,
+        resolveEffectivePaneCamMode,
+        getPaneCamAutoHold,
+        rerollAutoPaneCameras,
+        paneCamModes: PANE_CAM_MODES.slice(),
+        paneCamAutoHoldMin: PANE_CAM_AUTO_HOLD_MIN,
+        paneCamAutoHoldMax: PANE_CAM_AUTO_HOLD_MAX,
+        paneCamLabel,
+        syncCamControls
     };
 })(window);

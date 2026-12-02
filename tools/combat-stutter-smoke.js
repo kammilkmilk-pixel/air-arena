@@ -320,6 +320,8 @@ const condSrc = readRel('js/view/condensation-vfx.js');
 assert.ok(/fx\.center\.material\.map\s*!==\s*ashFadeTex/.test(condSrc),
     'condensation-vfx guards ashFadeTex assignment so heavy damage does not set material.needsUpdate every frame');
 assert.ok(/_condWakeCache/.test(condSrc), 'condensation-vfx caches per-turn wake samples');
+assert.ok(/function prebakeWakeCaches/.test(condSrc) && /prebakeRecentWakeCaches/.test(condSrc),
+    'condensation-vfx exposes eager wake-cache prebake helpers');
 assert.ok(/_lastWakeSig/.test(condSrc), 'condensation-vfx skips redundant static planning wake rebuilds');
 assert.ok(/evalFlightPathPosAcrossTurns\(battleLog,\s*u,\s*0\.08,\s*outPos,\s*id\)/.test(condSrc),
     'condensation-vfx preserves cross-turn Bezier flight path sampling');
@@ -350,6 +352,14 @@ assert.ok(/hideWakesInSplit:\s*false/.test(cfgSrc), 'config keeps MultiView cond
 
 const gameSrc = readRel('js/game.js');
 assert.ok(/warmupCombatVfxAndShaders\(\)/.test(gameSrc), 'game.js calls warmupCombatVfxAndShaders during checkInit');
+assert.ok(/prebakeWakeCaches\(\{\s*alsoPrev:\s*true\s*\}\)/.test(gameSrc),
+    'startCombatAnimation prebakes newest (+ previous) wake caches before anim');
+assert.ok(/prebakeRecentWakeCaches\(12\)/.test(gameSrc),
+    'enterReplayMode prebakes up to 12-turn wake window');
+
+const smSrc = readRel('js/core/state-machine.js');
+assert.ok(/prebakeWakeCaches\(\{\s*alsoPrev:\s*true\s*\}\)/.test(smSrc),
+    'commitTurn prebakes wake caches during resolve (before anim frame 0)');
 
 console.log(
     `[combat-stutter-smoke] PASS — BVH parity (${hitCount}/300 hits exact, 4800 tris: ` +
