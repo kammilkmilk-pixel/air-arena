@@ -1581,6 +1581,9 @@ function exitReplayMode() {
             typeof controls !== 'undefined' ? controls : null
         );
     }
+    if (window.AirArenaMultiView && typeof window.AirArenaMultiView.syncOverlayLabels === 'function') {
+        try { window.AirArenaMultiView.syncOverlayLabels(); } catch (e) { /* ignore */ }
+    }
     
     const currentTeam = GameContext.getActiveTeamId();
     if (GameContext.getTeam(currentTeam)) GameContext.callService('updateTacticalPreview', GameContext.getTeam(currentTeam));

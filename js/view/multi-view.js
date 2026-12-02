@@ -723,7 +723,8 @@
                 pos.y * 0.35 + aimY * 0.65 - 0.55,
                 pos.z * 0.35 + aimZ * 0.65
             );
-            return { camPos: _paneCam.clone(), targetPos: _paneTgt.clone() };
+            // Scratch vectors — caller must copy immediately (syncCameraToTeam does).
+            return { camPos: _paneCam, targetPos: _paneTgt };
         }
 
         if (effective === 'flyby_hero') {
@@ -738,7 +739,7 @@
                 pos.z + _paneFwd.z * lead + _paneRight.z * (7.2 * sideSign)
             );
             _paneTgt.copy(pos);
-            return { camPos: _paneCam.clone(), targetPos: _paneTgt.clone() };
+            return { camPos: _paneCam, targetPos: _paneTgt };
         }
 
         // chase_cinematic (default / auto fallback): 3/4 tail chase
@@ -753,7 +754,7 @@
             pos.y + _paneFwd.y * 3.5 + 0.5,
             pos.z + _paneFwd.z * 3.5
         );
-        return { camPos: _paneCam.clone(), targetPos: _paneTgt.clone() };
+        return { camPos: _paneCam, targetPos: _paneTgt };
     }
 
     function syncCameraToTeam(cam, teamId) {
