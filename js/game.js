@@ -1055,6 +1055,9 @@ window.startCombatAnimation = function() {
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.restoreCombatSplit === 'function') {
         window.AirArenaMultiView.restoreCombatSplit();
     }
+    if (window.AirArenaMultiView && typeof window.AirArenaMultiView.rerollAutoPaneCameras === 'function') {
+        window.AirArenaMultiView.rerollAutoPaneCameras();
+    }
 
     let btnExit = document.getElementById('btn-rep-exit');
     if (btnExit) btnExit.style.display = 'none';

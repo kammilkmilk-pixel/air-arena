@@ -5,6 +5,27 @@
     const MAX_PANES = 4;
     const camerasByTeam = Object.create(null);
 
+    /** Live split pane camera archetypes (not ACMI director). */
+    const PANE_CAM_MODES = ['auto', 'chase', 'chase_cinematic', 'over_shoulder', 'flyby_hero'];
+    const PANE_CAM_LABELS = {
+        auto: '隨機',
+        chase: '尾隨',
+        chase_cinematic: '尾隨（電影）',
+        over_shoulder: '越肩',
+        flyby_hero: '機側'
+    };
+    const PANE_CAM_AUTO_POOL = ['chase_cinematic', 'over_shoulder', 'flyby_hero'];
+
+    const _paneFwd = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneRight = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneCam = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneTgt = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneAim = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneAxis = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    const _paneSide = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
+    let _pickerOpen = false;
+    let _pickerBound = false;
+
     function state() {
         return (typeof GameContext !== 'undefined' && GameContext.state) ? GameContext.state : null;
     }
@@ -16,7 +37,79 @@
         if (!Array.isArray(st.viewPaneIdsSaved)) {
             st.viewPaneIdsSaved = st.viewPaneIds.slice();
         }
+        if (!st.viewPaneCamModes || typeof st.viewPaneCamModes !== 'object') {
+            st.viewPaneCamModes = Object.create(null);
+        }
+        if (!st.viewPaneCamAutoPick || typeof st.viewPaneCamAutoPick !== 'object') {
+            st.viewPaneCamAutoPick = Object.create(null);
+        }
         return st;
+    }
+
+    function normalizePaneCamMode(mode) {
+        const m = String(mode || 'chase');
+        return PANE_CAM_MODES.indexOf(m) >= 0 ? m : 'chase';
+    }
+
+    function getPaneCamMode(teamId) {
+        const st = ensureState();
+        if (!st || !teamId) return 'chase';
+        return normalizePaneCamMode(st.viewPaneCamModes[teamId]);
+    }
+
+    function setPaneCamMode(teamId, mode) {
+        const st = ensureState();
+        if (!st || !teamId) return 'chase';
+        const next = normalizePaneCamMode(mode);
+        st.viewPaneCamModes[teamId] = next;
+        if (next === 'auto') {
+            st.viewPaneCamAutoPick[teamId] = PANE_CAM_AUTO_POOL[
+                Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)
+            ];
+        }
+        syncOverlayLabels();
+        syncCamPicker();
+        return next;
+    }
+
+    function cyclePaneCamMode(teamId) {
+        const cur = getPaneCamMode(teamId);
+        const idx = PANE_CAM_MODES.indexOf(cur);
+        const next = PANE_CAM_MODES[(idx + 1) % PANE_CAM_MODES.length];
+        return setPaneCamMode(teamId, next);
+    }
+
+    function resolveEffectivePaneCamMode(teamId) {
+        const mode = getPaneCamMode(teamId);
+        if (mode !== 'auto') return mode;
+        const st = ensureState();
+        if (!st) return 'chase_cinematic';
+        let pick = st.viewPaneCamAutoPick[teamId];
+        if (PANE_CAM_AUTO_POOL.indexOf(pick) < 0) {
+            pick = PANE_CAM_AUTO_POOL[Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)];
+            st.viewPaneCamAutoPick[teamId] = pick;
+        }
+        return pick;
+    }
+
+    /** Re-roll auto picks (call when a new combat turn starts). */
+    function rerollAutoPaneCameras() {
+        const st = ensureState();
+        if (!st) return;
+        const ids = getOpenIds();
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i];
+            if (getPaneCamMode(id) !== 'auto') continue;
+            st.viewPaneCamAutoPick[id] = PANE_CAM_AUTO_POOL[
+                Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)
+            ];
+        }
+        syncCamPicker();
+    }
+
+    function paneCamLabel(mode) {
+        const m = normalizePaneCamMode(mode);
+        return PANE_CAM_LABELS[m] || m;
     }
 
     function liveTeam(teamId) {
@@ -519,20 +612,99 @@
             : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
     }
 
+    /**
+     * Live split pose for a pane mode. Returns { camPos, targetPos } (THREE.Vector3).
+     * chase → existing getAircraftChaseCamPose; other modes mirror ACMI archetypes.
+     */
+    function computeLivePanePose(host, mode, lookTeam) {
+        if (!host || !host.wrapper || !_paneFwd) return null;
+        const effective = normalizePaneCamMode(mode === 'auto' ? 'chase_cinematic' : mode);
+        if (effective === 'chase' && typeof getAircraftChaseCamPose === 'function') {
+            return getAircraftChaseCamPose(host, lookTeam);
+        }
+
+        const pos = host.wrapper.position;
+        const quat = host.wrapper.quaternion;
+        _paneFwd.set(0, 0, 1).applyQuaternion(quat).normalize();
+        _paneRight.set(1, 0, 0).applyQuaternion(quat).normalize();
+
+        if (effective === 'over_shoulder') {
+            let aimX; let aimY; let aimZ;
+            if (lookTeam && lookTeam.wrapper) {
+                aimX = lookTeam.wrapper.position.x;
+                aimY = lookTeam.wrapper.position.y;
+                aimZ = lookTeam.wrapper.position.z;
+            } else {
+                aimX = pos.x + _paneFwd.x * 40;
+                aimY = pos.y + _paneFwd.y * 40;
+                aimZ = pos.z + _paneFwd.z * 40;
+            }
+            _paneAim.set(aimX - pos.x, aimY - pos.y, aimZ - pos.z);
+            if (_paneAim.lengthSq() < 1e-4) _paneAim.copy(_paneFwd);
+            else _paneAim.normalize();
+            _paneAxis.set(0, 1, 0);
+            _paneSide.crossVectors(_paneAxis, _paneAim);
+            if (_paneSide.lengthSq() < 1e-4) _paneSide.copy(_paneRight);
+            else _paneSide.normalize();
+            _paneCam.set(
+                pos.x - _paneAim.x * 7.2 + _paneSide.x * 1.8,
+                pos.y - _paneAim.y * 7.2 + 1.9,
+                pos.z - _paneAim.z * 7.2 + _paneSide.z * 1.8
+            );
+            _paneTgt.set(
+                pos.x * 0.35 + aimX * 0.65,
+                pos.y * 0.35 + aimY * 0.65 - 0.55,
+                pos.z * 0.35 + aimZ * 0.65
+            );
+            return { camPos: _paneCam.clone(), targetPos: _paneTgt.clone() };
+        }
+
+        if (effective === 'flyby_hero') {
+            if (host._paneCamSideSign !== 1 && host._paneCamSideSign !== -1) {
+                host._paneCamSideSign = (Math.random() < 0.5) ? 1 : -1;
+            }
+            const sideSign = host._paneCamSideSign;
+            const lead = 2.5;
+            _paneCam.set(
+                pos.x + _paneFwd.x * lead + _paneRight.x * (7.2 * sideSign),
+                pos.y + _paneFwd.y * lead + 2.4,
+                pos.z + _paneFwd.z * lead + _paneRight.z * (7.2 * sideSign)
+            );
+            _paneTgt.copy(pos);
+            return { camPos: _paneCam.clone(), targetPos: _paneTgt.clone() };
+        }
+
+        // chase_cinematic (default / auto fallback): 3/4 tail chase
+        const swing = 1.4;
+        _paneCam.set(
+            pos.x - _paneFwd.x * 8.6 + _paneRight.x * swing,
+            pos.y - _paneFwd.y * 8.6 + 2.5,
+            pos.z - _paneFwd.z * 8.6 + _paneRight.z * swing
+        );
+        _paneTgt.set(
+            pos.x + _paneFwd.x * 3.5,
+            pos.y + _paneFwd.y * 3.5 + 0.5,
+            pos.z + _paneFwd.z * 3.5
+        );
+        return { camPos: _paneCam.clone(), targetPos: _paneTgt.clone() };
+    }
+
     function syncCameraToTeam(cam, teamId) {
-        if (!cam || typeof getAircraftChaseCamPose !== 'function') return;
+        if (!cam) return null;
         const host = liveTeam(teamId) || (GameContext.getTeam && GameContext.getTeam(teamId));
-        if (!host || !host.wrapper) return;
+        if (!host || !host.wrapper) return null;
         const look = (typeof resolveChaseLookTeam === 'function') ? resolveChaseLookTeam(host) : null;
-        const pose = getAircraftChaseCamPose(host, look);
+        const effective = resolveEffectivePaneCamMode(teamId);
+        const pose = computeLivePanePose(host, effective, look);
+        if (!pose) return null;
         cam.position.copy(pose.camPos);
         cam.lookAt(pose.targetPos);
         cam.updateMatrixWorld();
+        return pose;
     }
 
     function updateCameras() {
         const ids = getOpenIds();
-        const st = ensureState();
         const activeId = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || null;
         // Single pane: keep OrbitControls ownership on global camera.
         if (ids.length <= 1) {
@@ -540,14 +712,9 @@
             if (id && typeof camera !== 'undefined' && camera) {
                 // During multi→single handoff, snap chase once if soft-follow idle.
                 if (GameContext.isAnimating && GameContext.isAnimating()) {
-                    syncCameraToTeam(camera, id);
-                    if (typeof controls !== 'undefined' && controls) {
-                        const host = liveTeam(id);
-                        if (host && host.wrapper && typeof getAircraftChaseCamPose === 'function') {
-                            const look = resolveChaseLookTeam(host);
-                            const pose = getAircraftChaseCamPose(host, look);
-                            controls.target.copy(pose.targetPos);
-                        }
+                    const pose = syncCameraToTeam(camera, id);
+                    if (pose && typeof controls !== 'undefined' && controls) {
+                        controls.target.copy(pose.targetPos);
                     }
                 }
             }
@@ -555,19 +722,14 @@
         }
         ids.forEach((id) => {
             const cam = getOrCreateCamera(id);
-            syncCameraToTeam(cam, id);
+            const pose = syncCameraToTeam(cam, id);
             // Keep main camera aligned with active pane for HUD/billboards/picking.
             if (id === activeId && typeof camera !== 'undefined' && camera) {
                 camera.position.copy(cam.position);
                 camera.quaternion.copy(cam.quaternion);
                 camera.aspect = cam.aspect;
-                if (typeof controls !== 'undefined' && controls) {
-                    const host = liveTeam(id);
-                    if (host && host.wrapper && typeof getAircraftChaseCamPose === 'function') {
-                        const look = resolveChaseLookTeam(host);
-                        const pose = getAircraftChaseCamPose(host, look);
-                        controls.target.copy(pose.targetPos);
-                    }
+                if (pose && typeof controls !== 'undefined' && controls) {
+                    controls.target.copy(pose.targetPos);
                 }
             }
         });
@@ -685,6 +847,100 @@
         if (radioHud) radioHud.classList.toggle('is-split-paned', !!split);
     }
 
+    function ensureCamPickerDom() {
+        let rootEl = document.getElementById('multi-view-cam-picker');
+        if (rootEl) return rootEl;
+        rootEl = document.createElement('div');
+        rootEl.id = 'multi-view-cam-picker';
+        rootEl.className = 'multi-view-cam-picker';
+        rootEl.innerHTML = [
+            '<button type="button" id="multi-view-cam-picker-toggle" class="multi-view-cam-picker-toggle"',
+            ' title="顯示／選擇各分屏鏡頭（尾隨、越肩、機側、隨機）">顯示／選擇</button>',
+            '<div id="multi-view-cam-picker-panel" class="multi-view-cam-picker-panel" hidden>',
+            '<div class="multi-view-cam-picker-title">分屏鏡頭</div>',
+            '<div id="multi-view-cam-picker-rows" class="multi-view-cam-picker-rows"></div>',
+            '</div>'
+        ].join('');
+        document.body.appendChild(rootEl);
+        if (!_pickerBound) {
+            _pickerBound = true;
+            rootEl.addEventListener('click', (ev) => {
+                const t = ev.target;
+                if (!t || !t.closest) return;
+                if (t.id === 'multi-view-cam-picker-toggle' || t.closest('#multi-view-cam-picker-toggle')) {
+                    _pickerOpen = !_pickerOpen;
+                    syncCamPicker();
+                    ev.preventDefault();
+                    return;
+                }
+                const cycleBtn = t.closest('[data-pane-cam-cycle]');
+                if (cycleBtn) {
+                    const id = cycleBtn.getAttribute('data-pane-cam-cycle');
+                    if (id) cyclePaneCamMode(id);
+                    ev.preventDefault();
+                    return;
+                }
+                const modeBtn = t.closest('[data-pane-cam-set]');
+                if (modeBtn) {
+                    const id = modeBtn.getAttribute('data-pane-id');
+                    const mode = modeBtn.getAttribute('data-pane-cam-set');
+                    if (id && mode) setPaneCamMode(id, mode);
+                    ev.preventDefault();
+                }
+            });
+        }
+        return rootEl;
+    }
+
+    function syncCamPicker() {
+        const rootEl = ensureCamPickerDom();
+        const panel = document.getElementById('multi-view-cam-picker-panel');
+        const rows = document.getElementById('multi-view-cam-picker-rows');
+        const toggle = document.getElementById('multi-view-cam-picker-toggle');
+        const ids = displayPaneIds();
+        const split = ids.length > 1;
+        if (!split) {
+            _pickerOpen = false;
+            rootEl.style.display = 'none';
+            if (panel) panel.hidden = true;
+            return;
+        }
+        const bounds = canvasBounds();
+        rootEl.style.display = 'block';
+        rootEl.style.left = Math.round(bounds.left + bounds.width - 12) + 'px';
+        rootEl.style.top = Math.round(bounds.top + bounds.height - 12) + 'px';
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', _pickerOpen ? 'true' : 'false');
+            toggle.classList.toggle('is-open', !!_pickerOpen);
+        }
+        if (!panel || !rows) return;
+        panel.hidden = !_pickerOpen;
+        if (!_pickerOpen) return;
+        rows.innerHTML = ids.map((id) => {
+            const mode = getPaneCamMode(id);
+            const effective = resolveEffectivePaneCamMode(id);
+            const seat = paneSeatLabel(id);
+            const faction = factionOf(id);
+            const modeChips = PANE_CAM_MODES.map((m) => {
+                const active = mode === m ? ' is-active' : '';
+                return `<button type="button" class="multi-view-cam-chip${active}" data-pane-id="${escHtml(id)}" data-pane-cam-set="${m}">${escHtml(paneCamLabel(m))}</button>`;
+            }).join('');
+            const effNote = (mode === 'auto')
+                ? `<span class="multi-view-cam-eff">→ ${escHtml(paneCamLabel(effective))}</span>`
+                : '';
+            return [
+                `<div class="multi-view-cam-row faction-${faction}">`,
+                `<div class="multi-view-cam-row-head">`,
+                `<span class="multi-view-cam-seat">${escHtml(seat)}</span>`,
+                `<button type="button" class="multi-view-cam-cycle" data-pane-cam-cycle="${escHtml(id)}" title="循環切換鏡頭">↻ ${escHtml(paneCamLabel(mode))}</button>`,
+                effNote,
+                `</div>`,
+                `<div class="multi-view-cam-chips">${modeChips}</div>`,
+                `</div>`
+            ].join('');
+        }).join('');
+    }
+
     function syncOverlayLabels() {
         let rootEl = document.getElementById('multi-view-labels');
         if (!rootEl) {
@@ -695,6 +951,7 @@
         }
         const ids = displayPaneIds();
         setSplitRadioHud(ids.length > 1);
+        syncCamPicker();
         if (ids.length <= 1) {
             rootEl.innerHTML = '';
             rootEl.style.display = 'none';
@@ -723,7 +980,13 @@
             const sub = line
                 ? `<div class="multi-view-sub is-live">${escHtml(line)}</div>`
                 : '';
-            return `<div class="multi-view-pane-chrome faction-${faction}${active ? ' is-active' : ''}${line ? ' is-live' : ''}" style="left:${left}px;top:${top}px"><div class="multi-view-radio">${bust}${sub}</div><div class="multi-view-label">${escHtml(tag)}</div></div>`;
+            const mode = getPaneCamMode(id);
+            const effective = resolveEffectivePaneCamMode(id);
+            const camText = mode === 'auto'
+                ? `鏡頭·${paneCamLabel(mode)}→${paneCamLabel(effective)}`
+                : `鏡頭·${paneCamLabel(mode)}`;
+            const camTag = `<div class="multi-view-cam-tag">${escHtml(camText)}</div>`;
+            return `<div class="multi-view-pane-chrome faction-${faction}${active ? ' is-active' : ''}${line ? ' is-live' : ''}" style="left:${left}px;top:${top}px"><div class="multi-view-radio">${bust}${sub}</div><div class="multi-view-label-col"><div class="multi-view-label">${escHtml(tag)}</div>${camTag}</div></div>`;
         }).join('');
     }
 
@@ -839,6 +1102,14 @@
         applyCameraShake,
         triggerViewCameraShake,
         layoutRects,
-        cameraForClient
+        cameraForClient,
+        getPaneCamMode,
+        setPaneCamMode,
+        cyclePaneCamMode,
+        resolveEffectivePaneCamMode,
+        rerollAutoPaneCameras,
+        paneCamModes: PANE_CAM_MODES.slice(),
+        paneCamLabel,
+        syncCamPicker
     };
 })(window);

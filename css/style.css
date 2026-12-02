@@ -2018,6 +2018,140 @@ body:not(:has(#replay-team-roster)) .team-seat-row {
     background: rgba(0, 0, 0, 0.72);
     box-shadow: 0 0 8px rgba(255, 255, 255, 0.2);
 }
+.multi-view-label-col {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex: 0 0 auto;
+}
+.multi-view-cam-tag {
+    padding: 1px 6px;
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 0.03em;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 220, 120, 0.4);
+    border-radius: 2px;
+    color: #ffe08a;
+    white-space: nowrap;
+}
+.multi-view-cam-picker {
+    position: fixed;
+    transform: translate(-100%, -100%);
+    z-index: 46;
+    display: none;
+    pointer-events: auto;
+    font-family: 'Courier New', monospace;
+}
+.multi-view-cam-picker-toggle {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 6px 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.04em;
+    color: #f5f0e6;
+    background: rgba(12, 14, 18, 0.78);
+    border: 1px solid rgba(255, 220, 120, 0.55);
+    border-radius: 3px;
+    white-space: nowrap;
+    writing-mode: horizontal-tb;
+}
+.multi-view-cam-picker-toggle:hover,
+.multi-view-cam-picker-toggle.is-open {
+    background: rgba(28, 24, 12, 0.9);
+    border-color: rgba(255, 220, 120, 0.85);
+}
+.multi-view-cam-picker-panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    width: min(340px, 72vw);
+    max-height: min(52vh, 420px);
+    overflow: auto;
+    padding: 10px;
+    background: rgba(8, 10, 14, 0.92);
+    border: 1px solid rgba(255, 220, 120, 0.45);
+    border-radius: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.multi-view-cam-picker-title {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: #ffe08a;
+    margin-bottom: 8px;
+}
+.multi-view-cam-row {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.multi-view-cam-row:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+.multi-view-cam-row-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+}
+.multi-view-cam-seat {
+    font-size: 11px;
+    font-weight: bold;
+    color: #eee;
+    min-width: 3.2em;
+}
+.multi-view-cam-row.faction-red .multi-view-cam-seat { color: #ff6688; }
+.multi-view-cam-row.faction-blue .multi-view-cam-seat { color: #66e0ef; }
+.multi-view-cam-cycle {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 8px;
+    font-family: inherit;
+    font-size: 11px;
+    color: #f5f0e6;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 2px;
+}
+.multi-view-cam-cycle:hover {
+    border-color: rgba(255, 220, 120, 0.7);
+}
+.multi-view-cam-eff {
+    font-size: 10px;
+    color: #b8ffcc;
+}
+.multi-view-cam-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.multi-view-cam-chip {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 2px 7px;
+    font-family: inherit;
+    font-size: 10px;
+    color: #ddd;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+}
+.multi-view-cam-chip.is-active {
+    color: #111;
+    background: #ffe08a;
+    border-color: #ffe08a;
+    font-weight: bold;
+}
+.multi-view-cam-chip:hover:not(.is-active) {
+    border-color: rgba(255, 220, 120, 0.65);
+}
 .multi-view-sub {
     font-family: 'Courier New', monospace;
     font-size: 12px;
