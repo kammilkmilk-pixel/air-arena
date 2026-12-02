@@ -1475,6 +1475,16 @@ function enterReplayMode() {
             labels.innerHTML = '';
             labels.style.display = 'none';
         }
+        // Replay animate path returns before MultiView.syncOverlayLabels — clear cam picker here.
+        if (window.AirArenaMultiView && typeof window.AirArenaMultiView.syncCamControls === 'function') {
+            try { window.AirArenaMultiView.syncCamControls(true); } catch (e) { /* ignore */ }
+        } else {
+            const camCtl = document.getElementById('multi-view-cam-controls');
+            if (camCtl) {
+                camCtl.innerHTML = '';
+                camCtl.style.display = 'none';
+            }
+        }
         if (Array.isArray(battleLog)) {
             battleLog.forEach((lg) => {
                 if (!lg || !Array.isArray(lg.vfxTriggers)) return;
