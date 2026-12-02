@@ -581,9 +581,12 @@ window.AirArenaAI = {
                 requireLos: row && row.requireLos != null ? !!row.requireLos : true,
                 illuminateHold: row && row.illuminateHold != null ? !!row.illuminateHold : true,
                 preferStandoff: row && row.preferStandoff != null ? !!row.preferStandoff : true,
-                maxLaunchAngleDeg: Number(row && row.maxLaunchAngleDeg) || 28,
-                holdNoseGain: Number(row && row.holdNoseGain) || 0.58,
-                holdMaxJoy: Number(row && row.holdMaxJoy) || 0.62,
+                maxLaunchAngleDeg: Number(row && row.maxLaunchAngleDeg) || 18,
+                rearMaxLaunchAngleDeg: Number(row && row.rearMaxLaunchAngleDeg) || 10,
+                rearMaxLaunchDist: Number(row && row.rearMaxLaunchDist) || 130,
+                minLaunchDist: Number(row && row.minLaunchDist) || 56,
+                holdNoseGain: Number(row && row.holdNoseGain) || 0.72,
+                holdMaxJoy: Number(row && row.holdMaxJoy) || 0.80,
                 minLaunchAlt: Number(row && row.minLaunchAlt) || 48,
                 minLaunchAltUrban: Number(row && row.minLaunchAltUrban) || 42,
                 clearPathTurns: Math.max(2, Math.min(6, Number(row && row.clearPathTurns) || 4)),
@@ -732,11 +735,11 @@ window.AirArenaAI = {
         return false;
     },
 
-    /** Gun-like LCOS / geometry stick for FOX-1 prep + illuminate. */
+    /** Radar-illuminate stick for FOX-1 prep + illuminate (missile TOF lead, no gun gravity arc). */
     buildFox1HoldStick(teamId, team, ctx = {}, doctrine = null) {
         const doc = doctrine || this.getMunitionDoctrine('fox1');
-        const maxJ = Math.max(0.55, Number(doc.holdMaxJoy) || 0.45);
-        const gain = Number(doc.holdNoseGain) || 0.58;
+        const maxJ = Math.max(0.55, Number(doc.holdMaxJoy) || 0.80);
+        const gain = Number(doc.holdNoseGain) || 0.72;
         let holdX = 0;
         let holdY = 0;
         let usedLead = false;
@@ -744,37 +747,70 @@ window.AirArenaAI = {
             doc.useGunLeadHold &&
             team && team.wrapper &&
             ctx.enemyPos &&
-            typeof this.getGunLeadAim === 'function'
+            typeof THREE !== 'undefined'
         ) {
+            const selfPos = team.wrapper.position;
+            const selfQuat = (team.wrapper.userData && team.wrapper.userData.logicalQuat) || team.wrapper.quaternion;
             const selfForward = ctx.selfForward || new THREE.Vector3(0, 0, 1)
-                .applyQuaternion(team.wrapper.quaternion).normalize();
-            const enemyForward = ctx.enemyForward || selfForward;
-            const lead = this.getGunLeadAim(
-                teamId,
-                team.wrapper.position,
-                selfForward,
-                ctx.enemyPos,
-                enemyForward,
-                typeof team.ap === 'number' ? team.ap : 120,
-                ctx.enemyAp || 120,
-                team,
-                ctx.assistedVelocity || null
-            );
-            const lx = ctx.localToEnemy ? Number(ctx.localToEnemy.x) || 0 : 0;
-            const ly = ctx.localToEnemy ? Number(ctx.localToEnemy.y) || 0 : 0;
-            holdX = this.clamp(lead.horizontalBias * 0.88 + (-lx) * 0.18, -maxJ, maxJ);
-            holdY = this.clamp(lead.verticalBias * 0.72 + ly * 0.2, -maxJ * 0.9, maxJ * 0.9);
-            usedLead = true;
-        } else if (ctx.localToEnemy) {
+                .applyQuaternion(selfQuat).normalize();
+            const enemyForward = (ctx.enemyForward && typeof ctx.enemyForward.clone === 'function')
+                ? ctx.enemyForward.clone().normalize()
+                : selfForward.clone();
+            const dist = Math.max(10, Number(ctx.distance) || selfPos.distanceTo(ctx.enemyPos));
+            const fox1Cfg = (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.fox1)
+                ? CONFIG.weapons.fox1
+                : null;
+            const mslSpeedTurn = Math.max(38, (Number(fox1Cfg && fox1Cfg.speed) || 0.55) * 100);
+            const leadTurns = this.clamp(dist / mslSpeedTurn, 0.25, 1.35);
+            const enemyTurnDist = Math.max(2.5, (Number(ctx.enemyAp) || 120) * 0.025 + 2.2);
+            const track = this.updateEnemyTrack ? this.updateEnemyTrack(teamId, ctx.enemyPos, false) : null;
+            const velPerTurn = (ctx.assistedVelocity && ctx.assistedVelocity.lengthSq && ctx.assistedVelocity.lengthSq() > 0.0001)
+                ? ctx.assistedVelocity.clone()
+                : ((track && track.velocity && track.velocity.lengthSq && track.velocity.lengthSq() > 0.0001)
+                    ? track.velocity.clone()
+                    : enemyForward.clone().multiplyScalar(enemyTurnDist));
+            const aimPos = ctx.enemyPos.clone().add(velPerTurn.multiplyScalar(leadTurns * 0.55));
+            const toAim = aimPos.sub(selfPos);
+            let local = null;
+            if (toAim.lengthSq() > 1e-6) {
+                const toAimNorm = toAim.normalize();
+                if (selfQuat && typeof selfQuat.clone === 'function') {
+                    local = toAimNorm.clone().applyQuaternion(selfQuat.clone().invert()).normalize();
+                } else {
+                    const right = new THREE.Vector3().crossVectors(selfForward, new THREE.Vector3(0, 1, 0));
+                    if (right.lengthSq() > 1e-4) {
+                        right.normalize();
+                        const up = new THREE.Vector3().crossVectors(right, selfForward).normalize();
+                        local = new THREE.Vector3(toAimNorm.dot(right), toAimNorm.dot(up), toAimNorm.dot(selfForward));
+                    }
+                }
+            }
+            if (local) {
+                const acConfig = (typeof CONFIG !== 'undefined' && CONFIG.aircrafts)
+                    ? CONFIG.aircrafts[team.type || 'mig21']
+                    : null;
+                const maxYaw = (acConfig && Number(acConfig.maxYaw)) ? Number(acConfig.maxYaw) : (Math.PI / 4);
+                const maxPitch = (acConfig && Number(acConfig.maxPitch)) ? Number(acConfig.maxPitch) : (Math.PI / 3);
+                const midRatio = 0.62;
+                const rawJx = -Math.asin(this.clamp(local.x, -0.95, 0.95)) / (midRatio * maxYaw);
+                const rawJy = Math.asin(this.clamp(local.y, -0.95, 0.95)) / (midRatio * maxPitch);
+                const lx = ctx.localToEnemy ? Number(ctx.localToEnemy.x) || 0 : 0;
+                const ly = ctx.localToEnemy ? Number(ctx.localToEnemy.y) || 0 : 0;
+                holdX = this.clamp(rawJx * 0.85 + (-lx) * 0.25, -maxJ, maxJ);
+                holdY = this.clamp(rawJy * 0.82 + ly * 0.22, -maxJ * 0.85, maxJ * 0.85);
+                usedLead = true;
+            }
+        }
+        if (!usedLead && ctx.localToEnemy) {
             const lx = Number(ctx.localToEnemy.x) || 0;
             const ly = Number(ctx.localToEnemy.y) || 0;
-            holdX = this.clamp(-lx * gain * 1.35, -maxJ, maxJ);
-            holdY = this.clamp(ly * gain * 1.15, -maxJ * 0.9, maxJ * 0.9);
+            holdX = this.clamp(-lx * gain * 1.45, -maxJ, maxJ);
+            holdY = this.clamp(ly * gain * 1.2, -maxJ * 0.85, maxJ * 0.85);
         }
         return {
             joyX: holdX,
             joyY: holdY,
-            roll: this.clamp(holdX * Math.PI / 6, -Math.PI / 6, Math.PI / 6),
+            roll: this.clamp(holdX * Math.PI / 5, -Math.PI / 5, Math.PI / 5),
             throttle: 4,
             usedLead
         };
@@ -829,7 +865,7 @@ window.AirArenaAI = {
     },
 
     /**
-     * FOX-1 launch commit: altitude + LOS + angle + clear 3–4 turn illuminate path + standoff sequel.
+     * FOX-1 launch commit: altitude + LOS + angle + rear-chase kinematics + clear 3–4 turn illuminate path + standoff sequel.
      */
     canCommitFox1Launch(teamId, team, ctx = {}) {
         const doctrine = this.getMunitionDoctrine('fox1');
@@ -842,10 +878,30 @@ window.AirArenaAI = {
         const minAlt = this.getFox1MinLaunchAlt(ctx, doctrine);
         if (!Number.isFinite(alt) || alt < minAlt) reasons.push('alt');
         if (doctrine.requireLos && ctx.lineOfSightBlocked) reasons.push('los');
-        if (Number.isFinite(ctx.angleDeg) && ctx.angleDeg > doctrine.maxLaunchAngleDeg) reasons.push('angle');
+        const dist = Number(ctx.distance);
+        if (Number.isFinite(dist) && doctrine.minLaunchDist && dist < doctrine.minLaunchDist) {
+            reasons.push('minRange');
+        }
+        let frontAspect = ctx.frontAspect;
+        if (frontAspect == null && team && team.wrapper && ctx.enemyPos && ctx.enemyForward) {
+            const selfPos = team.wrapper.position;
+            if (selfPos && typeof ctx.enemyPos.clone === 'function' && typeof ctx.enemyForward.dot === 'function') {
+                const toNorm = ctx.enemyPos.clone().sub(selfPos);
+                if (toNorm.lengthSq() > 1e-6) {
+                    toNorm.normalize();
+                    frontAspect = ctx.enemyForward.dot(toNorm) < -0.25;
+                }
+            }
+        }
+        const maxAng = frontAspect === false
+            ? (Number(doctrine.rearMaxLaunchAngleDeg) || 10)
+            : doctrine.maxLaunchAngleDeg;
+        if (Number.isFinite(ctx.angleDeg) && ctx.angleDeg > maxAng) reasons.push('angle');
+        if (frontAspect === false && Number.isFinite(dist) && dist > (Number(doctrine.rearMaxLaunchDist) || 130)) {
+            reasons.push('rearRange');
+        }
 
         const sequel = this.fox1SequelByTeam[teamId];
-        const dist = Number(ctx.distance);
         if (sequel && sequel.active && Number.isFinite(dist) && dist < doctrine.reattackStandoffMin) {
             reasons.push('standoff');
         }
@@ -859,7 +915,8 @@ window.AirArenaAI = {
             reasons,
             path,
             stick,
-            doctrine
+            doctrine,
+            frontAspect
         };
     },
 
@@ -17892,22 +17949,32 @@ window.AirArenaAI = {
         return basePos.clone().add(vel.clone().multiplyScalar(leadTurns));
     },
 
-    // Approximate LCOS lead for gun attacks (aligned with HUD pipper idea).
+    // Ballistic LCOS lead for gun attacks, aligned with AirArenaGunBallistics.
     getGunLeadAim(teamId, selfPos, selfForward, enemyPos, enemyForward, selfAp = 120, enemyAp = 120, liveSelf = null, assistedVelocity = null) {
         const distance = Math.max(1, selfPos.distanceTo(enemyPos));
-        const selfSpeedStep = Math.max(0.4, (selfAp || 100) * 0.015 / 100);
-        const enemySpeedStep = Math.max(0.35, (enemyAp || 100) * 0.015 / 100);
-        const muzzleSpeed = 4.0;
-        const closing = Math.max(1.2, muzzleSpeed + selfSpeedStep);
-        // Convert frame-ish TOF into turn-lead units used by track velocity (per decide cycle).
-        const framesToImpact = this.clamp(distance / closing, 4, 28);
-        // Bézier junctions hold incoming heading slightly longer than the Euler chord,
-        // so gun LCOS needs a touch more lead than the old polyline splice.
-        const leadTurns = this.clamp(framesToImpact / 17.4, 0.48, 1.85);
+        const B = (typeof AirArenaGunBallistics !== 'undefined') ? AirArenaGunBallistics : null;
+        const thrNow = (liveSelf && liveSelf.throttle != null) ? liveSelf.throttle : 4;
+        const params = (B && B.resolveGunParams)
+            ? B.resolveGunParams((liveSelf && liveSelf.type) || 'mig21', thrNow)
+            : null;
+        const muzzleSpeed = params ? params.muzzleSpeed : 140.0;
+        const gravity = params
+            ? params.gravity
+            : (((typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.gravity) || 9.8) * 1.2);
+        const selfTurnDist = liveSelf
+            ? this.estimateOtherAircraftTurnDist(liveSelf)
+            : Math.max(2.5, (Number(selfAp) || 120) * 0.025 + 2.2);
+        const enemyTurnDist = Math.max(2.5, (Number(enemyAp) || 120) * 0.025 + 2.2);
+        // Sample mid-burst (~0.55 turn) plus bullet flight time in turn units.
+        const sampleRatio = 0.55;
+        const tofTurns = this.clamp(distance / Math.max(40, muzzleSpeed + selfTurnDist * 0.5), 0.06, 0.95);
+        const leadTurns = this.clamp(sampleRatio + tofTurns, 0.25, 1.55);
         const track = this.updateEnemyTrack(teamId, enemyPos, false);
         const trackVel = (assistedVelocity && assistedVelocity.lengthSq() > 0.0001)
             ? assistedVelocity.clone()
-            : ((track && track.velocity) ? track.velocity.clone() : enemyForward.clone().multiplyScalar(enemySpeedStep));
+            : ((track && track.velocity && track.velocity.lengthSq() > 0.0001)
+                ? track.velocity.clone()
+                : enemyForward.clone().multiplyScalar(enemyTurnDist));
         let aimPos = enemyPos.clone().add(trackVel.multiplyScalar(leadTurns));
         // Vs-human path cheat: bias aim toward committed ghost endpoint when available.
         const enemyId = this.getEnemyId(teamId);
@@ -17925,9 +17992,10 @@ window.AirArenaAI = {
                 }
             }
         }
-        // Gravity drop compensation: aim slightly above predicted point.
-        aimPos.y += this.clamp(framesToImpact * framesToImpact * 0.0011, 0.15, 2.8);
-        const toAim = aimPos.clone().sub(selfPos);
+        // True ballistic drop over bullet TOF: 0.5 * g * tof^2.
+        aimPos.y += this.clamp(0.5 * gravity * tofTurns * tofTurns, 0.02, 4.2);
+        const releaseOrigin = selfPos.clone().addScaledVector(selfForward, selfTurnDist * sampleRatio * 0.65);
+        const toAim = aimPos.clone().sub(releaseOrigin);
         if (toAim.lengthSq() < 0.0001) {
             return {
                 horizontalBias: 0,
@@ -17939,8 +18007,11 @@ window.AirArenaAI = {
         }
         const toAimNorm = toAim.normalize();
         let local = toAimNorm.clone();
-        if (liveSelf && liveSelf.wrapper) {
-            local.applyQuaternion(liveSelf.wrapper.quaternion.clone().invert()).normalize();
+        const selfQuat = (liveSelf && liveSelf.wrapper)
+            ? ((liveSelf.wrapper.userData && liveSelf.wrapper.userData.logicalQuat) || liveSelf.wrapper.quaternion)
+            : null;
+        if (selfQuat && typeof selfQuat.clone === 'function') {
+            local.applyQuaternion(selfQuat.clone().invert()).normalize();
         } else {
             // Fallback: project against current forward only.
             const right = new THREE.Vector3().crossVectors(selfForward, new THREE.Vector3(0, 1, 0));
@@ -17950,9 +18021,17 @@ window.AirArenaAI = {
                 local = new THREE.Vector3(toAimNorm.dot(right), toAimNorm.dot(up), toAimNorm.dot(selfForward));
             }
         }
+        const acConfig = (typeof CONFIG !== 'undefined' && CONFIG.aircrafts)
+            ? CONFIG.aircrafts[(liveSelf && liveSelf.type) || 'mig21']
+            : null;
+        const maxYaw = (acConfig && Number(acConfig.maxYaw)) ? Number(acConfig.maxYaw) : (Math.PI / 4);
+        const maxPitch = (acConfig && Number(acConfig.maxPitch)) ? Number(acConfig.maxPitch) : (Math.PI / 3);
+        const midRatio = 0.62;
+        const jx = -Math.asin(this.clamp(local.x, -0.95, 0.95)) / (midRatio * maxYaw);
+        const jy = Math.asin(this.clamp(local.y, -0.95, 0.95)) / (midRatio * maxPitch);
         return {
-            horizontalBias: this.clamp(-local.x * 1.50, -1, 1),
-            verticalBias: this.clamp(local.y * 1.08, -0.75, 0.75),
+            horizontalBias: this.clamp(jx, -1, 1),
+            verticalBias: this.clamp(jy, -0.75, 0.75),
             leadTurns: Number(leadTurns.toFixed(2)),
             aimDistance: Number(toAim.length().toFixed(1)),
             local
@@ -18021,10 +18100,13 @@ window.AirArenaAI = {
         const eFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(eQuat0).normalize();
         const eTurnDist = this.estimateOtherAircraftTurnDist(enemy);
 
-        const samples = 10;
+        const samples = 14;
         let hits = 0;
         let minMissDist = Infinity;
         let bestRatio = 0;
+        let bestSignedX = 0;
+        let bestSignedY = 0;
+        let bestFwdDist = 30;
         const p2 = new THREE.Vector3();
         const vecToEnemy = new THREE.Vector3();
         const fwd = new THREE.Vector3();
@@ -18032,6 +18114,8 @@ window.AirArenaAI = {
         const acVel = new THREE.Vector3();
         const v0 = new THREE.Vector3();
         const expectedBulletPos = new THREE.Vector3();
+        const missVec = new THREE.Vector3();
+        const invQ1 = new THREE.Quaternion();
 
         for (let s = 0; s < samples; s++) {
             const ratio = (s + 0.5) / samples;
@@ -18042,7 +18126,8 @@ window.AirArenaAI = {
                 ? getQuatAt(ratio, quats)
                 : quats[Math.min(quats.length - 1, Math.round(ratio * (quats.length - 1)))];
 
-            p2.copy(ePos0).addScaledVector(eFwd, eTurnDist * ratio);
+            const eRatio = ratio;
+            p2.copy(ePos0).addScaledVector(eFwd, eTurnDist * eRatio);
             fwd.set(0, Math.sin(el), Math.cos(el)).applyQuaternion(q1).normalize();
             if (B && B.computeMuzzleWorldPos && params) {
                 B.computeMuzzleWorldPos(p1, q1, params.centerMuzzle, gunMuzzlePos);
@@ -18061,6 +18146,8 @@ window.AirArenaAI = {
             }
             const closingSpeed = Math.max(1.0, v0.dot(fwd));
             const timeSinceSpawn = forwardDist / closingSpeed;
+            // Enemy also travels during bullet TOF (timeSinceSpawn in turn units).
+            p2.copy(ePos0).addScaledVector(eFwd, eTurnDist * (eRatio + timeSinceSpawn));
             if (B && B.evalBallisticPoint) {
                 B.evalBallisticPoint(gunMuzzlePos, v0, gravity, timeSinceSpawn, expectedBulletPos);
             } else {
@@ -18068,13 +18155,21 @@ window.AirArenaAI = {
                     .addScaledVector(fwd, forwardDist);
                 expectedBulletPos.y -= 0.5 * gravity * timeSinceSpawn * timeSinceSpawn;
             }
-            const hitRadius = (typeof gunHitRadiusAt === 'function')
+            const spreadAllowance = Math.min(0.65, forwardDist * (Number(gunCfg.spreadRad) || 0.012) * 0.75);
+            const hitRadius = ((typeof gunHitRadiusAt === 'function')
                 ? gunHitRadiusAt(forwardDist, dAngle, gunCfg)
-                : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05));
+                : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05))) + spreadAllowance;
             const missDist = expectedBulletPos.distanceTo(p2);
             if (missDist < minMissDist) {
                 minMissDist = missDist;
                 bestRatio = ratio;
+                bestFwdDist = Math.max(8, forwardDist);
+                if (q1 && typeof q1.clone === 'function') {
+                    invQ1.copy(q1).invert();
+                    missVec.subVectors(p2, expectedBulletPos).applyQuaternion(invQ1);
+                    bestSignedX = missVec.x;
+                    bestSignedY = missVec.y;
+                }
             }
             if (missDist <= hitRadius * tolMul) {
                 if (!this.hasObstacleBetween(gunMuzzlePos, p2)) {
@@ -18086,8 +18181,67 @@ window.AirArenaAI = {
             ok: hits >= 1,
             hits,
             minMissDist: Number((Number.isFinite(minMissDist) ? minMissDist : 999).toFixed(2)),
-            bestRatio: Number(bestRatio.toFixed(2))
+            bestRatio: Number(bestRatio.toFixed(2)),
+            signedX: Number(bestSignedX.toFixed(3)),
+            signedY: Number(bestSignedY.toFixed(3)),
+            fwdDist: Number(bestFwdDist.toFixed(1))
         };
+    },
+
+    /**
+     * Closed-loop 1-turn gun ballistic steering refinement:
+     * Iteratively nudges (joyX, joyY) using the signed ballistic miss from
+     * checkGunBoresightIntercept so flight control aligns with the 1.05 m cylinder.
+     */
+    refineGunAttackStick(teamId, team, baseCand, enemy, rollScale = Math.PI / 5) {
+        const initBs = this.checkGunBoresightIntercept(teamId, team, baseCand, enemy);
+        if (!team || !team.wrapper || !enemy || !enemy.wrapper || typeof simulateFlight !== 'function') {
+            return { action: baseCand, boresight: initBs };
+        }
+        const acConfig = (typeof CONFIG !== 'undefined' && CONFIG.aircrafts)
+            ? CONFIG.aircrafts[team.type || 'mig21']
+            : null;
+        const maxYaw = (acConfig && Number(acConfig.maxYaw)) ? Number(acConfig.maxYaw) : (Math.PI / 4);
+        const maxPitch = (acConfig && Number(acConfig.maxPitch)) ? Number(acConfig.maxPitch) : (Math.PI / 3);
+        let bestAction = baseCand;
+        let bestBs = initBs;
+        let curJx = Number(baseCand.joyX) || 0;
+        let curJy = Number(baseCand.joyY) || 0;
+        const better = (a, b) => {
+            if (a.ok && !b.ok) return true;
+            if (!a.ok && b.ok) return false;
+            if (a.ok && b.ok && a.hits !== b.hits) return a.hits > b.hits;
+            return a.minMissDist < b.minMissDist;
+        };
+        for (let iter = 0; iter < 5; iter++) {
+            if (bestBs.ok && bestBs.hits >= 2 && bestBs.minMissDist <= 1.15) break;
+            const refBs = iter === 0 ? initBs : bestBs;
+            if (!Number.isFinite(refBs.minMissDist) || refBs.minMissDist > 45) break;
+            const effRatio = Math.max(0.28, Number(refBs.bestRatio) || 0.55);
+            const slant = Math.max(10, Number(refBs.fwdDist) || 30);
+            const gain = iter === 0 ? 0.88 : (iter === 1 ? 0.62 : 0.42);
+            const dJx = this.clamp(-(refBs.signedX / slant) / (effRatio * maxYaw) * gain, -0.50, 0.50);
+            const dJy = this.clamp((refBs.signedY / slant) / (effRatio * maxPitch) * gain, -0.38, 0.38);
+            curJx = this.clamp(curJx + dJx, -0.95, 0.95);
+            curJy = this.clamp(curJy + dJy, -0.55, 0.62);
+            const cand = {
+                ...baseCand,
+                joyX: curJx,
+                joyY: curJy,
+                roll: this.clamp(curJx * rollScale, -rollScale, rollScale)
+            };
+            const bs = this.checkGunBoresightIntercept(teamId, team, cand, enemy);
+            if (better(bs, bestBs)) {
+                const safeCheck = this.evaluateActionSafety
+                    ? this.evaluateActionSafety(teamId, cand)
+                    : { safe: true };
+                if (safeCheck && safeCheck.safe && !safeCheck.buildingHit) {
+                    bestAction = cand;
+                    bestBs = bs;
+                }
+            }
+        }
+        return { action: bestAction, boresight: bestBs };
     },
 
     /**
@@ -22427,7 +22581,11 @@ altitude,
                                     roll: alignCtrl.roll,
                                     queueAction: 'gun'
                                 };
-                                const bsAlign = this.checkGunBoresightIntercept(teamId, liveSelf, alignCand, liveEnemyAlign);
+                                const refinedAlign = this.refineGunAttackStick(teamId, liveSelf, alignCand, liveEnemyAlign, Math.PI / 5);
+                                alignCtrl.joyX = refinedAlign.action.joyX;
+                                alignCtrl.joyY = refinedAlign.action.joyY;
+                                alignCtrl.roll = refinedAlign.action.roll;
+                                const bsAlign = refinedAlign.boresight;
                                 if (!bsAlign.ok) {
                                     queueAction = 'none';
                                     alignBoresightNote = ` (hold gun: boresight miss=${bsAlign.minMissDist}m)`;
@@ -23863,27 +24021,17 @@ altitude,
                             let prepJoyX;
                             let prepJoyY;
                             if (fox1Prep) {
-                                const foxLead = this.getGunLeadAim(
-                                    teamId,
-                                    selfPos,
+                                const foxHold = this.buildFox1HoldStick(teamId, liveSelf || self, {
+                                    enemyPos: trackedEnemyPos,
+                                    enemyForward: trackedEnemyForward,
+                                    enemyAp: enemy.ap || enemy.speed || 120,
                                     selfForward,
-                                    trackedEnemyPos,
-                                    trackedEnemyForward,
-                                    self.ap || self.speed || 120,
-                                    enemy.ap || enemy.speed || 120,
-                                    liveSelf,
+                                    localToEnemy,
+                                    distance,
                                     assistedVelocity
-                                );
-                                prepJoyX = this.clamp(
-                                    foxLead.horizontalBias * (shouldShootMissile ? 0.9 : 0.82) + horizontalBias * 0.2,
-                                    -0.85,
-                                    0.85
-                                );
-                                prepJoyY = this.clamp(
-                                    foxLead.verticalBias * (shouldShootMissile ? 0.7 : 0.6) + verticalBias * 0.22,
-                                    -0.45,
-                                    0.55
-                                );
+                                });
+                                prepJoyX = this.clamp(foxHold.joyX, -0.88, 0.88);
+                                prepJoyY = this.clamp(foxHold.joyY, -0.5, 0.58);
                                 if (selfPos.y < this.getFox1MinLaunchAlt({ arenaMode, urbanArenaMode })) {
                                     prepJoyY = Math.max(prepJoyY, 0.4);
                                 }
@@ -24740,10 +24888,10 @@ altitude,
                             )
                             : null;
                         const gunJoyX = gunLead
-                            ? this.clamp(gunLead.horizontalBias * (earlyGunWindow ? 0.85 : 0.92) + horizontalBias * (earlyGunWindow ? 0.3 : 0.18), -0.9, 0.9)
+                            ? this.clamp(gunLead.horizontalBias, -0.95, 0.95)
                             : this.clamp(horizontalBias * 0.42, -0.55, 0.55);
                         const gunJoyY = gunLead
-                            ? this.clamp(gunLead.verticalBias * (earlyGunWindow ? 0.6 : 0.7) + verticalBias * (earlyGunWindow ? 0.3 : 0.2), -0.5, 0.55)
+                            ? this.clamp(gunLead.verticalBias, -0.55, 0.62)
                             : this.clamp(verticalBias * 0.35, -0.25, 0.35);
                         const missileAngleRad = (tuning.missileAngle * Math.PI / 180);
                         const openSkyMissileBonus = !urbanArenaMode && coverInfo.collisionRisk === 'low' ? 1.5 : 1.0;
@@ -24777,7 +24925,7 @@ altitude,
                             const gunReason = gunLead
                                 ? `Gun attack with LCOS lead ${gunLead.leadTurns}T${extendedGun ? ' (open-sky extended)' : ''}${forcedGun ? ' [override]' : ''}`
                                 : (forcedGun ? 'Manual gun override' : 'Dogfight range prefers gun');
-                            const gunCand = {
+                            let gunCand = {
                                 state: 'gunAttack',
                                 statusText: gunLabel,
                                 throttle: gunThrottle,
@@ -24789,9 +24937,12 @@ altitude,
                                 ready: true,
                                 reason: gunReason
                             };
-                            const boresight = (!forcedGun && liveSelf && liveEnemyEng)
-                                ? this.checkGunBoresightIntercept(teamId, liveSelf, gunCand, liveEnemyEng)
-                                : { ok: true, hits: 1, minMissDist: 0 };
+                            let boresight = { ok: true, hits: 1, minMissDist: 0 };
+                            if (!forcedGun && liveSelf && liveEnemyEng) {
+                                const refined = this.refineGunAttackStick(teamId, liveSelf, gunCand, liveEnemyEng, rollScale);
+                                gunCand = refined.action;
+                                boresight = refined.boresight;
+                            }
                             if (!boresight.ok) {
                                 // Gun won't hit this turn: check if VT rocket lead-steering can score instead.
                                 const rocketAlt = this.buildRocketLeadAttackAction(teamId, {
@@ -24868,27 +25019,17 @@ altitude,
                             let mslJoyX;
                             let mslJoyY;
                             if (fox1Prep) {
-                                const foxLead = this.getGunLeadAim(
-                                    teamId,
-                                    selfPos,
+                                const foxHold = this.buildFox1HoldStick(teamId, liveSelf || self, {
+                                    enemyPos: trackedEnemyPos,
+                                    enemyForward: trackedEnemyForward,
+                                    enemyAp: enemy.ap || enemy.speed || 120,
                                     selfForward,
-                                    trackedEnemyPos,
-                                    trackedEnemyForward,
-                                    self.ap || self.speed || 120,
-                                    enemy.ap || enemy.speed || 120,
-                                    liveSelf,
+                                    localToEnemy,
+                                    distance,
                                     assistedVelocity
-                                );
-                                mslJoyX = this.clamp(
-                                    foxLead.horizontalBias * (shouldShootMissile ? 0.9 : 0.82) + horizontalBias * 0.18,
-                                    -0.9,
-                                    0.9
-                                );
-                                mslJoyY = this.clamp(
-                                    foxLead.verticalBias * (shouldShootMissile ? 0.7 : 0.6) + verticalBias * 0.2,
-                                    -0.5,
-                                    0.55
-                                );
+                                });
+                                mslJoyX = this.clamp(foxHold.joyX, -0.9, 0.9);
+                                mslJoyY = this.clamp(foxHold.joyY, -0.5, 0.58);
                                 if (altitude < this.getFox1MinLaunchAlt({ arenaMode, urbanArenaMode })) {
                                     mslJoyY = Math.max(mslJoyY, 0.4);
                                 }
@@ -25197,12 +25338,12 @@ altitude,
         }
 
         const pressJoyX = (pressQueue === 'gun' && pressGunLead)
-            ? this.clamp(pressGunLead.horizontalBias * 0.92 + hBias * 0.14, -0.92, 0.92)
+            ? this.clamp(pressGunLead.horizontalBias, -0.95, 0.95)
             : this.clamp(hBias * (0.72 + aggression * 0.85), -1, 1);
         const pressJoyY = (pressQueue === 'gun' && pressGunLead)
-            ? this.clamp(pressGunLead.verticalBias * 0.7 + vBias * 0.18, -0.5, 0.55)
+            ? this.clamp(pressGunLead.verticalBias, -0.55, 0.62)
             : this.clamp(vBias * (0.85 + aggression * 0.2), -0.42, 0.42);
-        const press = {
+        let press = {
             ...baseAction,
             state: 'hybridPress',
             statusText: `NPC: HYBRID 壓制 ${Math.floor(dist)}m`,
@@ -25219,7 +25360,9 @@ altitude,
                 : (baseGunIntent ? 'Hybrid candidate: preserve gun pressure' : `Hybrid candidate: pressure and close angle (openSky=${openSkyFactor.toFixed(2)})`)
         };
         if (press.queueAction === 'gun' && liveSelf && liveFoeCand) {
-            const pressBoresight = this.checkGunBoresightIntercept(teamId, liveSelf, press, liveFoeCand);
+            const refinedPress = this.refineGunAttackStick(teamId, liveSelf, press, liveFoeCand, Math.PI / 3.8);
+            press = refinedPress.action;
+            const pressBoresight = refinedPress.boresight;
             if (!pressBoresight.ok) {
                 press.queueAction = 'none';
                 press.reason = `${press.reason} (hold gun: boresight miss=${pressBoresight.minMissDist}m)`;
@@ -25229,12 +25372,12 @@ altitude,
             ? (dist < (urbanPressure ? 50 : 60) ? 'gun' : (pressMissileWindow ? 'missile' : 'gun'))
             : 'none';
         const blitzJoyX = (rawBlitzQueue === 'gun' && pressGunLead)
-            ? this.clamp(pressGunLead.horizontalBias * 0.94 + hBias * 0.14, -0.95, 0.95)
+            ? this.clamp(pressGunLead.horizontalBias, -0.95, 0.95)
             : this.clamp(hBias * (0.92 + aggression), -1, 1);
         const blitzJoyY = (rawBlitzQueue === 'gun' && pressGunLead)
-            ? this.clamp(pressGunLead.verticalBias * 0.72 + vBias * 0.18, -0.5, 0.55)
+            ? this.clamp(pressGunLead.verticalBias, -0.55, 0.62)
             : this.clamp(vBias * 0.9, -0.5, 0.5);
-        const blitz = {
+        let blitz = {
             ...baseAction,
             state: 'hybridBlitz',
             statusText: `NPC: HYBRID 閃擊 ${Math.floor(dist)}m`,
@@ -25249,7 +25392,9 @@ altitude,
             reason: 'Hybrid candidate: aggressive blitz for open-sky or near-weapon window'
         };
         if (blitz.queueAction === 'gun' && liveSelf && liveFoeCand) {
-            const blitzBoresight = this.checkGunBoresightIntercept(teamId, liveSelf, blitz, liveFoeCand);
+            const refinedBlitz = this.refineGunAttackStick(teamId, liveSelf, blitz, liveFoeCand, Math.PI / 3.5);
+            blitz = refinedBlitz.action;
+            const blitzBoresight = refinedBlitz.boresight;
             if (!blitzBoresight.ok) {
                 blitz.queueAction = 'none';
             }

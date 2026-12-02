@@ -516,8 +516,17 @@ function makeBoxObs(minArr, maxArr) {
     assert.strictEqual(missRes.ok, false, `[P1-3] Off-boresight target must fail intercept check (miss=${missRes.minMissDist})`);
 
     const aiSrc = fs.readFileSync(path.join(ROOT, 'js/ai/pilot-ai.js'), 'utf8');
-    assert.ok(/pressBoresight = this\.checkGunBoresightIntercept/.test(aiSrc), '[P1-3] hybridPress must verify 1-turn boresight intercept');
+    assert.ok(
+        /pressBoresight = this\.checkGunBoresightIntercept/.test(aiSrc)
+            || /refinedPress = this\.refineGunAttackStick/.test(aiSrc),
+        '[P1-3] hybridPress must verify 1-turn boresight intercept'
+    );
     assert.ok(/pressGunLead = wantPressGun[\s\S]{0,120}this\.getGunLeadAim/.test(aiSrc), '[P1-3] hybridPress must use LCOS getGunLeadAim');
+
+    const closeOffBore = makeTeam('blueCloseOff', [5, 50, 42], 0, { ap: 140, throttle: 3 });
+    const startCand = { throttle: 3, joyX: 0, joyY: 0, roll: 0, queueAction: 'gun' };
+    const refined = aiGun.refineGunAttackStick('red', teamsGun.red, startCand, closeOffBore, Math.PI / 5);
+    assert.strictEqual(refined.boresight.ok, true, `[P1-3] refineGunAttackStick must steer onto reachable target (miss=${refined.boresight.minMissDist})`);
 }
 
 console.log('ai-p0-p1-smoke: PASS (8/8 groups)');

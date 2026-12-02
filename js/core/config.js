@@ -445,9 +445,12 @@ const CONFIG = {
                 requireLos: true,
                 illuminateHold: true,
                 preferStandoff: true,
-                maxLaunchAngleDeg: 26,
-                holdNoseGain: 0.58,
-                holdMaxJoy: 0.62,
+                maxLaunchAngleDeg: 18,
+                rearMaxLaunchAngleDeg: 10,
+                rearMaxLaunchDist: 130,
+                minLaunchDist: 56,
+                holdNoseGain: 0.72,
+                holdMaxJoy: 0.80,
                 // Gun-like SARH: launch only with altitude + clear illuminate path.
                 minLaunchAlt: 48,
                 // Dense/medium urban: slightly lower so rooftop-band shots are not rejected at ~47m.
