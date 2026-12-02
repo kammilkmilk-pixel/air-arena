@@ -55,9 +55,9 @@ Object.keys(_liveConstantGetters).forEach((key) => {
  * coneAngleRad is unused (kept so AI / HUD call sites stay stable).
  */
 function gunHitRadiusAt(forwardDist, coneAngleRad, gunCfg = (CONFIG.weapons && CONFIG.weapons.gun) || {}) {
-    const floor = Number.isFinite(Number(gunCfg.hitRadiusFloor)) ? Number(gunCfg.hitRadiusFloor) : 0.90;
-    const maxR = Number.isFinite(Number(gunCfg.hitRadiusMax)) ? Number(gunCfg.hitRadiusMax) : 1.20;
-    const body = Number.isFinite(Number(gunCfg.hitRadius)) ? Number(gunCfg.hitRadius) : 1.05;
+    const floor = Number.isFinite(Number(gunCfg.hitRadiusFloor)) ? Number(gunCfg.hitRadiusFloor) : 0.65;
+    const maxR = Number.isFinite(Number(gunCfg.hitRadiusMax)) ? Number(gunCfg.hitRadiusMax) : 0.95;
+    const body = Number.isFinite(Number(gunCfg.hitRadius)) ? Number(gunCfg.hitRadius) : 0.80;
     return Math.min(maxR, Math.max(floor, body));
 }
 GameContext.gunHitRadiusAt = gunHitRadiusAt;

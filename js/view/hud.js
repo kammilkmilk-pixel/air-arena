@@ -1689,9 +1689,9 @@ window.updateDynamicHUD = function() {
 
             // Scale pipper diameter to physical VT / blast radius at aim point.
             const fallbackBlast = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketBlastRadius === 'function')
-                ? CONFIG.getRocketBlastRadius() : 6;
+                ? CONFIG.getRocketBlastRadius() : 4.4;
             const fallbackVt = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketVtRadius === 'function')
-                ? CONFIG.getRocketVtRadius() : 4.5;
+                ? CONFIG.getRocketVtRadius() : 3.2;
             const physRadius = fuze === 'impact'
                 ? ((sol && sol.blastRadius) || fallbackBlast)
                 : ((sol && sol.vtRadius) || fallbackVt);

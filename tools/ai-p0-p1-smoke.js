@@ -411,6 +411,17 @@ function makeBoxObs(minArr, maxArr) {
     assert.strictEqual(evalStraight.safe, false, '[P1-1] Head-on collision path must be unsafe');
     assert.ok(evalStraight.minAllySep < 5.0, `[P1-1] Close wingman must register minAllySep < 5.0 (got ${evalStraight.minAllySep})`);
 
+    // 6a-bis. AI midair safety buffer (2.4m) stays strictly larger than combat midair (1.2m)
+    assert.strictEqual(CONFIG.rules.midairCollisionRadius, 1.2, '[P1-1] Combat midair radius is 1.2m');
+    const teamsMidairBuffer = {
+        red: makeTeam('red', [0, 50, 0], 0, { ap: 150, throttle: 4 }),
+        blue: makeTeam('blue', [2.0, 50, 9.5], Math.PI, { ap: 150, throttle: 4 })
+    };
+    const { AI: aiBuf } = loadAIHarness(teamsMidairBuffer, []);
+    aiBuf.getEnemyId = () => 'blue';
+    const evalBuffer = aiBuf.evaluateActionSafety('red', { throttle: 4, joyX: 0, joyY: 0, roll: 0, queueAction: 'none' });
+    assert.strictEqual(evalBuffer.midairHit, true, `[P1-1] 2.0m pass (> 1.2m combat midair, < 2.4m AI buffer) must still flag midairHit=true (minEnemySep=${evalBuffer.minEnemySep})`);
+
     // 6b. Wingspan margin (nearMissHard when passing within 2.2m of wall)
     const wallSide = makeBoxObs([1.8, 0, -20], [20, 100, 40]);
     const teamsWing = {

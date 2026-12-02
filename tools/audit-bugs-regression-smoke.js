@@ -105,12 +105,12 @@ global.THREE = FakeTHREE;
 global.CONFIG = require(path.join(ROOT, 'js/core/config.js'));
 
 // ----------------------------------------------------------------------------
-// 1. [H-2] & [L-2] CONFIG.preview.groundStores defaults to false; HUD VT = 4.5m
+// 1. [H-2] & [L-2] CONFIG.preview.groundStores defaults to false; HUD VT = 3.2m
 // ----------------------------------------------------------------------------
 assert.strictEqual(global.CONFIG.preview.groundStores, false, '[H-2] CONFIG.preview.groundStores must default to false');
 const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-assert.ok(/ops-fuze-btn[\s\S]{0,200}4\.5m/.test(indexHtml), '[L-2] ops-fuze-btn title must match 4.5m VT radius');
-assert.ok(!/ops-fuze-btn[\s\S]{0,200}近炸\s*6m/.test(indexHtml), '[L-2] stale 6m VT label must be removed');
+assert.ok(/ops-fuze-btn[\s\S]{0,200}3\.2m/.test(indexHtml), '[L-2] ops-fuze-btn title must match 3.2m VT radius');
+assert.ok(!/ops-fuze-btn[\s\S]{0,200}(?:近炸\s*6m|4\.5m)/.test(indexHtml), '[L-2] stale 6m/4.5m VT label must be removed');
 
 // ----------------------------------------------------------------------------
 // 2. [C-3] AirArenaGroundTargets.hydrate preserves destroyed/hp/hpMax

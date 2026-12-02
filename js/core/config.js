@@ -43,6 +43,7 @@ const CONFIG = {
         missileLaunchDelay: 12,  // 飛彈連續齊射的間隔幀數 (防相撞)
         stallSpeedAP: 35,        // 觸發失速的最低 AP 門檻（放寬：原 45）
         minFlightHeight: 0.5,    // 強制判定墜機/失速的最低高度 (m)
+        midairCollisionRadius: 1.2, // 敵對戰機空中相撞中心距離門檻 (m，原 1.8)
         /**
          * Combat airspace cylinder (XZ). Diameter matches tactical ground plane.
          * Soft/warn margins are distance inward from hard radius (larger = earlier steer).
@@ -134,11 +135,11 @@ const CONFIG = {
             /**
              * Airframe hit cylinder (m). Angular fan lives in spreadRad / roundSpread,
              * not in this radius — so a tracer that visibly misses cannot score.
-             * Option B: ~wingspan 1.05 m, clamp [0.90, 1.20] so gunHitRadiusAt is 1.05.
+             * Tightened ~one notch from Option B (1.05 m → 0.80 m, clamp [0.65, 0.95]).
              */
-            hitRadius: 1.05,
-            hitRadiusFloor: 0.90,
-            hitRadiusMax: 1.20,
+            hitRadius: 0.80,
+            hitRadiusFloor: 0.65,
+            hitRadiusMax: 0.95,
             /** Past hitFalloffStart, each hitFalloffBand of range cuts hit chance by hitFalloffPerBand. */
             hitFalloffStart: 45,
             hitFalloffBand: 10,
@@ -156,7 +157,9 @@ const CONFIG = {
             seekerRange: 120,
             seekerAngle: Math.PI / 12,
             seekerMinHeat: 16,
-            fuseRange: 2.8,
+            fuseRange: 2.0,
+            directHitRange: 1.20,
+            frontDirectHitRange: 0.65,
             minArmingRange: 20,
             maxFlightRange: 120,
             frontAspectDot: 0.40,
@@ -191,7 +194,8 @@ const CONFIG = {
             seekerRange: 200,
             /** In-flight gimbal (missile nose vs target). Shooter SARH cone is separate. */
             seekerAngle: Math.PI / 14,
-            fuseRange: 3.0,
+            fuseRange: 2.1,
+            directHitRange: 1.05,
             minArmingRange: 50,
             maxFlightRange: 200,
             /** After arming: consecutive receding steps past CPA → miss / self-destruct. */
@@ -260,14 +264,14 @@ const CONFIG = {
             groundY: 0,
             /** Default fuze mode: 'vt' (airburst proximity) | 'impact' (surface/direct hit). */
             defaultFuze: 'vt',
-            /** VT proximity fuse radius (m). Pre-5a0bd77 defaults (22 / 4.5 / 6). */
-            vtRadius: 4.5,
+            /** VT proximity fuse radius (m). Tightened ~1 notch from 4.5 / 6 / 1.8. */
+            vtRadius: 3.2,
             /** Also VT-trigger when altitude below this (airburst near ground). */
             vtGroundHeight: 3.5,
             /** Direct airframe collision radius (m) when fuze is 'impact'. */
-            impactDirectRadius: 1.8,
+            impactDirectRadius: 1.25,
             fuseDelaySteps: 4,
-            blastRadius: 6,
+            blastRadius: 4.4,
             explosionScale: 1.6,
             flashScale: 2.0,
             puffScale: 1.4,
@@ -896,6 +900,11 @@ const AirArenaConfig = {
         const n = Number(c.rules && c.rules.minHeat);
         return Number.isFinite(n) ? n : 150;
     },
+    getMidairCollisionRadius(overrideCfg) {
+        const c = _resolveCfgRoot(overrideCfg);
+        const n = Number(c.rules && c.rules.midairCollisionRadius);
+        return Number.isFinite(n) && n > 0 ? n : 1.2;
+    },
     getAircraftSpec(aircraftType, overrideCfg) {
         const c = _resolveCfgRoot(overrideCfg);
         const table = (c && c.aircrafts) || {};
@@ -932,6 +941,11 @@ const AirArenaConfig = {
         const g = AirArenaConfig.getGunConfig(overrideCfg);
         const n = Number(g.damage);
         return Number.isFinite(n) ? n : 200;
+    },
+    getGunHitRadius(overrideCfg) {
+        const g = AirArenaConfig.getGunConfig(overrideCfg);
+        const n = Number(g.hitRadius);
+        return Number.isFinite(n) && n > 0 ? n : 0.80;
     },
     normalizeMissileType(missileType) {
         return missileType === 'fox1' ? 'fox1' : 'fox2';
@@ -998,12 +1012,17 @@ const AirArenaConfig = {
     getRocketVtRadius(overrideCfg) {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);
         const n = Number(r.vtRadius);
-        return Number.isFinite(n) && n > 0 ? n : 4.5;
+        return Number.isFinite(n) && n > 0 ? n : 3.2;
     },
     getRocketBlastRadius(overrideCfg) {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);
         const n = Number(r.blastRadius);
-        return Number.isFinite(n) && n > 0 ? n : 6;
+        return Number.isFinite(n) && n > 0 ? n : 4.4;
+    },
+    getRocketImpactDirectRadius(overrideCfg) {
+        const r = AirArenaConfig.getRocketConfig(overrideCfg);
+        const n = Number(r.impactDirectRadius);
+        return Number.isFinite(n) && n > 0 ? n : 1.25;
     },
     getBombConfig(overrideCfg) {
         return AirArenaConfig.getWeaponConfig('bomb', overrideCfg);

@@ -225,7 +225,7 @@ function resolveGunsForStep(step, ratio, ctx) {
                 let timeSinceSpawn = forwardDist / closingSpeed;
                 const hitRadius = typeof gunHitRadiusAt === 'function'
                     ? gunHitRadiusAt(forwardDist, vcfg.spreadRad, gunCfg)
-                    : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05));
+                    : Math.min(0.95, Math.max(0.65, Number(gunCfg.hitRadius) || 0.80));
 
                 // Same deterministic roundSpread rays as the tracers — score only if a
                 // flying shell is actually inside the airframe cylinder.
@@ -465,10 +465,10 @@ function resolveMissilesForStep(step, ratio, ctx) {
 
                 const mType = activeM.missileType === 'fox1' ? 'fox1' : 'fox2';
                 const mCfg = (CONFIG.weapons && CONFIG.weapons[mType]) ? CONFIG.weapons[mType] : (CONFIG.weapons['fox2'] || {});
-                const fuseRange = mCfg.fuseRange ? mCfg.fuseRange : 3.5;
+                const fuseRange = mCfg.fuseRange ? mCfg.fuseRange : (mType === 'fox1' ? 2.1 : 2.0);
                 const frontFuseMult = (mType === 'fox2' && stepRes.frontAspect) ? (mCfg.frontAspectFuseRangeMult || 0.45) : 1;
                 const frontDamageMult = (mType === 'fox2' && stepRes.frontAspect) ? (mCfg.frontAspectDamageMult || 0.45) : 1;
-                const effectiveFuseRange = (fuseRange * frontFuseMult) + ((mType === 'fox2' && stepRes.frontAspect) ? 0.25 : 1.1);
+                const effectiveFuseRange = (fuseRange * frontFuseMult) + ((mType === 'fox2' && stepRes.frontAspect) ? 0.18 : 0.75);
 
                 // 傷害對象 = 實際追蹤載機；追熱焰時改打近炸範圍內最近載機（可含友軍）
                 let victimId = stepRes.hitTargetId || null;
@@ -567,6 +567,11 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
     const ids = combatActiveIds();
 
     // Mid-air: any opposing pair within fuse distance.
+    const midairR = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getMidairCollisionRadius === 'function')
+        ? CONFIG.getMidairCollisionRadius()
+        : ((typeof CONFIG !== 'undefined' && CONFIG.rules && Number.isFinite(Number(CONFIG.rules.midairCollisionRadius)))
+            ? Number(CONFIG.rules.midairCollisionRadius)
+            : 1.2);
     for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) {
             const a = ids[i];
@@ -576,7 +581,7 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             if (ctx.death[a] !== -1 || ctx.death[b] !== -1) continue;
             const pA = getPosAt(ratio, teams[a].pathPoints, teams[a].pathQuats);
             const pB = getPosAt(ratio, teams[b].pathPoints, teams[b].pathQuats);
-            if (pA.distanceTo(pB) < 1.8) {
+            if (pA.distanceTo(pB) < midairR) {
                 [a, b].forEach((id) => {
                     ctx.hp[id] = 0;
                     ctx.death[id] = step;

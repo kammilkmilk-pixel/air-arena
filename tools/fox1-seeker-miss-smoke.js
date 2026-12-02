@@ -145,6 +145,11 @@ function headingZ(quat) {
 
 assert.ok(Math.abs(Number(CONFIG.weapons.fox1.seekerAngle) - Math.PI / 14) < 1e-9);
 assert.strictEqual(Number(CONFIG.weapons.fox1.missRecedeSteps), 4);
+assert.strictEqual(Number(CONFIG.weapons.fox1.fuseRange), 2.1, 'FOX-1 fuseRange tightened to 2.1m');
+assert.strictEqual(Number(CONFIG.weapons.fox1.directHitRange), 1.05, 'FOX-1 directHitRange tightened to 1.05m');
+assert.strictEqual(Number(CONFIG.weapons.fox2.fuseRange), 2.0, 'FOX-2 fuseRange tightened to 2.0m');
+assert.strictEqual(Number(CONFIG.weapons.fox2.directHitRange), 1.20, 'FOX-2 rear directHitRange tightened to 1.20m');
+assert.strictEqual(Number(CONFIG.weapons.fox2.frontDirectHitRange), 0.65, 'FOX-2 front directHitRange tightened to 0.65m');
 
 const armed = { missileType: 'fox1', supportTargetId: 'blue', traveled: 50 };
 

@@ -132,7 +132,7 @@ const CONFIG = require(path.join(ROOT, 'js/core/config.js'));
 const StoresDoc = require(path.join(ROOT, 'js/ai/a2g-stores-doctrine.js'));
 
 assert.strictEqual(CONFIG.doctrine.munition.rocket.impactEnemyAltMax, 12, 'Impact alt cap stays 12m');
-assert.strictEqual(CONFIG.weapons.rocket.vtRadius, 4.5, 'VT radius stays 4.5m');
+assert.strictEqual(CONFIG.weapons.rocket.vtRadius, 3.2, 'VT radius stays 3.2m');
 
 function loadHarness(initialTeams) {
     const physSrc = fs.readFileSync(path.join(ROOT, 'js/logic/physics.js'), 'utf8');
@@ -339,7 +339,7 @@ const ctxBase = {
 
 {
     assert.strictEqual(CONFIG.doctrine.munition.rocket.impactEnemyAltMax, 12, 'Impact alt cap stays 12m after urban samples');
-    assert.strictEqual(CONFIG.weapons.rocket.vtRadius, 4.5, 'VT radius stays 4.5m after urban samples');
+    assert.strictEqual(CONFIG.weapons.rocket.vtRadius, 3.2, 'VT radius stays 3.2m after urban samples');
 }
 
 console.log('ai-rocket-aim-smoke: ok');

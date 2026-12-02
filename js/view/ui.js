@@ -4418,10 +4418,10 @@ function uiSyncRocketFuzeTooltips() {
         : (() => {
             const vtR = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketVtRadius === 'function')
                 ? CONFIG.getRocketVtRadius()
-                : ((CONFIG && CONFIG.weapons && CONFIG.weapons.rocket && Number(CONFIG.weapons.rocket.vtRadius)) || 4.5);
+                : ((CONFIG && CONFIG.weapons && CONFIG.weapons.rocket && Number(CONFIG.weapons.rocket.vtRadius)) || 3.2);
             const blastR = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketBlastRadius === 'function')
                 ? CONFIG.getRocketBlastRadius()
-                : ((CONFIG && CONFIG.weapons && CONFIG.weapons.rocket && Number(CONFIG.weapons.rocket.blastRadius)) || 6);
+                : ((CONFIG && CONFIG.weapons && CONFIG.weapons.rocket && Number(CONFIG.weapons.rocket.blastRadius)) || 4.4);
             return {
                 vtTitle: `對空近發引信（${vtR}m 感應空爆）`,
                 impactTitle: `撞擊引信（觸地／建築引爆，${blastR}m 爆震半徑）`,

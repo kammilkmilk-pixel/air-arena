@@ -149,12 +149,12 @@ for (let b = 0; b < rounds; b++) {
 }
 
 assert(maxCenterErr < 1e-6, `Preview vs live centerline error must be ~0, got ${maxCenterErr}`);
-// Option B: spreadRad 0.012 (~0.69°) + 1.05 m cylinder. Fan is visible, not the 0.018 over-spread.
+// Tightened ~one notch from Option B: spreadRad 0.012 (~0.69°) + 0.80 m cylinder [0.65, 0.95].
 assert(Math.abs(vcfg.spreadRad - 0.012) < 1e-9, `visual spreadRad must be 0.012, got ${vcfg.spreadRad}`);
 assert(CONFIG.weapons.gun.spreadRad === 0.012, 'weapons.gun.spreadRad matches visual fan');
-assert(CONFIG.weapons.gun.hitRadius === 1.05, 'airframe hit cylinder is 1.05 m (Option B)');
-assert(CONFIG.weapons.gun.hitRadiusMax === 1.20, 'hitRadiusMax 1.20 so gunHitRadiusAt stays 1.05');
-assert(CONFIG.weapons.gun.hitRadiusFloor === 0.90, 'hitRadiusFloor 0.90');
+assert(CONFIG.weapons.gun.hitRadius === 0.80, 'airframe hit cylinder is 0.80 m');
+assert(CONFIG.weapons.gun.hitRadiusMax === 0.95, 'hitRadiusMax 0.95 so gunHitRadiusAt stays 0.80');
+assert(CONFIG.weapons.gun.hitRadiusFloor === 0.65, 'hitRadiusFloor 0.65');
 assert(CONFIG.weapons.gun.damage === 200, 'gun.damage 200 (2.00 HP/step)');
 assert(vcfg.roundsPerTurn === 33, `33 rounds/turn (fireEverySteps 3), got ${vcfg.roundsPerTurn}`);
 assert(vcfg.fireEverySteps === 3, `fireEverySteps 3, got ${vcfg.fireEverySteps}`);
@@ -163,7 +163,7 @@ assert(gDoc && Math.abs(Number(gDoc.mopUpRangeFrac) - 0.60) < 1e-9, 'mopUpRangeF
 assert(gDoc && Number(gDoc.urbanScoreBonus) === 60, 'urbanScoreBonus 60 still beats urban missile 55');
 const gunCfg = CONFIG.weapons.gun;
 const hitAt20 = Math.min(gunCfg.hitRadiusMax, Math.max(gunCfg.hitRadiusFloor, gunCfg.hitRadius));
-assert(Math.abs(hitAt20 - 1.05) < 1e-9, `gunHitRadiusAt must evaluate to 1.05 m, got ${hitAt20}`);
+assert(Math.abs(hitAt20 - 0.80) < 1e-9, `gunHitRadiusAt must evaluate to 0.80 m, got ${hitAt20}`);
 assert(typeof B.evalRoundPoint === 'function', 'shared evalRoundPoint for combat + tracers');
 assert(maxSpreadOffset < 2.2, `Live twin-barrel spread at 0.012 rad should stay <2.2m, got ${maxSpreadOffset}`);
 const resSrc = fs.readFileSync(path.join(ROOT, 'js/logic/combat-resolution.js'), 'utf8');
