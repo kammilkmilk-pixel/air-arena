@@ -246,7 +246,9 @@ let uiMatchSetupState = {
     spawnAltitude: 45,
     spawnSeparation: 100,
     playerFaction: 'red',
+    playMode: 'pve',
     challengeId: 'skirmish',
+    lastPveChallengeId: 'skirmish',
     seats: {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
         'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
@@ -296,7 +298,14 @@ function uiMatchSeatDefs(mode) {
     ];
 }
 
+function uiSanitizePlayMode(mode) {
+    const m = String(mode || '').toLowerCase();
+    if (m === 'pvp' || m === 'lab') return m;
+    return 'pve';
+}
+
 function uiIsLabCatalog() {
+    if (uiSanitizePlayMode(uiMatchSetupState.playMode) === 'lab') return true;
     const id = uiMatchSetupState.challengeId || 'skirmish';
     if (typeof AirArenaChallenges !== 'undefined' && AirArenaChallenges.isLab) {
         return AirArenaChallenges.isLab(id);
@@ -304,33 +313,124 @@ function uiIsLabCatalog() {
     return id === 'lab';
 }
 
+function uiApplyCatalogPlayMode() {
+    const mode = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    uiMatchSetupState.playMode = mode;
+    const panel = document.getElementById('match-setup-panel');
+    const screen = document.getElementById('startup-screen');
+    if (panel) panel.setAttribute('data-play-mode', mode);
+    if (screen) screen.setAttribute('data-play-mode', mode);
+    document.querySelectorAll('.catalog-play-mode-btn').forEach((btn) => {
+        const on = btn.getAttribute('data-play-mode') === mode;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+}
+
+function uiSetCatalogPlayMode(next) {
+    const mode = uiSanitizePlayMode(next);
+    const prev = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    if (prev === 'pve' && uiMatchSetupState.challengeId && uiMatchSetupState.challengeId !== 'lab') {
+        uiMatchSetupState.lastPveChallengeId = uiMatchSetupState.challengeId;
+    }
+    uiMatchSetupState.playMode = mode;
+    if (mode === 'lab') {
+        uiMatchSetupState.challengeId = 'lab';
+    } else if (mode === 'pve') {
+        const keep = uiMatchSetupState.lastPveChallengeId || uiMatchSetupState.challengeId;
+        uiMatchSetupState.challengeId = (keep && keep !== 'lab') ? keep : 'skirmish';
+    } else {
+        uiMatchSetupState.challengeId = 'skirmish';
+    }
+    uiApplyCatalogPlayMode();
+    uiRefreshChallengeSelect();
+    uiApplyCatalogChrome();
+    uiRenderMatchSeatList();
+}
+
+function uiCatalogDisplayVersion() {
+    if (typeof CONFIG !== 'undefined' && typeof CONFIG.getDisplayVersion === 'function') {
+        return CONFIG.getDisplayVersion();
+    }
+    if (typeof CONFIG !== 'undefined' && CONFIG.version) {
+        const m = String(CONFIG.version).match(/^(\d+)\.(\d+)/);
+        if (m) return m[1] + '.' + m[2];
+        return String(CONFIG.version);
+    }
+    return '3.0';
+}
+
+function uiApplyCatalogVersion() {
+    const el = document.getElementById('match-setup-version');
+    if (el) el.textContent = uiCatalogDisplayVersion();
+}
+
+function uiT(key) {
+    if (window.AirArenaLocale && typeof AirArenaLocale.t === 'function') {
+        return AirArenaLocale.t(key);
+    }
+    return key;
+}
+
+function uiApplyLocaleChrome() {
+    if (window.AirArenaLocale && typeof AirArenaLocale.applyDom === 'function') {
+        AirArenaLocale.applyDom();
+    } else if (document && document.title !== 'ACTIVE THEATER') {
+        document.title = 'ACTIVE THEATER';
+    }
+}
+
+function uiOnLocaleChange() {
+    uiApplyLocaleChrome();
+    uiApplyCatalogChrome();
+    const panel = document.getElementById('match-setup-panel');
+    if (panel && !panel.hidden) {
+        uiRefreshChallengeSelect();
+        uiRenderMatchSeatList();
+    }
+}
+
 function uiApplyCatalogChrome() {
+    uiApplyLocaleChrome();
+    uiApplyCatalogPlayMode();
     const panel = document.getElementById('match-setup-panel');
     const screen = document.getElementById('startup-screen');
     const title = document.getElementById('match-setup-title');
     const lab = uiIsLabCatalog();
     if (panel) panel.classList.toggle('is-lab-catalog', lab);
     if (screen) screen.classList.toggle('is-lab-catalog', lab);
-    if (title) title.textContent = lab ? 'MATCH SETUP' : '目錄';
+    if (title) title.textContent = lab ? uiT('catalog.labTitle') : uiT('catalog.title');
+    uiApplyCatalogVersion();
 }
 
 function uiRefreshChallengeSelect() {
     const select = document.getElementById('match-challenge-select');
     if (!select || typeof AirArenaChallenges === 'undefined') return;
-    const items = AirArenaChallenges.list();
+    const playMode = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    const items = (typeof AirArenaChallenges.listForPlayMode === 'function')
+        ? AirArenaChallenges.listForPlayMode(playMode)
+        : AirArenaChallenges.list();
     const cur = uiMatchSetupState.challengeId || 'skirmish';
     select.innerHTML = '';
     items.forEach((ch) => {
         const opt = document.createElement('option');
         opt.value = ch.id;
-        opt.textContent = ch.name;
+        opt.textContent = uiT('challenge.' + ch.id + '.name') || ch.name;
         select.appendChild(opt);
     });
-    select.value = items.some((c) => c.id === cur) ? cur : 'skirmish';
-    uiMatchSetupState.challengeId = select.value;
+    if (playMode === 'lab') {
+        uiMatchSetupState.challengeId = 'lab';
+        if (items.some((c) => c.id === 'lab')) select.value = 'lab';
+    } else if (items.length) {
+        select.value = items.some((c) => c.id === cur) ? cur : items[0].id;
+        uiMatchSetupState.challengeId = select.value;
+    }
     const hint = document.getElementById('match-challenge-hint');
-    const ch = AirArenaChallenges.get(select.value);
-    if (hint && ch) hint.textContent = ch.hint || '';
+    const hintId = playMode === 'pve' ? (select.value || uiMatchSetupState.challengeId) : uiMatchSetupState.challengeId;
+    const ch = AirArenaChallenges.get(hintId);
+    if (hint && ch) {
+        hint.textContent = uiT('challenge.' + ch.id + '.hint') || ch.hint || '';
+    }
     uiApplyCatalogChrome();
 }
 
@@ -423,8 +523,13 @@ function uiReadMatchSetupFromDom() {
     const sepEl = document.getElementById('match-spawn-sep');
     const spawnAltitude = uiSanitizeSpawnAltitude(altEl ? altEl.value : uiMatchSetupState.spawnAltitude);
     const spawnSeparation = uiSanitizeSpawnSeparation(sepEl ? sepEl.value : uiMatchSetupState.spawnSeparation);
+    const playBtn = document.querySelector('.catalog-play-mode-btn.is-active');
+    const playMode = uiSanitizePlayMode((playBtn && playBtn.getAttribute('data-play-mode')) || uiMatchSetupState.playMode);
     const challengeEl = document.getElementById('match-challenge-select');
-    const challengeId = (challengeEl && challengeEl.value) || uiMatchSetupState.challengeId || 'skirmish';
+    let challengeId = (challengeEl && challengeEl.value) || uiMatchSetupState.challengeId || 'skirmish';
+    if (playMode === 'lab') challengeId = 'lab';
+    else if (playMode === 'pvp') challengeId = 'skirmish';
+    else if (challengeId === 'lab') challengeId = uiMatchSetupState.lastPveChallengeId || 'skirmish';
     const facBtn = document.querySelector('.match-faction-btn.is-active');
     const playerFaction = (facBtn && facBtn.getAttribute('data-faction') === 'blue') ? 'blue' : 'red';
     const seats = {
@@ -461,7 +566,19 @@ function uiReadMatchSetupFromDom() {
             })
         };
     });
-    uiMatchSetupState = { mode, mapId, spawnAltitude, spawnSeparation, playerFaction, challengeId, seats };
+    uiMatchSetupState = {
+        mode,
+        mapId,
+        spawnAltitude,
+        spawnSeparation,
+        playerFaction,
+        playMode,
+        challengeId,
+        lastPveChallengeId: playMode === 'pve' && challengeId !== 'lab'
+            ? challengeId
+            : (uiMatchSetupState.lastPveChallengeId || 'skirmish'),
+        seats
+    };
     if (typeof AirArenaChallenges === 'undefined' || !AirArenaChallenges.isLab || !AirArenaChallenges.isLab(challengeId)) {
         if (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.assignCatalogPilots) {
             AirArenaPilotRoster.assignCatalogPilots(seats, uiMatchSeatDefs(mode).map((d) => d.id));
@@ -489,22 +606,24 @@ function uiRenderMatchSeatList() {
             ? sanitizePylonLoadout(seat.pylons)
             : (seat.pylons || ['fox1', 'fox2', 'fox2', 'fox1']);
         const disabled = def.live ? '' : ' is-disabled';
-        const note = def.live ? '' : ' title="此座位尚未啟用"';
+        const note = def.live ? '' : ` title="${uiT('seat.inactive')}"`;
         const controlValue = (window.AirArenaAIRegistry && window.AirArenaAIRegistry.controlSelectValue)
             ? window.AirArenaAIRegistry.controlSelectValue(seat)
             : (seat.control === 'ai' ? (seat.aiModel || 'test_01') : 'human');
         const playerAiValue = (controlValue === 'human') ? 'test_01' : controlValue;
+        const humanLabel = uiT('seat.human');
+        const aiLabel = uiT('seat.ai');
         const controlSelect = lab
             ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
-                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>人工</option>
+                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
                     <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
                     <option value="Rei_02"${controlValue === 'Rei_02' ? ' selected' : ''}>Rei_02</option>
                     <option value="Rei_01"${controlValue === 'Rei_01' ? ' selected' : ''}>Rei_01</option>
                     <option value="test_01"${controlValue === 'test_01' ? ' selected' : ''}>test_01</option>
                 </select>`
             : `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
-                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>人工</option>
-                    <option value="${playerAiValue}"${controlValue !== 'human' ? ' selected' : ''}>AI</option>
+                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
+                    <option value="${playerAiValue}"${controlValue !== 'human' ? ' selected' : ''}>${aiLabel}</option>
                 </select>`;
         const pilotSelect = '';
         const pylonSelects = [0, 1, 2, 3].map((i) => {
@@ -513,11 +632,11 @@ function uiRenderMatchSeatList() {
                 ? raw
                 : 'fox2';
             return `<select id="match-pylon-${def.id}-${i + 1}" class="match-pylon-select" aria-label="${def.label} pylon ${i + 1}"${def.live ? '' : ' disabled'}>
-                <option value="empty"${w === 'empty' ? ' selected' : ''}>P${i + 1} 空</option>
+                <option value="empty"${w === 'empty' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonEmpty')}</option>
                 <option value="fox2"${w === 'fox2' ? ' selected' : ''}>P${i + 1} FOX-2</option>
                 <option value="fox1"${w === 'fox1' ? ' selected' : ''}>P${i + 1} FOX-1</option>
-                <option value="rocket"${w === 'rocket' ? ' selected' : ''}>P${i + 1} 火箭</option>
-                <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} 炸彈</option>
+                <option value="rocket"${w === 'rocket' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonRocket')}</option>
+                <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonBomb')}</option>
             </select>`;
         }).join('');
         return `
@@ -526,12 +645,12 @@ function uiRenderMatchSeatList() {
                 ${pilotSelect}
                 ${controlSelect}
                 <select id="match-loadout-${def.id}" aria-label="${def.label} loadout"${def.live ? '' : ' disabled'}>
-                    <option value="standard"${seat.loadout === 'standard' ? ' selected' : ''}>標準</option>
-                    <option value="fox2-rocket"${seat.loadout === 'fox2-rocket' ? ' selected' : ''}>FOX-2+火箭</option>
-                    <option value="strike"${seat.loadout === 'strike' ? ' selected' : ''}>對地打擊</option>
-                    <option value="gun-priority"${seat.loadout === 'gun-priority' ? ' selected' : ''}>機砲</option>
-                    <option value="fox2-priority"${seat.loadout === 'fox2-priority' ? ' selected' : ''}>FOX-2</option>
-                    <option value="fox1-priority"${seat.loadout === 'fox1-priority' ? ' selected' : ''}>FOX-1</option>
+                    <option value="standard"${seat.loadout === 'standard' ? ' selected' : ''}>${uiT('seat.loadoutStandard')}</option>
+                    <option value="fox2-rocket"${seat.loadout === 'fox2-rocket' ? ' selected' : ''}>${uiT('seat.loadoutFox2Rocket')}</option>
+                    <option value="strike"${seat.loadout === 'strike' ? ' selected' : ''}>${uiT('seat.loadoutStrike')}</option>
+                    <option value="gun-priority"${seat.loadout === 'gun-priority' ? ' selected' : ''}>${uiT('seat.loadoutGun')}</option>
+                    <option value="fox2-priority"${seat.loadout === 'fox2-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox2')}</option>
+                    <option value="fox1-priority"${seat.loadout === 'fox1-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox1')}</option>
                 </select>
                 <div class="match-pylon-row">${pylonSelects}</div>
             </div>
@@ -541,15 +660,11 @@ function uiRenderMatchSeatList() {
     if (hint) {
         hint.classList.remove('is-hidden');
         if (lab) {
-            hint.textContent = mode === '2v2'
-                ? '測試目錄：紅藍各兩架。控制＝人工／Rei_03（對照）／Rei_02／Rei_01／test_01（現行）。改回「自由交戰」可離開測試。'
-                : '測試目錄：紅藍各一架。控制＝人工／Rei_03（對照基準）／test_01（現行測試腦）。改回「自由交戰」可離開測試。';
+            hint.textContent = mode === '2v2' ? uiT('catalog.hintLab2v2') : uiT('catalog.hintLab1v1');
         } else if (mode === '2v2') {
-            hint.textContent =
-                '2v2：紅藍各兩架。控制＝人工／AI（現行 test_01）。玩家語音 NORI；AI 為 REI／HAWK／FOX／KITE。要 A/B（Rei_03／test_01）請選目錄「測試」。翼機可收僚機令。';
+            hint.textContent = uiT('catalog.hint2v2');
         } else {
-            hint.textContent =
-                '1v1：紅藍各一架。控制＝人工／AI。僅 RED-1 與 BLUE-1 參戰。AI 調整請選目錄「測試」以還原 Rei_03／test_01。';
+            hint.textContent = uiT('catalog.hint1v1');
         }
     }
 }
@@ -561,6 +676,12 @@ function uiBindMatchSetupOnce() {
     uiMatchSetupBound = true;
 
     panel.addEventListener('click', (e) => {
+        const playBtn = e.target.closest('.catalog-play-mode-btn');
+        if (playBtn) {
+            uiReadMatchSetupFromDom();
+            uiSetCatalogPlayMode(playBtn.getAttribute('data-play-mode'));
+            return;
+        }
         const modeBtn = e.target.closest('.match-mode-btn');
         if (modeBtn) {
             uiReadMatchSetupFromDom();
@@ -586,7 +707,7 @@ function uiBindMatchSetupOnce() {
             if (typeof AirArenaChallenges !== 'undefined') {
                 const ch = AirArenaChallenges.get(id);
                 const hint = document.getElementById('match-challenge-hint');
-                if (hint && ch) hint.textContent = ch.hint || '';
+                if (hint && ch) hint.textContent = uiT('challenge.' + ch.id + '.hint') || ch.hint || '';
                 if (ch && ch.mode) {
                     uiMatchSetupState.mode = ch.mode;
                     document.querySelectorAll('.match-mode-btn').forEach((btn) => {
@@ -1047,10 +1168,12 @@ function uiShowMatchSetup() {
     const footer = document.getElementById('startup-setup-footer');
     const scroller = document.getElementById('startup-scroll');
     if (!screen || !panel) return false;
+    uiBindBootSplashOnce();
     uiBindMatchSetupOnce();
     try {
         const q = new URLSearchParams(window.location.search);
         if (q.get('lab') === '1' || q.get('lab') === 'true') {
+            uiMatchSetupState.playMode = 'lab';
             uiMatchSetupState.challengeId = 'lab';
         }
     } catch (e) { /* ignore */ }
@@ -1061,7 +1184,9 @@ function uiShowMatchSetup() {
             spawnAltitude: 45,
             spawnSeparation: 100,
             playerFaction: 'red',
+            playMode: uiMatchSetupState.playMode || 'pve',
             challengeId: uiMatchSetupState.challengeId || 'skirmish',
+            lastPveChallengeId: uiMatchSetupState.lastPveChallengeId || 'skirmish',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard' },
                 'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard' },
@@ -1073,6 +1198,7 @@ function uiShowMatchSetup() {
     document.querySelectorAll('.match-mode-btn').forEach((btn) => {
         btn.classList.toggle('is-active', btn.getAttribute('data-mode') === uiMatchSetupState.mode);
     });
+    uiApplyCatalogPlayMode();
     uiRefreshMapSelect();
     uiRefreshChallengeSelect();
     uiSyncFactionButtons();
@@ -1080,14 +1206,15 @@ function uiShowMatchSetup() {
     uiRenderMatchSeatList();
     panel.hidden = false;
     if (footer) footer.hidden = false;
-    screen.classList.remove('is-entering');
+    screen.classList.remove('is-entering', 'is-boot');
     screen.style.display = '';
     screen.style.opacity = '1';
     screen.style.pointerEvents = 'auto';
     document.documentElement.classList.add('startup-lock');
     document.body.classList.add('startup-lock');
     if (scroller) scroller.scrollTop = 0;
-    // Two-frame swap so opacity fade runs after ENTERING splash.
+    uiApplyCatalogChrome();
+    // Two-frame swap so opacity fade runs after boot splash.
     requestAnimationFrame(() => {
         screen.classList.add('is-setup');
         if (scroller) scroller.scrollTop = 0;
@@ -1095,17 +1222,27 @@ function uiShowMatchSetup() {
     return true;
 }
 
+function uiPlayTheaterClearanceOnEntry() {
+    if (window.AirArenaTheaterClearance && typeof AirArenaTheaterClearance.play === 'function') {
+        AirArenaTheaterClearance.play();
+    }
+}
+
 function uiDismissStartupScreen() {
     const startup = document.getElementById('startup-screen');
-    if (!startup) return;
+    if (!startup) {
+        uiPlayTheaterClearanceOnEntry();
+        return;
+    }
     startup.style.opacity = '0';
     document.documentElement.classList.remove('startup-lock');
     document.body.classList.remove('startup-lock');
     setTimeout(() => {
         startup.style.display = 'none';
-        startup.classList.remove('is-setup', 'is-entering');
+        startup.classList.remove('is-setup', 'is-entering', 'is-boot');
         const footer = document.getElementById('startup-setup-footer');
         if (footer) footer.hidden = true;
+        uiPlayTheaterClearanceOnEntry();
     }, 1200);
 }
 
@@ -1293,26 +1430,59 @@ function uiBeginMatchOrShowSetup() {
         uiDismissStartupScreen();
         return;
     }
+    uiShowBootSplash();
+}
+
+let uiBootSplashBound = false;
+function uiBindBootSplashOnce() {
+    if (uiBootSplashBound) return;
     const screen = document.getElementById('startup-screen');
-    if (screen) {
-        screen.classList.add('is-entering');
-        screen.classList.remove('is-setup');
-        screen.style.display = '';
-        screen.style.opacity = '1';
-        screen.style.pointerEvents = 'auto';
+    if (!screen) return;
+    uiBootSplashBound = true;
+    screen.addEventListener('click', (e) => {
+        const langBtn = e.target.closest('.boot-lang-btn, .catalog-lang-btn');
+        if (langBtn && langBtn.getAttribute('data-lang')) {
+            if (window.AirArenaLocale && typeof AirArenaLocale.set === 'function') {
+                AirArenaLocale.set(langBtn.getAttribute('data-lang'));
+            }
+            uiOnLocaleChange();
+            return;
+        }
+        if (e.target.closest('#btn-boot-enter')) {
+            uiShowMatchSetup();
+        }
+    });
+}
+
+function uiShowBootSplash() {
+    const screen = document.getElementById('startup-screen');
+    const panel = document.getElementById('match-setup-panel');
+    const footer = document.getElementById('startup-setup-footer');
+    if (!screen) return false;
+    uiBindBootSplashOnce();
+    if (window.AirArenaLocale && typeof AirArenaLocale.init === 'function') {
+        AirArenaLocale.init();
+    } else if (document) {
+        document.title = 'ACTIVE THEATER';
     }
+    if (panel) panel.hidden = true;
+    if (footer) footer.hidden = true;
+    screen.classList.add('is-boot');
+    screen.classList.remove('is-setup', 'is-entering');
+    screen.style.display = '';
+    screen.style.opacity = '1';
+    screen.style.pointerEvents = 'auto';
     document.documentElement.classList.add('startup-lock');
     document.body.classList.add('startup-lock');
-    // Keep ENTERING splash ~1s after boot, then fade into Match Setup.
-    setTimeout(() => {
-        uiShowMatchSetup();
-    }, 1000);
+    return true;
 }
 
 window.uiShowMatchSetup = uiShowMatchSetup;
+window.uiSetCatalogPlayMode = uiSetCatalogPlayMode;
 window.uiConfirmMatchSetup = uiConfirmMatchSetup;
 window.uiBeginMatchOrShowSetup = uiBeginMatchOrShowSetup;
 window.uiDismissStartupScreen = uiDismissStartupScreen;
+window.uiShowBootSplash = uiShowBootSplash;
 
 function uiClearAutoAIBattleTimer() {
     if (uiAutoAIBattleTimer) {
@@ -3379,7 +3549,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const n = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamSalvoCount === 'function')
                 ? AirArenaRocket.getTeamSalvoCount(t)
                 : 3;
-            showSMSAlert(`🚀 火箭巢｜齊射 ${n}/回 · 可選 1–9（受剩餘彈藥限制）— ENT 發射`, '#ff9966');
+            showSMSAlert(`🚀 火箭巢｜齊射 ${n}/回 · 每巢最多 3（受剩餘彈藥限制）— ENT 發射`, '#ff9966');
         } else {
             showSMSAlert("⚠️ 主保險關閉：切換至機砲模式", "#ff0055");
         }
@@ -3433,9 +3603,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     nextState === 'armed' ? '#ff9966' : '#aaa'
                 );
             } else if (nextState === 'powering' && prevState === 'standby') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 開始開機通電`, "#ffbb00");
-            } else if (nextState === 'powering' || nextState === 'armed') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 已通電（不可斷電）`, "#ffbb00");
+                showSMSAlert(`⚡ PYLON ${pylonId} 通電中`, "#ffbb00");
+            } else if (nextState === 'standby' && prevState === 'powering') {
+                showSMSAlert(`⚡ PYLON ${pylonId} 已斷電`, "#aaa");
+            } else if (nextState === 'armed') {
+                showSMSAlert(`⚡ PYLON ${pylonId} 已通電（不可斷電）`, "#00e676");
             }
             updateDashboardUI(t); 
             uiRefreshPreview(t);
@@ -4170,7 +4342,7 @@ function uiRocketSalvoCap(team) {
 
 function uiPaintSalvoStepper(root, effective, ammo, pickerMax) {
     if (!root) return;
-    const maxPick = Math.max(1, pickerMax || 9);
+    const maxPick = Math.max(1, pickerMax || 3);
     const cap = Math.max(1, Math.min(maxPick, ammo > 0 ? ammo : 1));
     const n = Math.max(1, Math.min(cap, effective || 1));
     const val = root.querySelector('.sms-salvo-val, .ops-salvo-val');
@@ -4199,7 +4371,7 @@ function uiSyncRocketSalvoPicker(teamObj) {
     const pickerMax = (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.salvoPickerMax === 'function')
         ? AirArenaRocket.salvoPickerMax()
         : ((typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketSalvoPickerMax === 'function')
-            ? CONFIG.getRocketSalvoPickerMax() : 9);
+            ? CONFIG.getRocketSalvoPickerMax() : 3);
     const ammo = show ? uiRocketSalvoCap(team) : 0;
     const effective = show
         ? ((typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.getTeamSalvoCount === 'function')

@@ -50,7 +50,7 @@
         'temp-score-heuristic': 'Heuristic 模式的臨時分數。',
         'temp-score-hybrid': 'Hybrid 模式的臨時分數。',
         'temp-score-active-mode': '現在哪一種評分模式在收「目前 +1／−1」。',
-        'ghost-grab-hit': '按住拖曳，改變機頭指向。',
+        'ghost-grab-hit': '按住中心點拖曳，改變機頭指向。',
         'ghost-roll-hit': '按住外圈拖曳，調整油門。',
         'ghost-handle-left': '按住左側握把上下拖，讓飛機向左或向右滾轉。',
         'ghost-handle-right': '按住右側握把上下拖，讓飛機向左或向右滾轉。',
@@ -69,15 +69,16 @@
         'sms-exec-btn': '確認這架戰機本回合的操縱和武器，然後開始交戰。',
         'sms-text-content': '戰術電腦目前的武器狀態。黃字是已選武器，通電或待發會寫在這裡。',
         'sms-fuze-btn': '切換火箭引信。VT 對空會在靠近飛機時空爆，IMP 對地要撞上才炸。',
-        'sms-salvo-picker': '用減號和加號調本回合火箭發數。1 到 9，但不能超過這個掛架剩下的彈藥。',
-        'ops-wpn-salvo': '用減號和加號調本回合火箭發數。1 到 9，但不能超過這個掛架剩下的彈藥。',
+        'sms-salvo-picker': '用減號和加號調本回合每個火箭巢的發數。1 到 3，但不能超過這個掛架剩下的彈藥。',
+        'ops-wpn-salvo': '用減號和加號調本回合每個火箭巢的發數。1 到 3，但不能超過這個掛架剩下的彈藥。',
         'sms-enter-btn': '把目前選中的武器排進本回合發射。',
         'hud-val-heat': '引擎核心溫度，單位是 °C。',
         'hud-val-ap': '空速，單位是公尺每秒。',
         'hud-data-tag': '鎖定框上的目標機種、高度和距離。',
         'hud-tgt-alt': '目標高度，單位是公尺。',
         'hud-tgt-dist': '和目標的距離，單位是公尺。',
-        'joystick-zone': '拖曳搖桿改變機頭。畫面中央的操縱環做同一件事。',
+        'joystick-zone': '這是操縱環：中心點改指向，外圈調油門，左右握把上下拖來滾轉。瞄準環／準星可以連動操縱環。',
+        'ghost-steer-hud': '拖曳中心點改變機頭指向。外圈拖曳調油門。左右握把上下拖來滾轉。瞄準環／準星可以連動操縱環。',
         'throttle-handle': '沿軌道上下拖，切換油門檔。',
         'hud-hp-fill-vertical': '這架戰機剩下的生命值。條愈滿愈完整。'
     };
@@ -143,7 +144,7 @@
             return '掛架。灰是待命，黃是通電中，綠是可以發射，暗掉表示已經打空。';
         }
         if (el.classList.contains('pylon-switch-wrapper') || el.classList.contains('pylon-stick')) {
-            return '點這個掛架開始通電。通電完成才能發射，而且不能中途斷電。';
+            return '點這個掛架開始通電。橙色是通電中，再點可斷電。綠色已通電後不可斷電。';
         }
         if (el.classList.contains('digital-val')) {
             return el.querySelector('#hud-val-heat, #ops-val-heat')
@@ -203,13 +204,25 @@
             || el.id === 'radio-callsign';
     }
 
+    function loc(key, fallback) {
+        if (root.AirArenaLocale && typeof root.AirArenaLocale.t === 'function') {
+            const s = root.AirArenaLocale.t(key);
+            if (s && s !== key) return s;
+        }
+        return fallback;
+    }
+
     function helpFor(el) {
         if (!el) return '';
+        if (el.id === 'joystick-zone') return loc('help.joystickZone', BY_ID['joystick-zone']);
+        if (el.id === 'ghost-steer-hud' || el.id === 'ghost-grab-hit' || el.id === 'ghost-grab-ring') {
+            return loc('help.ghostSteer', BY_ID['ghost-steer-hud']);
+        }
         const explicit = el.getAttribute('data-help');
         const ops = el.getAttribute('data-ops');
         let base = explicit
             || (el.id && BY_ID[el.id])
-            || (ops && (BY_OPS[ops] || (ops.indexOf('pylon-') === 0 ? '這個掛架。點一下選它，再按確認發射。' : '')))
+            || (ops && (BY_OPS[ops] || (ops.indexOf('pylon-') === 0 ? '這個掛架。橙色通電中再點可斷電；綠色已通電不可斷電。' : '')))
             || byClass(el)
             || el.getAttribute('title')
             || el.getAttribute('aria-label')
@@ -244,6 +257,10 @@
         '.pylon-stick',
         '.ghost-handle-stat',
         '.temp-score-value',
+        '#joystick-zone',
+        '#ghost-steer-hud',
+        '#ghost-grab-hit',
+        '#ghost-grab-ring',
         '#ghost-steer-alt',
         '#ghost-steer-thr',
         '#sms-text-content',

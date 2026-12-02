@@ -5,13 +5,16 @@
 const CONFIG = {
     debug: typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('dev'),
 
+    /** Keep in sync with package.json "version". Catalog chrome shows major.minor, no v-prefix. */
+    version: '3.0.0',
+
     assets: {
         models: {
             red: 'assets/models/mig21_red.glb',
             blue: 'assets/models/mig21_blue.glb',
             fox2: 'assets/models/fox_two.glb',
             bomb: 'assets/models/bomb.glb',
-            rocket: 'assets/models/rocket.glb',
+            rocket: 'assets/models/ATAroocket.glb',
             city: 'assets/models/city.glb'
         },
         vfx: {
@@ -22,7 +25,8 @@ const CONFIG = {
         },
         interface: {
             uiLarge: 'assets/interface/ui_l.png',
-            uiSmall: 'assets/interface/ui_s.png'
+            uiSmall: 'assets/interface/ui_s.png',
+            qr: 'assets/interface/qr-code.png'
         }
     },
 
@@ -39,6 +43,7 @@ const CONFIG = {
         missileLaunchDelay: 12,  // 飛彈連續齊射的間隔幀數 (防相撞)
         stallSpeedAP: 35,        // 觸發失速的最低 AP 門檻（放寬：原 45）
         minFlightHeight: 0.5,    // 強制判定墜機/失速的最低高度 (m)
+        midairCollisionRadius: 1.2, // 敵對戰機空中相撞中心距離門檻 (m，原 1.8)
         /**
          * Combat airspace cylinder (XZ). Diameter matches tactical ground plane.
          * Soft/warn margins are distance inward from hard radius (larger = earlier steer).
@@ -112,7 +117,7 @@ const CONFIG = {
         'gun': {
             id: 'gun',
             name: '機砲',
-            damage: 45,            
+            damage: 200,
             range: 70,             
             // ~5° base cone (was π/24 ≈7.5°); throttle mult still widens slightly when slow.
             angle: Math.PI / 36,
@@ -122,12 +127,19 @@ const CONFIG = {
             coolPerTurn: 0.4,
             overheatAt: 1.0,
             /**
-             * Hit cylinder: coneRadius = range·tan(angle), then clamp to [hitRadiusFloor, hitRadiusMax].
-             * Without max, long-range cone was ~8–14m — tracers looked like misses but still scored.
-             * Fuselage visual scale ≈1.2 → keep max near ~1.5–2.0 airframe widths.
+             * Shared tracer / damage cone (rad). Visuals.autocannon.spreadRad must match.
+             * roundSpread() uses this so live tracers and combat rays are the same fan.
+             * Option B (Knight): 0.012 rad (~0.69°) — visible fan, not the 0.018 over-spread.
              */
-            hitRadiusFloor: 0.65,
-            hitRadiusMax: 1.75,
+            spreadRad: 0.012,
+            /**
+             * Airframe hit cylinder (m). Angular fan lives in spreadRad / roundSpread,
+             * not in this radius — so a tracer that visibly misses cannot score.
+             * Option B: ~wingspan 1.05 m, clamp [0.90, 1.20] so gunHitRadiusAt is 1.05.
+             */
+            hitRadius: 1.05,
+            hitRadiusFloor: 0.90,
+            hitRadiusMax: 1.20,
             /** Past hitFalloffStart, each hitFalloffBand of range cuts hit chance by hitFalloffPerBand. */
             hitFalloffStart: 45,
             hitFalloffBand: 10,
@@ -178,10 +190,14 @@ const CONFIG = {
             drag: 2.2,
             guidance: 'sarh',
             seekerRange: 200,
+            /** In-flight gimbal (missile nose vs target). Shooter SARH cone is separate. */
             seekerAngle: Math.PI / 14,
             fuseRange: 3.0,
             minArmingRange: 50,
             maxFlightRange: 200,
+            /** After arming: consecutive receding steps past CPA → miss / self-destruct. */
+            missRecedeSteps: 4,
+            missRecedeEps: 0.12,
             /** Illumination LOS min (not arming) — keep support when closing after launch. */
             supportMinRange: 8,
             /** Beam-crossing (lateral) shrinks effective gate / turn. */
@@ -208,7 +224,7 @@ const CONFIG = {
         /**
          * Rocket pod — dual-role: VT airburst (A2A) + Impact (A2G / low air).
          * AI decide uses doctrine.munition.rocket when aiEnabled.
-         * 9 rounds/pod; AI default 3/turn; human picker 1–9 capped at remaining ammo.
+         * 9 rounds/pod; each nest fires at most 3/turn (human picker 1–3, ammo-capped).
          */
         'rocket': {
             id: 'rocket',
@@ -219,10 +235,10 @@ const CONFIG = {
             range: 120,
             /** Ammo in one pod. */
             roundsPerPod: 9,
-            /** AI / fallback rockets per ENT. Human picker is 1–9, ammo-capped. */
+            /** Hard cap: rockets each nest may fire per turn (human + AI). */
             salvoPerTurn: 3,
-            /** Human salvo picker upper bound (also capped by remaining pod ammo). */
-            salvoPickerMax: 9,
+            /** Human salvo picker upper bound (= salvoPerTurn, also ammo-capped). */
+            salvoPickerMax: 3,
             /**
              * Combat frames between rockets in a salvo.
              * stepsPerTurn=100 ≈ one turn; 33 ≈ ~1s if a turn feels ~3s.
@@ -260,7 +276,9 @@ const CONFIG = {
             sparkPower: 0.7,
             maxFlightSteps: 220,
             /**
-             * Flying visual: FOX missile mesh at 1/3 of in-flight missile body scale (2.5 → ≈0.833).
+             * Flying visual: multiply the unit-normalized store scale (fox2.model.scale 0.3)
+             * by this (1/3 of in-flight FOX-2 missile body scale 2.5 → ≈0.833).
+             * Must multiplyScalar, not scale.set — ATAroocket.glb native size ≠ fox_two.glb.
              * Pod muzzle flame sits inside the nest, slightly aft of the rail.
              */
             flightBodyScale: 0.833,
@@ -338,7 +356,19 @@ const CONFIG = {
                 { age: 0, heat: 560 }, { age: 0, heat: 560 }, 
                 { age: 1, heat: 220 }, 
                 { age: 2, heat: 40  }  
-            ]
+            ],
+            /**
+             * Visual only (heat stages unchanged). Spawn tiny, grow + feather over
+             * ~1 turn, color yellow → orange → brown (restored from original mats).
+             */
+            visual: {
+                spawnScale: 0.16,
+                growScale: 1.45,
+                emberScale: 1.85,
+                growSteps: 100,
+                colors: [0xffff00, 0xff8800, 0x886655],
+                opacities: [1.0, 0.82, 0.36]
+            }
         },
         'chaff': {
             id: 'chaff',
@@ -389,7 +419,18 @@ const CONFIG = {
          */
         munition: {
             gun: {
-                preferClose: true
+                preferClose: true,
+                /** Urban gun window: still beats missile score 55, but mop-up is ~42 m not ~62 m. */
+                urbanSweetRangeFrac: 0.90,
+                urbanSweetAngleDeg: 32,
+                urbanScoreBonus: 60,
+                urbanPressRangePad: 24,
+                urbanPressAngleMult: 1.35,
+                urbanWantRangeFrac: 0.82,
+                urbanWantAngleDeg: 30,
+                mopUpRangeFrac: 0.60,
+                storesSweetRangeFrac: 0.95,
+                storesSweetAngleMult: 1.35
             },
             fox2: {
                 dualSalvoOk: true,
@@ -405,9 +446,12 @@ const CONFIG = {
                 requireLos: true,
                 illuminateHold: true,
                 preferStandoff: true,
-                maxLaunchAngleDeg: 26,
-                holdNoseGain: 0.58,
-                holdMaxJoy: 0.62,
+                maxLaunchAngleDeg: 18,
+                rearMaxLaunchAngleDeg: 10,
+                rearMaxLaunchDist: 130,
+                minLaunchDist: 56,
+                holdNoseGain: 0.72,
+                holdMaxJoy: 0.80,
                 // Gun-like SARH: launch only with altitude + clear illuminate path.
                 minLaunchAlt: 48,
                 // Dense/medium urban: slightly lower so rooftop-band shots are not rejected at ~47m.
@@ -469,6 +513,72 @@ const CONFIG = {
             color: 0xa8a8a8      
         },
         /**
+         * Living-aircraft damage look (AAE-47 + tail-soot follow-up).
+         * Heavy (hp≤30) soot is a fuselage-Z gradient on the tail/nozzle only —
+         * nose, canopy and wings keep team paint. Smoke stays medium-thin near
+         * the airframe and stretches farther aft. Sparks trail from the charred
+         * rear, not a static wing-root orb.
+         */
+        damage: {
+            mediumHp: 80,
+            heavyHp: 30,
+            /** Peak vertex-color multiplier at the nozzle (wrapper −Z). Nose stays 1. */
+            sootMul: 0.22,
+            sootVertexMul: 0.62,
+            /**
+             * Wrapper-local Z (nose +Z). Airframe is ~1.2 m (−0.6…+0.6).
+             * z ≥ sootNoseZ is clean; z ≤ sootTailZ is full charcoal.
+             * |x| > sootMaxAbsX (wings) stays team-colored.
+             */
+            sootNoseZ: -0.05,
+            sootTailZ: -0.48,
+            sootMaxAbsX: 0.20,
+            sootAsh: 0.4,
+            sootCharcoal: 0.12,
+            deadMul: 0.15,
+            /** Warm ash (not ice-white, not AB cyan). Wider than the 0.12 white ribbon
+             *  so the 12-turn wake is the long streak, not the 2 m afterburner. */
+            wakeGray: 0x6f6a64,
+            wakeOpacity: 0.96,
+            wakeWidthMul: 3.2,
+            /** Heavy: stub the additive AB so the 12-turn ash wake is the long streak. */
+            abScaleMul: 0.28,
+            smokeEvery: 6,
+            smokeScale: 0.42,
+            smokeOpacity: 0.26,
+            smokeLife: 112,
+            smokeDrift: 0.045,
+            smokeTailZ: -1.08
+        },
+        /**
+         * FOX-1 / FOX-2 fuselage hit (visual only — damage numbers unchanged).
+         * Durations are combat steps (~12 ms at 100 steps/turn).
+         */
+        missileHit: {
+            flashScale: 0.95,
+            flashLife: 8,
+            fireballScale: 1.4,
+            fireballLife: 22,
+            sparkCount: 28,
+            sparkPower: 0.7,
+            sparkLife: 14,
+            puffScale: 0.9,
+            puffOpacity: 0.3,
+            puffLife: 48,
+            /** Dark/black warhead smoke burst spawned in world space at missile fuse pos. */
+            missileSmokeColor: 0x121316,
+            missileSmokeScale: 1.05,
+            missileSmokeOpacity: 0.84,
+            missileSmokeLife: 64,
+            shardCount: 7,
+            shardLife: 26,
+            joltSteps: 12,
+            joltRotAmp: 0.09,
+            joltPosAmp: 0.05,
+            camAmp: 0.3,
+            camMs: 170
+        },
+        /**
          * Aircraft vapor: wingtip vortices + high-AoA leading-edge fog.
          * Pure visual — no combat / physics side effects.
          */
@@ -482,10 +592,27 @@ const CONFIG = {
             enabled: true,
             /** LE fog only during combat animation / ACMI replay — never while planning stick. */
             onlyDuringFlightAnim: true,
+            /**
+             * Live MultiView split previously hid wakes (AAE-21) for 4-pane budget.
+             * After Remedy 3 wake cache + adaptive density, keep wakes visible in split.
+             */
+            hideWakesInSplit: false,
             /** Center white ribbon behind aircraft (length in turns, width matches forward ribbon 0.12). */
-            centerWakeTurns: 1.6,
+            centerWakeTurns: 12,
             centerWakeWidth: 0.12,
             centerWakeOpacity: 0.68,
+            /**
+             * Near-flame gap + aircraft-facing feather (world units along the flown path).
+             * Hide covers nozzle (|z|≈0.49) + flameLength 2.0 × exhaust scaleZ + this margin,
+             * then smoothstep fade-in so the jet-facing tip is not a hard cut.
+             * Oldest end fades over centerWakeTailFadeTurns. Tip wakes stay short / high-G gated.
+             */
+            centerWakeHideMargin: 0.4,
+            /** Jet-facing 羽化 after the flame gap (world units). Smoothstep so the white
+             *  ribbon is visible after the gap, with a soft (not hard) start. */
+            centerWakeFeatherDist: 5,
+            centerWakeTailFadeTurns: 1.2,
+            centerWakeSamplesPerTurn: 32,
             /** Shorter white ribbons from wingTipL / wingTipR emitters (length in turns).
              *  Triggered only during high-speed steep climbs / high-G pull-ups or rolling maneuvers. */
             tipWakeTurns: 0.55,
@@ -500,8 +627,8 @@ const CONFIG = {
             tipRollFullRad: 0.62,
             tipTurnStartRad: 0.34,
             tipTurnFullRad: 0.65,
-            /** Ribbon segments kept in GPU buffer (covers ~2 turns of samples). */
-            vortexPts: 96,
+            /** Ribbon segments kept in GPU buffer (12 turns × ~32 samples/turn). */
+            vortexPts: 400,
             trailPersistMs: 2800,
             /** Pitch-rate proxy (rad/s) → LE fog starts / full (physics velocity ≈ nose). */
             aoaFogStart: 0.55,
@@ -558,9 +685,11 @@ const CONFIG = {
          */
         autocannon: {
             enabled: true,
-            roundsPerTurn: 28,
+            /** One tracer every 3 combat steps → 100/3 ≈ 33 rounds/turn. */
+            fireEverySteps: 3,
+            roundsPerTurn: 33,
             maxFlightTime: 0.92,
-            spreadRad: 0.0045,
+            spreadRad: 0.012,
             tracerLength: 3.8,
             tracerWidth: 0.17,
             groundY: -0.02
@@ -570,7 +699,7 @@ const CONFIG = {
         poolLimits: {
             explosion: 10,       
             flash: 20,           
-            puff: 80              
+            puff: 120              
         }
     },
 
@@ -742,6 +871,12 @@ function _resolveCfgRoot(overrideCfg) {
 }
 
 const AirArenaConfig = {
+    getDisplayVersion(overrideCfg) {
+        const c = _resolveCfgRoot(overrideCfg);
+        const v = String((c && c.version) || '3.0.0');
+        const m = v.match(/^(\d+)\.(\d+)/);
+        return m ? (m[1] + '.' + m[2]) : v;
+    },
     getStepsPerTurn(overrideCfg) {
         const c = _resolveCfgRoot(overrideCfg);
         const n = Number(c.rules && c.rules.stepsPerTurn);
@@ -766,6 +901,11 @@ const AirArenaConfig = {
         const c = _resolveCfgRoot(overrideCfg);
         const n = Number(c.rules && c.rules.minHeat);
         return Number.isFinite(n) ? n : 150;
+    },
+    getMidairCollisionRadius(overrideCfg) {
+        const c = _resolveCfgRoot(overrideCfg);
+        const n = Number(c.rules && c.rules.midairCollisionRadius);
+        return Number.isFinite(n) && n > 0 ? n : 1.2;
     },
     getAircraftSpec(aircraftType, overrideCfg) {
         const c = _resolveCfgRoot(overrideCfg);
@@ -802,7 +942,7 @@ const AirArenaConfig = {
     getGunDamage(overrideCfg) {
         const g = AirArenaConfig.getGunConfig(overrideCfg);
         const n = Number(g.damage);
-        return Number.isFinite(n) ? n : 45;
+        return Number.isFinite(n) ? n : 200;
     },
     normalizeMissileType(missileType) {
         return missileType === 'fox1' ? 'fox1' : 'fox2';
@@ -862,8 +1002,9 @@ const AirArenaConfig = {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);
         const n = Number(r.salvoPickerMax);
         const pod = AirArenaConfig.getRocketRoundsPerPod(overrideCfg);
-        const cap = Number.isFinite(n) && n > 0 ? Math.floor(n) : 9;
-        return Math.max(1, Math.min(9, cap, pod));
+        const perTurn = AirArenaConfig.getRocketSalvoPerTurn(overrideCfg);
+        const cap = Number.isFinite(n) && n > 0 ? Math.floor(n) : perTurn;
+        return Math.max(1, Math.min(perTurn, cap, pod));
     },
     getRocketVtRadius(overrideCfg) {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);

@@ -235,6 +235,9 @@ function applyArenaMode(mode = (GameContext && GameContext.getArenaMode ? GameCo
         }
     }
     window.obstacles = obstacles;
+    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh && typeof AirArenaObstacleBvh.indexObstacles === 'function') {
+        AirArenaObstacleBvh.indexObstacles(obstacles);
+    }
     if (GameContext && GameContext.three) {
         GameContext.three.obstacles = obstacles;
         GameContext.three.cityObstacles = cityObstacles;
@@ -360,6 +363,30 @@ const explosionPool = [];
 const flashPool = [];
 const puffPool = [];
 const aircraftDebris = [];
+/** Pooled wreck shards — avoid mid-hit `new BoxGeometry` / material alloc + dispose. */
+const aircraftDebrisPool = [];
+const aircraftDebrisGeoShared = (typeof THREE !== 'undefined')
+    ? new THREE.BoxGeometry(1, 1, 1)
+    : null;
+const _mslTrailScratch = {
+    htmlPos: new THREE.Vector3(),
+    offset: new THREE.Vector3(),
+    localNozzle: new THREE.Vector3(),
+    nozzlePos: new THREE.Vector3(),
+    toCam: new THREE.Vector3(),
+    right: new THREE.Vector3(),
+    fwd: new THREE.Vector3(),
+    leftP: new THREE.Vector3(),
+    rightP: new THREE.Vector3()
+};
+const _sparkRewindScratch = {
+    p: new THREE.Vector3(),
+    v: new THREE.Vector3(),
+    wind: new THREE.Vector3(),
+    windDir: new THREE.Vector3(),
+    windAccel: new THREE.Vector3(),
+    unitZ: new THREE.Vector3(0, 0, 1)
+};
 
 // Each pool mesh needs its own geometry — shared UV buffers made every sprite show the same frame,
 // and default 0–1 UVs show the entire 3×3 explosion atlas (9 copies).
@@ -386,13 +413,70 @@ for (let i = 0; i < limitPuff; i++) {
     puffPool.push(puffMesh);
 }
 
+function hideCombatVfxPools() {
+    [explosionPool, flashPool, puffPool].forEach((pool) => {
+        if (!pool) return;
+        pool.forEach((mesh) => {
+            if (!mesh) return;
+            mesh.visible = false;
+            mesh.scale.set(0.001, 0.001, 0.001);
+            if (mesh.material) mesh.material.opacity = 0;
+            if (mesh.userData) {
+                delete mesh.userData.debrisLife;
+                delete mesh.userData.debrisMaxLife;
+            }
+        });
+    });
+    if (typeof sparkStreakPool !== 'undefined' && sparkStreakPool) {
+        sparkStreakPool.forEach((mesh) => {
+            if (!mesh) return;
+            mesh.visible = false;
+            mesh.scale.set(0.001, 0.001, 0.001);
+        });
+    }
+}
+window.hideCombatVfxPools = hideCombatVfxPools;
+
+function acquireAircraftDebrisMesh() {
+    let mesh = aircraftDebrisPool.pop();
+    if (mesh) return mesh;
+    const geo = aircraftDebrisGeoShared || new THREE.BoxGeometry(1, 1, 1);
+    mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.95 })
+    );
+    mesh.frustumCulled = false;
+    mesh.userData.vel = new THREE.Vector3();
+    mesh.userData.spin = new THREE.Vector3();
+    mesh.userData.pooledDebris = true;
+    return mesh;
+}
+
+function releaseAircraftDebrisMesh(mesh) {
+    if (!mesh) return;
+    if (mesh.parent) mesh.parent.remove(mesh);
+    else if (typeof scene !== 'undefined') scene.remove(mesh);
+    mesh.visible = false;
+    if (mesh.userData) {
+        mesh.userData.life = 0;
+        if (mesh.userData.vel) mesh.userData.vel.set(0, 0, 0);
+        if (mesh.userData.spin) mesh.userData.spin.set(0, 0, 0);
+    }
+    if (mesh.userData && mesh.userData.pooledDebris) {
+        aircraftDebrisPool.push(mesh);
+        return;
+    }
+    if (mesh.geometry && mesh.geometry !== aircraftDebrisGeoShared) mesh.geometry.dispose();
+    if (mesh.material) mesh.material.dispose();
+}
+
 /**
  * Burst a destroyed aircraft into tumbling debris + a one-shot explosion sprite.
  */
 function spawnAircraftDebris(pos, quat, colorHex) {
     if (!pos || typeof THREE === 'undefined' || typeof scene === 'undefined') return;
     const baseColor = (typeof colorHex === 'string') ? new THREE.Color(colorHex) : new THREE.Color(colorHex || 0x555555);
-    const fwd = new THREE.Vector3(0, 0, 1);
+    const fwd = _mslTrailScratch.fwd.set(0, 0, 1);
     if (quat) fwd.applyQuaternion(quat);
 
     // Explosion + flash from existing pools (one-shot visual).
@@ -427,35 +511,32 @@ function spawnAircraftDebris(pos, quat, colorHex) {
         const w = 0.12 + Math.random() * 0.28;
         const h = 0.03 + Math.random() * 0.06;
         const d = 0.08 + Math.random() * 0.32;
-        const mesh = new THREE.Mesh(
-            new THREE.BoxGeometry(w, h, d),
-            new THREE.MeshBasicMaterial({
-                color: baseColor.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.25),
-                transparent: true,
-                opacity: 0.95
-            })
+        const mesh = acquireAircraftDebrisMesh();
+        mesh.material.color.copy(baseColor).offsetHSL(0, 0, (Math.random() - 0.5) * 0.25);
+        mesh.material.opacity = 0.95;
+        mesh.scale.set(w, h, d);
+        mesh.position.set(
+            pos.x + (Math.random() - 0.5) * 0.6,
+            pos.y + (Math.random() - 0.5) * 0.4,
+            pos.z + (Math.random() - 0.5) * 0.6
         );
-        mesh.position.copy(pos).add(new THREE.Vector3(
-            (Math.random() - 0.5) * 0.6,
-            (Math.random() - 0.5) * 0.4,
-            (Math.random() - 0.5) * 0.6
-        ));
         if (quat) mesh.quaternion.copy(quat);
+        else mesh.quaternion.identity();
         mesh.rotateX((Math.random() - 0.5) * 1.2);
         mesh.rotateY((Math.random() - 0.5) * 1.2);
-        const blast = new THREE.Vector3(
-            (Math.random() - 0.5) * 0.35,
-            0.08 + Math.random() * 0.28,
-            (Math.random() - 0.5) * 0.35
-        ).add(fwd.clone().multiplyScalar(0.05 + Math.random() * 0.12));
-        mesh.userData.vel = blast;
-        mesh.userData.spin = new THREE.Vector3(
+        mesh.userData.vel.set(
+            (Math.random() - 0.5) * 0.35 + fwd.x * (0.05 + Math.random() * 0.12),
+            0.08 + Math.random() * 0.28 + fwd.y * (0.05 + Math.random() * 0.12),
+            (Math.random() - 0.5) * 0.35 + fwd.z * (0.05 + Math.random() * 0.12)
+        );
+        mesh.userData.spin.set(
             (Math.random() - 0.5) * 0.25,
             (Math.random() - 0.5) * 0.25,
             (Math.random() - 0.5) * 0.25
         );
         mesh.userData.life = 70 + Math.floor(Math.random() * 40);
         mesh.userData.maxLife = mesh.userData.life;
+        mesh.visible = true;
         scene.add(mesh);
         aircraftDebris.push(mesh);
     }
@@ -464,13 +545,7 @@ window.spawnAircraftDebris = spawnAircraftDebris;
 
 function clearAircraftDebris() {
     for (let i = aircraftDebris.length - 1; i >= 0; i--) {
-        const mesh = aircraftDebris[i];
-        if (mesh) {
-            if (mesh.parent) mesh.parent.remove(mesh);
-            else if (typeof scene !== 'undefined') scene.remove(mesh);
-            if (mesh.geometry) mesh.geometry.dispose();
-            if (mesh.material) mesh.material.dispose();
-        }
+        releaseAircraftDebrisMesh(aircraftDebris[i]);
         aircraftDebris.splice(i, 1);
     }
     [explosionPool, flashPool].forEach((pool) => {
@@ -512,9 +587,7 @@ function updateAircraftDebris() {
             mesh.material.opacity = Math.max(0, ud.life / ud.maxLife);
         }
         if (ud.life <= 0) {
-            scene.remove(mesh);
-            if (mesh.geometry) mesh.geometry.dispose();
-            if (mesh.material) mesh.material.dispose();
+            releaseAircraftDebrisMesh(mesh);
             aircraftDebris.splice(i, 1);
         }
     }
@@ -676,8 +749,56 @@ window.ghostWrapper = new THREE.Group(); window.ghostWrapper.visible = false; sc
 
 const trackMaterialRed = new THREE.MeshBasicMaterial({ color: 0xff0055, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
 const trackMaterialBlue = new THREE.MeshBasicMaterial({ color: 0x00bcd4, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-const flareGeo = new THREE.SphereGeometry(0.4, 8, 8);
-const flareMats = [ new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }), new THREE.MeshBasicMaterial({ color: 0xff8800, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }), new THREE.MeshBasicMaterial({ color: 0x886655, transparent: true, opacity: 0.28, depthWrite: false }) ];
+const flareSpriteGeo = new THREE.PlaneGeometry(1, 1);
+let flareSpriteTex = null;
+function getFlareSpriteTex() {
+    if (!flareSpriteTex && typeof AirArenaFlareVfx !== 'undefined' && AirArenaFlareVfx.genTexture) {
+        flareSpriteTex = AirArenaFlareVfx.genTexture();
+    }
+    return flareSpriteTex;
+}
+function makeFlareMesh() {
+    const mat = new THREE.MeshBasicMaterial({
+        map: getFlareSpriteTex() || undefined,
+        color: 0xffff00,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(flareSpriteGeo, mat);
+    mesh.name = 'flareVfxSprite';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    return mesh;
+}
+function applyFlareVisual(mesh, flare) {
+    if (!mesh || !flare || !flare.pos) return;
+    const api = typeof AirArenaFlareVfx !== 'undefined' ? AirArenaFlareVfx : null;
+    const spt = (CONFIG.rules && CONFIG.rules.stepsPerTurn) || 100;
+    const ageSteps = api && api.ageStepsOf
+        ? api.ageStepsOf(flare, spt)
+        : (Number.isFinite(Number(flare.ageSteps))
+            ? Number(flare.ageSteps)
+            : (Number(flare.age) || 0) * spt);
+    const look = api && api.look ? api.look(ageSteps) : { scale: 0.16, color: 0xffff00, opacity: 1 };
+    mesh.position.copy(flare.pos);
+    mesh.scale.set(look.scale, look.scale, 1);
+    if (mesh.material) {
+        if (mesh.material.color && typeof mesh.material.color.setHex === 'function') {
+            mesh.material.color.setHex(look.color);
+        }
+        mesh.material.opacity = look.opacity;
+        if (!mesh.material.map) {
+            const tex = getFlareSpriteTex();
+            if (tex) mesh.material.map = tex;
+        }
+    }
+    if (typeof orientVfxBillboard === 'function') orientVfxBillboard(mesh);
+    mesh.visible = true;
+}
 const visualFlaresPool = [];
 
 const maxVisualBullets = 150;
@@ -735,12 +856,8 @@ window.drawStaticFlares = function() {
                 ? getFlareStageHeat(gf.age)
                 : (Number(gf.heat) || 0);
             if (heat <= 0 && Number(gf.age) >= 2) return;
-            if (!visualFlaresPool[slot]) { let nm = new THREE.Mesh(flareGeo, flareMats[0]); scene.add(nm); visualFlaresPool.push(nm); }
-            let fMesh = visualFlaresPool[slot++]; fMesh.position.copy(gf.pos);
-            if (gf.age === 0) { fMesh.material = flareMats[0]; fMesh.scale.set(0.5, 0.5, 0.5); } 
-            else if (gf.age === 1) { fMesh.material = flareMats[1]; fMesh.scale.set(1.0, 1.0, 1.0); } 
-            else { fMesh.material = flareMats[2]; fMesh.scale.set(1.5, 1.5, 1.5); }
-            fMesh.visible = true;
+            if (!visualFlaresPool[slot]) { let nm = makeFlareMesh(); scene.add(nm); visualFlaresPool.push(nm); }
+            applyFlareVisual(visualFlaresPool[slot++], gf);
         });
     }
 };
@@ -1037,6 +1154,19 @@ function getSharedGhostMat(faction) {
     return _ghostMatCache[key];
 }
 
+/** Overlay planes cloned from the live wrapper (embers/smoke/shards) must not
+ *  be forced visible with the untextured team-color ghost material — that is
+ *  the red/blue square inside the planning HUD control ring. */
+function isGhostOverlayVfx(c) {
+    if (!c) return false;
+    const n = String(c.name || '');
+            if (/damageVfx|missileHitShard|condensation|exhaust|flareVfx/i.test(n)) return true;
+    if (n === 'flyingGlowMesh' || n === 'halo') return true;
+    const ud = c.userData || {};
+    if (ud.isCondensationVfx || ud.isExhaustComponent) return true;
+    return false;
+}
+
 const _trajLeftCurr = new THREE.Vector3();
 const _trajRightCurr = new THREE.Vector3();
 const _trajLeftNext = new THREE.Vector3();
@@ -1235,7 +1365,7 @@ function drawTrajectoryLine(teamObj) {
                         || c.name === 'condensationVortex'
                         || (c.parent && c.parent.userData && c.parent.userData.isCondensationVfx);
 
-                    if (isExhaust || isCondensation) {
+                    if (isExhaust || isCondensation || isGhostOverlayVfx(c) || isGhostOverlayVfx(c.parent)) {
                         c.visible = false;
                     } else if (c.isMesh) {
                         c.material = ghostMat;
@@ -1587,17 +1717,43 @@ function renderCombatFrame(currentLog, animProgress) {
     }
 
     let vfxToRender = [];
+
+    function pushVfxTrigger(t, ageFrames) {
+        if (!t) return;
+        if (t.type === 'missile_hit') {
+            // Pre-impact frames used to call expand() every tick (flash/sparks/puffs alloc)
+            // then discard via ageFrames < 0 — that matched "卡頓在命中之前".
+            if (ageFrames < 0) return;
+            if (typeof window !== 'undefined' && window.AirArenaMissileHit) {
+                if (typeof window.AirArenaMissileHit.noteHit === 'function') {
+                    window.AirArenaMissileHit.noteHit(t, ageFrames);
+                }
+                let expanded = t._aaExpanded;
+                if (!expanded) {
+                    expanded = (typeof window.AirArenaMissileHit.expand === 'function')
+                        ? window.AirArenaMissileHit.expand(t)
+                        : [];
+                    t._aaExpanded = expanded;
+                }
+                for (let i = 0; i < expanded.length; i++) {
+                    vfxToRender.push({ trigger: expanded[i], ageFrames });
+                }
+            }
+            return;
+        }
+        vfxToRender.push({ trigger: t, ageFrames });
+    }
     
     if (currentLog.vfxTriggers) {
         currentLog.vfxTriggers.forEach(t => {
-            vfxToRender.push({ trigger: t, ageFrames: trackIdx - t.step });
+            pushVfxTrigger(t, trackIdx - t.step);
         });
     }
     
     if (turnIdx > 0 && battleLog[turnIdx - 1] && battleLog[turnIdx - 1].vfxTriggers) {
         battleLog[turnIdx - 1].vfxTriggers.forEach(t => {
             let pastAge = (stepsPerTurn - t.step) + trackIdx;
-            vfxToRender.push({ trigger: t, ageFrames: pastAge });
+            pushVfxTrigger(t, pastAge);
         });
     }
 
@@ -1628,35 +1784,39 @@ function renderCombatFrame(currentLog, animProgress) {
             const streakMul = Number(trigger.streak) > 0 ? Number(trigger.streak) : sparkStreakDefault;
             const gravMul = Number.isFinite(Number(trigger.gravity)) ? Number(trigger.gravity) : sparkGrav;
             const windMul = Number.isFinite(Number(trigger.windForce)) ? Number(trigger.windForce) : sparkWindForce;
-            const wind = (trigger.wind && trigger.wind.clone) ? trigger.wind.clone() : new THREE.Vector3();
+            const ss = _sparkRewindScratch;
+            if (trigger.wind) ss.wind.copy(trigger.wind);
+            else ss.wind.set(0, 0, 0);
             // Continuous wind pressure along trigger wind dir (or mild rearward fallback).
-            let windDir = wind.lengthSq() > 1e-8 ? wind.clone().normalize() : new THREE.Vector3(0, -0.15, -1).normalize();
-            const windAccel = windDir.multiplyScalar(windMul * 0.12);
+            if (ss.wind.lengthSq() > 1e-8) ss.windDir.copy(ss.wind).normalize();
+            else ss.windDir.set(0, -0.15, -1).normalize();
+            ss.windAccel.copy(ss.windDir).multiplyScalar(windMul * 0.12);
             const fountain = !!trigger.fountain;
             const vels = (typeof sparkVelocitiesOf === 'function')
                 ? sparkVelocitiesOf(trigger)
                 : (trigger.velocities || []);
             for (let i = 0; i < vels.length; i++) {
                 if (sparkIdx >= sparkStreakPool.length) break;
-                let p = trigger.pos.clone();
-                let v = vels[i].clone();
+                ss.p.copy(trigger.pos);
+                ss.v.copy(vels[i]);
                 for (let f = 0; f < ageFrames; f++) {
-                    v.multiplyScalar(sparkDrag);
-                    v.y -= gravMul;
+                    ss.v.multiplyScalar(sparkDrag);
+                    ss.v.y -= gravMul;
                     // Fountain: burst outward first, then ramp wind so sparks stream aft.
                     const windGate = fountain
                         ? Math.min(1, Math.max(0, (f - 2) / 6))
                         : 1;
-                    v.addScaledVector(windAccel, windGate);
-                    if (wind.lengthSq() > 1e-8) v.addScaledVector(wind, 1.15 * windGate);
-                    p.add(v);
+                    ss.v.addScaledVector(ss.windAccel, windGate);
+                    if (ss.wind.lengthSq() > 1e-8) ss.v.addScaledVector(ss.wind, 1.15 * windGate);
+                    ss.p.add(ss.v);
                 }
                 const mesh = sparkStreakPool[sparkIdx++];
-                mesh.position.copy(p);
-                const speed = v.length();
+                mesh.position.copy(ss.p);
+                const speed = ss.v.length();
                 const width = 1.35;
                 if (speed > 0.0005) {
-                    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v.clone().normalize());
+                    ss.windDir.copy(ss.v).normalize();
+                    mesh.quaternion.setFromUnitVectors(ss.unitZ, ss.windDir);
                     // Keep streak length formula unchanged; only widen the spark body.
                     const sLen = Math.min(1.15, 0.18 + speed * 9 * streakMul);
                     mesh.scale.set(width, width, sLen);
@@ -1681,6 +1841,7 @@ function renderCombatFrame(currentLog, animProgress) {
         }
 
         let maxLife = trigger.type === 'flash' ? 8 : (trigger.type === 'puff' ? 60 : 60);
+        if (Number(trigger.life) > 0) maxLife = Number(trigger.life);
         if (ageFrames >= maxLife) return;
 
         let mgr = trigger.type === 'explosion' ? explosionManager : (trigger.type === 'flash' ? flashManager : puffManager);
@@ -1705,9 +1866,20 @@ function renderCombatFrame(currentLog, animProgress) {
             if (trigger.type === 'flash') {
                 let s = (trigger.scale || 1.0) * (1.0 - (lifeRatio * 0.4)); mesh.scale.set(s, s, s); mesh.material.opacity = 1.0 - Math.pow(lifeRatio, 2);
             } else if (trigger.type === 'puff') {
+                if (mesh.material && mesh.material.color) {
+                    if (trigger.color !== undefined && trigger.color !== null) {
+                        mesh.material.color.set(trigger.color);
+                        mesh.renderOrder = 5;
+                    } else {
+                        mesh.material.color.copy(mats.puff.color);
+                        mesh.renderOrder = 0;
+                    }
+                }
                 let baseS = trigger.scale || 1.0;
                 let baseO = (trigger.opacity !== undefined ? trigger.opacity : smokeCfg.baseOpacity);
-                let s = (0.5 + (lifeRatio * 2.5)) * baseS;
+                // Tinted warhead puffs stay compact so they do not swallow the airframe fireball.
+                const tinted = trigger.color !== undefined && trigger.color !== null;
+                let s = (tinted ? (0.65 + lifeRatio * 1.05) : (0.5 + (lifeRatio * 2.5))) * baseS;
                 mesh.scale.set(s, s, s);
                 mesh.material.opacity = (1.0 - Math.pow(lifeRatio, 2)) * baseO;
             } else if (trigger.type === 'explosion') {
@@ -1731,12 +1903,8 @@ function renderCombatFrame(currentLog, animProgress) {
             : ((typeof getFlareStageHeat === 'function') ? getFlareStageHeat(cf.age) : 1);
         // Cooled-out / zero-heat flares must not linger in ACMI frames.
         if (heat <= 0) return;
-        if (!visualFlaresPool[flareSlot]) { let nm = new THREE.Mesh(flareGeo, flareMats[0]); scene.add(nm); visualFlaresPool.push(nm); }
-        let fMesh = visualFlaresPool[flareSlot++]; fMesh.position.copy(cf.pos);
-        if (cf.age === 0) { fMesh.material = flareMats[0]; fMesh.scale.set(0.5, 0.5, 0.5); } 
-        else if (cf.age === 1) { fMesh.material = flareMats[1]; fMesh.scale.set(1.0, 1.0, 1.0); } 
-        else { fMesh.material = flareMats[2]; fMesh.scale.set(1.5, 1.5, 1.5); }
-        fMesh.visible = true;
+        if (!visualFlaresPool[flareSlot]) { let nm = makeFlareMesh(); scene.add(nm); visualFlaresPool.push(nm); }
+        applyFlareVisual(visualFlaresPool[flareSlot++], cf);
     });
 
     const cChaff = (currentLog.chaffTrack && currentLog.chaffTrack[trackIdx]) || [];
@@ -1769,7 +1937,11 @@ function renderCombatFrame(currentLog, animProgress) {
             ? currentLog.hpTrack[id][trackIdx]
             : t.hp;
         let isDead = hpNow <= 0;
-        let targetColorMultiplier = isDead ? 0.15 : 1.0; 
+        const deadMul = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage
+            && Number.isFinite(Number(CONFIG.visuals.damage.deadMul)))
+            ? Number(CONFIG.visuals.damage.deadMul)
+            : 0.15;
+        let targetColorMultiplier = isDead ? deadMul : 1.0; 
         
         if (t.wrapper.userData.isDeadState !== isDead) {
             t.wrapper.traverse(c => {
@@ -1781,6 +1953,8 @@ function renderCombatFrame(currentLog, animProgress) {
                 }
             });
             t.wrapper.userData.isDeadState = isDead;
+            // Let damage-vfx re-apply living soot (heavy) after this reset.
+            t.wrapper.userData.damageLookMul = targetColorMultiplier;
             
             if (t.wrapper.userData.exhaust) {
                 t.wrapper.userData.exhaust.group.visible = !isDead;
@@ -1864,47 +2038,8 @@ function renderCombatFrame(currentLog, animProgress) {
                 
                 const masterMissileOffset = typeof window.mslVisOffset !== 'undefined' ? window.mslVisOffset : new THREE.Vector3(0.0, 0.0, 0.0);
                 
-                // Rebuild if pre-aft-nozzle mesh (missing nozzleOffset) or legacy non-V3.
-                if (p.flyingMesh && (!p.flyingMesh.isAAA_V3 || !p.flyingMesh.userData.nozzleOffset)) {
-                    scene.remove(p.flyingMesh);
-                    p.flyingMesh = null;
-                    p.flyingGlowMesh = null;
-                }
-                
                 if (mTracks) {
-                    if (!p.flyingMesh && typeof missileMeshBase !== 'undefined' && missileMeshBase) {
-                        p.flyingMesh = new THREE.Group(); 
-                        p.flyingMesh.isAAA_V3 = true; 
-                        
-                        let mBody = missileMeshBase.clone(); 
-                        mBody.traverse(c => { if(c.isMesh) c.visible = true; }); 
-                        mBody.scale.set(2.5, 2.5, 2.5); 
-                        p.flyingMesh.add(mBody);
-                        // Nose = +Z; place plume at aft tip (min Z), not belly (−Y).
-                        const nozzleOffset = (typeof computeAftNozzleLocal === 'function')
-                            ? computeAftNozzleLocal(mBody, p.flyingMesh, 0.03)
-                            : new THREE.Vector3(0, 0, -0.2);
-                        p.flyingMesh.userData.nozzleOffset = nozzleOffset.clone();
-                        
-                        let fGlowGroup = new THREE.Group();
-                        let fOuterMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff4400, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-                        let fOuterGeo = new THREE.PlaneGeometry(0.3, 1.8); fOuterGeo.translate(0, -0.9, 0); fOuterGeo.rotateX(Math.PI / 2);  
-                        let outer1 = new THREE.Mesh(fOuterGeo, fOuterMat); let outer2 = new THREE.Mesh(fOuterGeo, fOuterMat); outer2.rotateZ(Math.PI / 2); 
-                        
-                        let fInnerMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-                        let fInnerGeo = new THREE.PlaneGeometry(0.12, 0.8); fInnerGeo.translate(0, -0.4, 0); fInnerGeo.rotateX(Math.PI / 2); 
-                        let inner1 = new THREE.Mesh(fInnerGeo, fInnerMat); let inner2 = new THREE.Mesh(fInnerGeo, fInnerMat); inner2.rotateZ(Math.PI / 2);
-                        
-                        let fHaloMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff8800, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-                        let fHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), fHaloMat); fHalo.name = 'halo';
-                        
-                        fGlowGroup.add(outer1, outer2, inner1, inner2, fHalo);
-                        fGlowGroup.position.copy(nozzleOffset); 
-                        
-                        p.flyingGlowMesh = fGlowGroup; 
-                        p.flyingMesh.add(p.flyingGlowMesh); 
-                        scene.add(p.flyingMesh);
-                    }
+                    ensurePylonCombatMeshes(p);
                     const nozzleOffset = (p.flyingMesh && p.flyingMesh.userData.nozzleOffset)
                         ? p.flyingMesh.userData.nozzleOffset
                         : new THREE.Vector3(0, 0, -0.2);
@@ -1932,55 +2067,42 @@ function renderCombatFrame(currentLog, animProgress) {
                     }
                     
                     const maxPts = 65; 
-                    if (p.trailMesh && (!p.trailMesh.isAAA_V3 || !p.trailMesh.userData.tailFeather)) {
-                        scene.remove(p.trailMesh); p.trailMesh = null;
-                    }
-                    
-                    if (!p.trailMesh) {
-                        const tGeo = new THREE.BufferGeometry();
-                        tGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
-                        tGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
-                        tGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 2), 2));
-                        const indices = []; for (let i = 0; i < maxPts - 1; i++) { indices.push(i*2, i*2+1, i*2+2); indices.push(i*2+2, i*2+1, i*2+3); } tGeo.setIndex(indices);
-                        p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared.clone());
-                        p.trailMesh.frustumCulled = false; p.trailMesh.isAAA_V3 = true;
-                        p.trailMesh.userData.tailFeather = true;
-                        scene.add(p.trailMesh);
-                    }
-                    
                     let posArr = p.trailMesh.geometry.attributes.position.array; let colArr = p.trailMesh.geometry.attributes.color.array; let uvArr = p.trailMesh.geometry.attributes.uv.array;
                     let validPts = 0;
+                    const ts = _mslTrailScratch;
                     
                     for (let h = 0; h < maxPts; h++) {
-                        let pastStep = trackIdx - h; let htmlPos = null; let histQuat = null;
+                        let pastStep = trackIdx - h; let histPos = null; let histQuat = null;
                         if (pastStep >= 0) {
-                            if (mTracks[pastStep] && mTracks[pastStep].pos) { htmlPos = mTracks[pastStep].pos.clone(); histQuat = mTracks[pastStep].quat; }
+                            if (mTracks[pastStep] && mTracks[pastStep].pos) { histPos = mTracks[pastStep].pos; histQuat = mTracks[pastStep].quat; }
                         } else {
                             let prevTurnIdx = turnIdx - 1;
                             if (prevTurnIdx >= 0 && battleLog[prevTurnIdx] && battleLog[prevTurnIdx][`${id}MslTracks`] && battleLog[prevTurnIdx][`${id}MslTracks`][p.id]) {
                                 let prevTracks = battleLog[prevTurnIdx][`${id}MslTracks`][p.id]; let prevStep = stepsPerTurn + pastStep; 
-                                if (prevStep >= 0 && prevTracks[prevStep] && prevTracks[prevStep].pos) { htmlPos = prevTracks[prevStep].pos.clone(); histQuat = prevTracks[prevStep].quat; }
+                                if (prevStep >= 0 && prevTracks[prevStep] && prevTracks[prevStep].pos) { histPos = prevTracks[prevStep].pos; histQuat = prevTracks[prevStep].quat; }
                             }
                         }
                         
-                        if (htmlPos && histQuat) {
-                            let lifeRatio = h / maxPts; 
-                            let offset = masterMissileOffset.clone().applyQuaternion(histQuat);
-                            htmlPos.add(offset);
+                        if (histPos && histQuat) {
+                            let lifeRatio = h / maxPts;
+                            ts.htmlPos.copy(histPos);
+                            ts.offset.copy(masterMissileOffset).applyQuaternion(histQuat);
+                            ts.htmlPos.add(ts.offset);
+                            ts.localNozzle.copy(nozzleOffset).applyQuaternion(histQuat);
+                            ts.nozzlePos.copy(ts.htmlPos).add(ts.localNozzle);
                             
-                            let localNozzle = nozzleOffset.clone().applyQuaternion(histQuat);
-                            let nozzlePos = htmlPos.clone().add(localNozzle);
+                            let width = 0.05 + (lifeRatio * 1.5);
+                            ts.toCam.subVectors(camera.position, ts.nozzlePos).normalize();
+                            ts.fwd.set(0, 0, 1).applyQuaternion(histQuat).normalize();
+                            ts.right.crossVectors(ts.fwd, ts.toCam);
+                            if (ts.right.lengthSq() < 0.0001) ts.right.set(1, 0, 0).applyQuaternion(histQuat);
+                            ts.right.normalize().multiplyScalar(width);
                             
-                            let width = 0.05 + (lifeRatio * 1.5); 
-                            let toCam = new THREE.Vector3().subVectors(camera.position, nozzlePos).normalize();
-                            let right = new THREE.Vector3().crossVectors(new THREE.Vector3(0,0,1).applyQuaternion(histQuat).normalize(), toCam);
-                            if (right.lengthSq() < 0.0001) right.set(1,0,0).applyQuaternion(histQuat);
-                            right.normalize().multiplyScalar(width);
-                            
-                            let leftP = nozzlePos.clone().add(right); let rightP = nozzlePos.clone().sub(right);
+                            ts.leftP.copy(ts.nozzlePos).add(ts.right);
+                            ts.rightP.copy(ts.nozzlePos).sub(ts.right);
                             let idx = validPts * 2;
-                            posArr[idx*3+0] = leftP.x;  posArr[idx*3+1] = leftP.y;  posArr[idx*3+2] = leftP.z;
-                            posArr[idx*3+3] = rightP.x; posArr[idx*3+4] = rightP.y; posArr[idx*3+5] = rightP.z;
+                            posArr[idx*3+0] = ts.leftP.x;  posArr[idx*3+1] = ts.leftP.y;  posArr[idx*3+2] = ts.leftP.z;
+                            posArr[idx*3+3] = ts.rightP.x; posArr[idx*3+4] = ts.rightP.y; posArr[idx*3+5] = ts.rightP.z;
                             
                             let intensity = Math.pow(1.0 - lifeRatio, 1.8); 
                             let r = intensity * 1.0; let g = intensity * 0.9; let b = intensity * 0.8;
@@ -2089,6 +2211,12 @@ function loadCityGlbFallback() {
                         }
 
                         // Store city meshes separately; arena mode decides if they enter the active collision matrix.
+                        if (child.geometry && !child.geometry.boundingSphere) {
+                            child.geometry.computeBoundingSphere();
+                        }
+                        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh && typeof AirArenaObstacleBvh.installMeshBvh === 'function') {
+                            AirArenaObstacleBvh.installMeshBvh(child);
+                        }
                         cityObstacles.push(child);
                     }
                 });
@@ -2537,6 +2665,290 @@ GameContext.three = {
         };
     }
 };
+
+function ensurePylonCombatMeshes(p) {
+    if (!p || typeof THREE === 'undefined' || typeof scene === 'undefined') return;
+    if (p.flyingMesh && (!p.flyingMesh.isAAA_V3 || !p.flyingMesh.userData.nozzleOffset)) {
+        scene.remove(p.flyingMesh);
+        p.flyingMesh = null;
+        p.flyingGlowMesh = null;
+    }
+    if (!p.flyingMesh && typeof missileMeshBase !== 'undefined' && missileMeshBase) {
+        p.flyingMesh = new THREE.Group();
+        p.flyingMesh.isAAA_V3 = true;
+
+        const mBody = missileMeshBase.clone();
+        mBody.traverse(c => { if (c.isMesh) c.visible = true; });
+        mBody.scale.set(2.5, 2.5, 2.5);
+        p.flyingMesh.add(mBody);
+        // Nose = +Z; place plume at aft tip (min Z), not belly (−Y).
+        const nozzleOffset = (typeof computeAftNozzleLocal === 'function')
+            ? computeAftNozzleLocal(mBody, p.flyingMesh, 0.03)
+            : new THREE.Vector3(0, 0, -0.2);
+        p.flyingMesh.userData.nozzleOffset = nozzleOffset.clone();
+
+        const fGlowGroup = new THREE.Group();
+        const fOuterMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff4400, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const fOuterGeo = new THREE.PlaneGeometry(0.3, 1.8); fOuterGeo.translate(0, -0.9, 0); fOuterGeo.rotateX(Math.PI / 2);
+        const outer1 = new THREE.Mesh(fOuterGeo, fOuterMat); const outer2 = new THREE.Mesh(fOuterGeo, fOuterMat); outer2.rotateZ(Math.PI / 2);
+
+        const fInnerMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const fInnerGeo = new THREE.PlaneGeometry(0.12, 0.8); fInnerGeo.translate(0, -0.4, 0); fInnerGeo.rotateX(Math.PI / 2);
+        const inner1 = new THREE.Mesh(fInnerGeo, fInnerMat); const inner2 = new THREE.Mesh(fInnerGeo, fInnerMat); inner2.rotateZ(Math.PI / 2);
+
+        const fHaloMat = new THREE.MeshBasicMaterial({ map: sparkTexShared, color: 0xff8800, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const fHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), fHaloMat); fHalo.name = 'halo';
+
+        fGlowGroup.add(outer1, outer2, inner1, inner2, fHalo);
+        fGlowGroup.position.copy(nozzleOffset);
+
+        p.flyingGlowMesh = fGlowGroup;
+        p.flyingMesh.add(p.flyingGlowMesh);
+        p.flyingMesh.visible = false;
+        scene.add(p.flyingMesh);
+    }
+
+    const maxPts = 65;
+    if (p.trailMesh && (!p.trailMesh.isAAA_V3 || !p.trailMesh.userData.tailFeather)) {
+        scene.remove(p.trailMesh);
+        p.trailMesh = null;
+    }
+    if (!p.trailMesh) {
+        const tGeo = new THREE.BufferGeometry();
+        tGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
+        tGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 3), 3));
+        tGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(maxPts * 2 * 2), 2));
+        const indices = [];
+        for (let i = 0; i < maxPts - 1; i++) {
+            indices.push(i * 2, i * 2 + 1, i * 2 + 2);
+            indices.push(i * 2 + 2, i * 2 + 1, i * 2 + 3);
+        }
+        tGeo.setIndex(indices);
+        // Share trail material across pylons — avoids per-pylon MeshBasicMaterial clones/compiles.
+        p.trailMesh = new THREE.Mesh(tGeo, mslTrailMatShared);
+        p.trailMesh.frustumCulled = false;
+        p.trailMesh.isAAA_V3 = true;
+        p.trailMesh.userData.tailFeather = true;
+        p.trailMesh.visible = false;
+        scene.add(p.trailMesh);
+    }
+}
+
+/**
+ * Eagerly build procedural VFX textures/pools, upload GPU textures via `renderer.initTexture`,
+ * and pre-compile combat shaders via `renderer.compile(scene, camera)` at boot so the first
+ * autocannon burst, missile hit, ground explosion, flare/chaff pop, or heavy-damage transition
+ * never stalls a live combat frame.
+ */
+function warmupCombatVfxAndShaders() {
+    if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return null;
+    const teamIds = (GameContext && GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'blue', 'blue2'];
+    const teamsRef = (typeof teams !== 'undefined' && teams) ? teams : (GameContext && GameContext.teams) || null;
+
+    const texList = [
+        smokeManager && smokeManager.texture,
+        explosionManager && explosionManager.texture,
+        flashManager && flashManager.texture,
+        puffManager && puffManager.texture,
+        sparkTexShared,
+        ribbonTexShared,
+        sparkStreakTex,
+        chaffSmokeTex
+    ];
+    if (typeof window !== 'undefined' && window.AirArenaFlareVfx && typeof window.AirArenaFlareVfx.getFlareSpriteTex === 'function') {
+        texList.push(window.AirArenaFlareVfx.getFlareSpriteTex());
+    }
+
+    ensureLegacyVisualBullets();
+    if (!visualFlaresPool.length && typeof makeFlareMesh === 'function') {
+        const fm = makeFlareMesh();
+        fm.visible = false;
+        scene.add(fm);
+        visualFlaresPool.push(fm);
+    }
+    const chaff0 = (typeof ensureChaffVisual === 'function') ? ensureChaffVisual(0) : null;
+    if (chaff0 && chaff0.group) chaff0.group.visible = false;
+
+    const stageMeshes = [];
+    const transientMeshes = [];
+    if (explosionPool && explosionPool[0]) stageMeshes.push(explosionPool[0]);
+    if (flashPool && flashPool[0]) stageMeshes.push(flashPool[0]);
+    if (puffPool && puffPool[0]) stageMeshes.push(puffPool[0]);
+    if (sparkStreakPool && sparkStreakPool[0]) stageMeshes.push(sparkStreakPool[0]);
+    if (visualBullets && visualBullets[0]) stageMeshes.push(visualBullets[0]);
+    if (visualFlaresPool && visualFlaresPool[0]) stageMeshes.push(visualFlaresPool[0]);
+    if (chaff0 && chaff0.group) stageMeshes.push(chaff0.group);
+
+    // Pre-build EVERY pylon flyingMesh/trailMesh so the first missile in flight never
+    // pays geometry/material alloc or a mid-turn hitch before impact.
+    if (teamsRef) {
+        for (let i = 0; i < teamIds.length; i++) {
+            const t = teamsRef[teamIds[i]];
+            if (!t) continue;
+            if (t.wrapper && t.wrapper.userData && t.wrapper.userData.exhaust) {
+                const ex = t.wrapper.userData.exhaust;
+                if (ex.machTex) texList.push(ex.machTex);
+                if (ex.outerTex) texList.push(ex.outerTex);
+            }
+            if (Array.isArray(t.pylons)) {
+                for (let j = 0; j < t.pylons.length; j++) {
+                    const p = t.pylons[j];
+                    ensurePylonCombatMeshes(p);
+                    if (p && p.flyingMesh) stageMeshes.push(p.flyingMesh);
+                    if (p && p.trailMesh) stageMeshes.push(p.trailMesh);
+                }
+            }
+        }
+    }
+    // Warm wreck-debris pool + shared unit box so first kill never allocates 16 geometries.
+    for (let di = 0; di < 16; di++) {
+        const dm = acquireAircraftDebrisMesh();
+        dm.visible = false;
+        dm.position.set(0, -9999, 0);
+        stageMeshes.push(dm);
+        transientMeshes.push(dm);
+        aircraftDebrisPool.push(dm);
+    }
+
+    const collectWarmup = (res) => {
+        if (!res) return;
+        if (Array.isArray(res.textures)) {
+            for (let i = 0; i < res.textures.length; i++) {
+                if (res.textures[i]) texList.push(res.textures[i]);
+            }
+        }
+        if (Array.isArray(res.meshes)) {
+            for (let i = 0; i < res.meshes.length; i++) {
+                if (res.meshes[i]) stageMeshes.push(res.meshes[i]);
+            }
+        }
+        if (Array.isArray(res.transientMeshes)) {
+            for (let i = 0; i < res.transientMeshes.length; i++) {
+                if (res.transientMeshes[i]) transientMeshes.push(res.transientMeshes[i]);
+            }
+        }
+    };
+
+    try {
+        if (window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaAutocannonVfx.warmup(teamIds));
+        }
+        if (window.AirArenaGroundExplosionVfx && typeof window.AirArenaGroundExplosionVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaGroundExplosionVfx.warmup());
+        }
+        if (window.AirArenaMissileHit && typeof window.AirArenaMissileHit.warmup === 'function') {
+            collectWarmup(window.AirArenaMissileHit.warmup());
+        }
+        if (window.AirArenaDamageVfx && typeof window.AirArenaDamageVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaDamageVfx.warmup(teamsRef));
+        }
+        if (window.AirArenaCondensation && typeof window.AirArenaCondensation.warmup === 'function') {
+            collectWarmup(window.AirArenaCondensation.warmup(teamsRef));
+        }
+        if (window.AirArenaStallVfx && typeof window.AirArenaStallVfx.warmup === 'function') {
+            collectWarmup(window.AirArenaStallVfx.warmup(teamIds));
+        }
+    } catch (e) {
+        if (CONFIG && CONFIG.debug) console.warn('[Warmup] VFX pool warmup error:', e);
+    }
+
+    const seenTex = new Set();
+    let uploadedTextures = 0;
+    if (typeof renderer !== 'undefined' && renderer && typeof renderer.initTexture === 'function') {
+        for (let i = 0; i < texList.length; i++) {
+            const tex = texList[i];
+            if (!tex || seenTex.has(tex)) continue;
+            seenTex.add(tex);
+            try {
+                renderer.initTexture(tex);
+                uploadedTextures++;
+            } catch (_) { /* headless / stub context */ }
+        }
+    }
+
+    let compiledShaders = false;
+    if (typeof renderer !== 'undefined' && renderer && typeof renderer.compile === 'function'
+        && typeof camera !== 'undefined' && camera) {
+        const restoreRecords = [];
+        const offscreenDummy = new THREE.Matrix4().makeTranslation(0, -9999, 0);
+        const markVisibleTree = (obj) => {
+            if (!obj || restoreRecords.some(r => r.obj === obj)) return;
+            const rec = {
+                obj,
+                visible: obj.visible,
+                frustumCulled: obj.frustumCulled,
+                wasInstancedZero: false,
+                prevCount: 0
+            };
+            obj.visible = true;
+            obj.frustumCulled = false;
+            if (obj.isInstancedMesh && obj.count === 0) {
+                rec.wasInstancedZero = true;
+                rec.prevCount = 0;
+                obj.count = 1;
+                obj.setMatrixAt(0, offscreenDummy);
+                if (obj.instanceMatrix) obj.instanceMatrix.needsUpdate = true;
+            }
+            restoreRecords.push(rec);
+            if (obj.children && obj.children.length) {
+                for (let k = 0; k < obj.children.length; k++) {
+                    markVisibleTree(obj.children[k]);
+                }
+            }
+            let p = obj.parent;
+            while (p && p !== scene) {
+                if (!p.visible && !restoreRecords.some(r => r.obj === p)) {
+                    restoreRecords.push({
+                        obj: p,
+                        visible: p.visible,
+                        frustumCulled: p.frustumCulled,
+                        wasInstancedZero: false,
+                        prevCount: 0
+                    });
+                    p.visible = true;
+                }
+                p = p.parent;
+            }
+        };
+
+        try {
+            for (let i = 0; i < transientMeshes.length; i++) {
+                const tm = transientMeshes[i];
+                if (!tm) continue;
+                tm.position.set(0, -9999, 0);
+                scene.add(tm);
+                markVisibleTree(tm);
+            }
+            for (let i = 0; i < stageMeshes.length; i++) {
+                markVisibleTree(stageMeshes[i]);
+            }
+            scene.updateMatrixWorld(true);
+            camera.updateMatrixWorld(true);
+            renderer.compile(scene, camera);
+            compiledShaders = true;
+        } catch (e) {
+            if (CONFIG && CONFIG.debug) console.warn('[Warmup] Shader compile error:', e);
+        } finally {
+            for (let i = restoreRecords.length - 1; i >= 0; i--) {
+                const rec = restoreRecords[i];
+                rec.obj.visible = rec.visible;
+                rec.obj.frustumCulled = rec.frustumCulled;
+                if (rec.wasInstancedZero) {
+                    rec.obj.count = rec.prevCount;
+                }
+            }
+            for (let i = 0; i < transientMeshes.length; i++) {
+                if (transientMeshes[i] && transientMeshes[i].parent === scene) {
+                    scene.remove(transientMeshes[i]);
+                }
+            }
+        }
+    }
+
+    return { uploadedTextures, compiledShaders, stagedCount: stageMeshes.length + transientMeshes.length };
+}
+window.warmupCombatVfxAndShaders = warmupCombatVfxAndShaders;
+GameContext.registerService('warmupCombatVfxAndShaders', warmupCombatVfxAndShaders);
 
 GameContext.registerService('setArenaMode', applyArenaMode);
 GameContext.registerService('applySelectedMap', applySelectedMap);

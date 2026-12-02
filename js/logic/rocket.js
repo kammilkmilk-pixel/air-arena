@@ -1,5 +1,5 @@
 // ============================================================================
-// rocket.js — Rocket pod: 9 rnds, human 1–9 salvo (ammo-capped), VT proximity fuse
+// rocket.js — Rocket pod: 9 rnds, ≤3 per nest per turn (human + AI), VT proximity fuse
 // ============================================================================
 
 (function (global) {
@@ -53,12 +53,12 @@
         return Number.isFinite(n) && n > 0 ? Math.floor(n) : 3;
     }
 
-    /** Human picker max (1–9), independent of the AI default of 3. */
+    /** Human picker max = per-nest per-turn cap (3). */
     function salvoPickerMax() {
         if (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketSalvoPickerMax === 'function') {
             return CONFIG.getRocketSalvoPickerMax();
         }
-        return Math.min(9, roundsPerPod());
+        return Math.max(1, Math.min(salvoPerTurn(), roundsPerPod()));
     }
 
     const SALVO_STORE_KEY = 'airarena.rocketSalvo';
@@ -103,8 +103,8 @@
     }
 
     /**
-     * Clamp a requested salvo to 1..min(9, ammoCap).
-     * ammoCap omitted → picker max (9). ammoCap 0 still yields 1 so UI can show a last pick.
+     * Clamp a requested salvo to 1..min(per-nest-per-turn, ammoCap).
+     * ammoCap omitted → picker max (3). ammoCap 0 still yields 1 so UI can show a last pick.
      */
     function sanitizeSalvoCount(n, ammoCap) {
         const pickMax = salvoPickerMax();
@@ -119,6 +119,21 @@
     /** Armed nests with ammo. Independent 9-round magazines; standby nests are unused. */
     function firingPods(team) {
         return teamRocketPylons(team).filter((p) => p && p.state === 'armed' && ensurePodAmmo(p) > 0);
+    }
+
+    /**
+     * Aim/preview nests: armed if any are armed (human SMS), else ammo-bearing
+     * standby/powering pods so AI/HUD can solve VT before a nest is clicked.
+     * Actual launch still uses firingPods() only.
+     */
+    function aimPods(team) {
+        const armed = firingPods(team);
+        if (armed.length) return armed;
+        return teamRocketPylons(team).filter((p) => {
+            if (!p || p.state === 'empty') return false;
+            if (p.state !== 'standby' && p.state !== 'powering' && p.state !== 'armed') return false;
+            return ensurePodAmmo(p) > 0;
+        });
     }
 
     function firingPod(team) {
@@ -156,9 +171,8 @@
     }
 
     /**
-     * Rockets this ENT will actually release.
-     * Human: persisted/picker value, capped at remaining ammo.
-     * AI: config default (3) or remaining if less — ignores the human picker.
+     * Rockets each armed nest will release this ENT (≤ salvoPerTurn, ammo-capped).
+     * Human: persisted/picker value. AI: config default. Both hard-capped at 3/nest.
      */
     function getTeamSalvoCount(team, ammoCap) {
         const ammo = (ammoCap != null && Number.isFinite(Number(ammoCap)))
@@ -243,6 +257,7 @@
         if (!team || !team.pylons) return [];
         return team.pylons.filter((p) => {
             if (!p || p.state === 'empty') return false;
+            if (p.weaponType === 'rocket') return true;
             const wt = (typeof pylonWeaponType === 'function') ? pylonWeaponType(p) : p.weaponType;
             return isRocketType(wt);
         });
@@ -365,10 +380,12 @@
             _obs.entries = [];
             obstacles.forEach((obj) => {
                 if (!obj) return;
-                if (obj.updateMatrixWorld) obj.updateMatrixWorld(true);
-                const box = new THREE.Box3().setFromObject(obj);
-                if (!Number.isFinite(box.min.x) || !Number.isFinite(box.max.x)) return;
-                _obs.entries.push({ obj, box });
+                try {
+                    if (obj.updateMatrixWorld) obj.updateMatrixWorld(true);
+                    const box = new THREE.Box3().setFromObject(obj);
+                    if (!Number.isFinite(box.min.x) || !Number.isFinite(box.max.x)) return;
+                    _obs.entries.push({ obj, box });
+                } catch (_) { /* skip non-raycastable city meshes */ }
             });
             _obs.len = obstacles.length;
             _obs.first = first;
@@ -396,17 +413,34 @@
             }
         }
         if (!candidates) return null;
-        const dir = temps().dir.subVectors(b, a);
-        const len = dir.length();
-        if (len < 1e-4) return null;
-        dir.multiplyScalar(1 / len);
-        if (!_obs.raycaster) _obs.raycaster = new THREE.Raycaster();
-        const ray = _obs.raycaster;
-        ray.set(a, dir);
-        ray.near = 0;
-        ray.far = len;
-        const hits = ray.intersectObjects(candidates, false);
-        return hits.length ? hits[0] : null;
+        const minY = Math.min(Number(a.y), Number(b.y));
+        if (Number.isFinite(minY)) {
+            let roof = 0;
+            for (let i = 0; i < entries.length; i++) {
+                const top = entries[i] && entries[i].box && entries[i].box.max
+                    ? Number(entries[i].box.max.y)
+                    : 0;
+                if (Number.isFinite(top) && top > roof) roof = top;
+            }
+            if (roof > 0 && minY > roof + 1) return null;
+        }
+        try {
+            const dir = temps().dir.subVectors(b, a);
+            const len = dir.length();
+            if (len < 1e-4) return null;
+            dir.multiplyScalar(1 / len);
+            if (!_obs.raycaster) _obs.raycaster = new THREE.Raycaster();
+            const ray = _obs.raycaster;
+            ray.set(a, dir);
+            ray.near = 0;
+            ray.far = len;
+            const hits = ray.intersectObjects(candidates, false);
+            const hit = hits && hits.length ? hits[0] : null;
+            if (hit && !hit.point) return null;
+            return hit;
+        } catch (_) {
+            return null;
+        }
     }
 
     /**
@@ -447,45 +481,77 @@
         let quat;
         let vel;
 
+        const wrapQuatOf = (t) => {
+            if (!t || !t.wrapper) return null;
+            const ud = t.wrapper.userData;
+            return (ud && ud.logicalQuat) || t.wrapper.quaternion || null;
+        };
+        const cloneQuat = (q) => {
+            if (q && typeof q.clone === 'function') return q.clone();
+            return new THREE.Quaternion();
+        };
+
+        let usedPath = false;
         if (team.pathPoints && team.pathPoints.length >= 2 && typeof getPosAt === 'function') {
-            const eps = 1 / Math.max(8, stepsPerTurn);
-            const r0 = ratio;
-            const r1 = Math.min(1, ratio + eps);
-            const p0 = getPosAt(r0, team.pathPoints, team.pathQuats);
-            const p1 = getPosAt(r1, team.pathPoints, team.pathQuats);
-            pos = p0.clone();
-            quat = (team.pathQuats && typeof getQuatAt === 'function')
-                ? getQuatAt(r0, team.pathQuats)
-                : ((team.wrapper && (team.wrapper.userData && team.wrapper.userData.logicalQuat || team.wrapper.quaternion))
-                    || new THREE.Quaternion()).clone();
-            // Aircraft velocity at this path point + rocket motor impulse along (dispersed) nose.
-            const acVel = new THREE.Vector3().subVectors(p1, p0).multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
-            const aimQuat = quat.clone();
-            if (disp.yaw) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
-            if (disp.pitch) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
-            const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(aimQuat);
-            vel = acVel.add(fwd.multiplyScalar(baseSpeed * scale));
-            quat = aimQuat;
-        } else if (team.wrapper) {
+            try {
+                const eps = 1 / Math.max(8, stepsPerTurn);
+                const r0 = ratio;
+                const r1 = Math.min(1, ratio + eps);
+                const p0 = getPosAt(r0, team.pathPoints, team.pathQuats);
+                const p1 = getPosAt(r1, team.pathPoints, team.pathQuats);
+                if (p0 && typeof p0.clone === 'function' && p1) {
+                    pos = p0.clone();
+                    quat = (team.pathQuats && typeof getQuatAt === 'function')
+                        ? getQuatAt(r0, team.pathQuats)
+                        : cloneQuat(wrapQuatOf(team));
+                    const acVel = new THREE.Vector3().subVectors(p1, p0)
+                        .multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
+                    const aimQuat = cloneQuat(quat);
+                    if (disp.yaw) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
+                    if (disp.pitch) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
+                    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(aimQuat);
+                    vel = acVel.add(fwd.multiplyScalar(baseSpeed * scale));
+                    quat = aimQuat;
+                    usedPath = true;
+                }
+            } catch (_) {
+                usedPath = false;
+            }
+        }
+        if (!usedPath && team.wrapper) {
             pos = team.wrapper.position.clone();
-            quat = (team.wrapper.userData.logicalQuat || team.wrapper.quaternion).clone();
+            quat = cloneQuat(wrapQuatOf(team));
             if (disp.yaw) quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
             if (disp.pitch) quat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
             const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
-            vel = fwd.multiplyScalar(baseSpeed * scale);
-        } else {
+            const turnDist = Number(team.flightLength);
+            const acSpeed = (Number.isFinite(turnDist) && turnDist > 0)
+                ? turnDist
+                : ((Number(team.ap) || 120) * 0.015);
+            vel = fwd.clone().multiplyScalar(baseSpeed * scale);
+            vel.add(fwd.clone().multiplyScalar(acSpeed));
+        } else if (!usedPath) {
             pos = new THREE.Vector3();
             quat = new THREE.Quaternion();
             vel = new THREE.Vector3(0, 0, baseSpeed * scale);
         }
 
         if (pylon && pylon.localPosition && pos && quat) {
-            // Pylon offset uses airframe attitude (pre-dispersion stored separately — use path quat).
-            const bodyQuat = (team.pathQuats && typeof getQuatAt === 'function' && team.pathPoints)
-                ? getQuatAt(ratio, team.pathQuats)
-                : ((team.wrapper && (team.wrapper.userData && team.wrapper.userData.logicalQuat || team.wrapper.quaternion))
-                    || quat).clone();
-            pos.add(pylon.localPosition.clone().applyQuaternion(bodyQuat));
+            let bodyQuat = quat;
+            try {
+                bodyQuat = (team.pathQuats && typeof getQuatAt === 'function' && team.pathPoints && usedPath)
+                    ? getQuatAt(ratio, team.pathQuats)
+                    : cloneQuat(wrapQuatOf(team) || quat);
+            } catch (_) {
+                bodyQuat = cloneQuat(wrapQuatOf(team) || quat);
+            }
+            const loc = pylon.localPosition;
+            if (loc && typeof loc.clone === 'function') {
+                pos.add(loc.clone().applyQuaternion(bodyQuat));
+            } else if (loc) {
+                pos.add(new THREE.Vector3(Number(loc.x) || 0, Number(loc.y) || 0, Number(loc.z) || 0)
+                    .applyQuaternion(bodyQuat));
+            }
             pos.add(new THREE.Vector3(0, -0.05, 0.15).applyQuaternion(bodyQuat));
         }
         return { pos, quat, vel, ratio };
@@ -580,9 +646,55 @@
      * - 'impact': simulates surface/building impact points and salvo impact centroid.
      */
     function computeRocketAimSolution(team, enemy) {
+        try {
+            return computeRocketAimSolutionImpl(team, enemy);
+        } catch (_) {
+            return {
+                fuze: 'vt',
+                salvo: 0,
+                ammo: 0,
+                vtRadius: vtRadius(),
+                blastRadius: blastRadius(),
+                rangeMax: rocketMaxRange(),
+                anyVtHit: false,
+                aimWorld: null,
+                targetEstWorld: null,
+                slantDist: NaN,
+                bestCpaDist: Infinity,
+                grounded: false,
+                shots: [],
+                aimError: 'throw'
+            };
+        }
+    }
+
+    function computeRocketAimSolutionImpl(team, enemy) {
         if (!team || !team.wrapper || team.isDestroyed) return null;
-        const pods = firingPods(team);
-        if (!pods.length) return null;
+        const pods = aimPods(team);
+        if (!pods.length) {
+            const raw = Array.isArray(team.pylons) ? team.pylons : [];
+            const tag = raw.map((p) => {
+                if (!p) return 'nil';
+                const wt = (typeof pylonWeaponType === 'function') ? pylonWeaponType(p) : p.weaponType;
+                return `${p.id || '?'}:${p.weaponType || '-'}/${wt}/${p.state}/${p.ammo}`;
+            }).join(',');
+            return {
+                fuze: 'vt',
+                salvo: 0,
+                ammo: 0,
+                vtRadius: vtRadius(),
+                blastRadius: blastRadius(),
+                rangeMax: rocketMaxRange(),
+                anyVtHit: false,
+                aimWorld: null,
+                targetEstWorld: null,
+                slantDist: NaN,
+                bestCpaDist: Infinity,
+                grounded: false,
+                shots: [],
+                aimError: 'noPods n=' + raw.length + ' ' + tag
+            };
+        }
 
         const fuze = getTeamFuzeMode(team);
         const ammo = pods.reduce((s, p) => s + ensurePodAmmo(p), 0);
@@ -947,7 +1059,8 @@
             );
             const stepsPerTurn = ballisticKnobs().stepsPerTurn;
             pods.forEach((pod) => {
-                const fireCount = getTeamSalvoCount(t, ensurePodAmmo(pod));
+                const ammo = ensurePodAmmo(pod);
+                const fireCount = Math.min(getTeamSalvoCount(t, ammo), salvoPerTurn(), ammo);
                 const seqBase = (Number(t._rocketSeq) || 0);
                 for (let i = 0; i < fireCount; i++) {
                     t._rocketSeq = seqBase + i + 1;
@@ -1362,14 +1475,17 @@
         root.name = 'flyingRocket';
 
         let body;
-        if (typeof missileMeshBase !== 'undefined' && missileMeshBase) {
+        if (typeof rocketMeshBase !== 'undefined' && rocketMeshBase) {
+            body = rocketMeshBase.clone();
+            body.traverse((c) => { if (c.isMesh) c.visible = true; });
+            // Multiply the unit-normalized store scale (do not overwrite — ATAroocket.glb
+            // native size is ~183 units, FOX-2 is ~0.25; set(0.833) made a 152 m body).
+            body.scale.multiplyScalar(bodyScale);
+            paintRocketBodyWhite(body);
+        } else if (typeof missileMeshBase !== 'undefined' && missileMeshBase) {
             body = missileMeshBase.clone();
             body.traverse((c) => { if (c.isMesh) c.visible = true; });
-            body.scale.set(bodyScale, bodyScale, bodyScale);
-            paintRocketBodyWhite(body);
-        } else if (typeof rocketMeshBase !== 'undefined' && rocketMeshBase) {
-            body = rocketMeshBase.clone();
-            body.scale.multiplyScalar(0.5);
+            body.scale.multiplyScalar(bodyScale);
             paintRocketBodyWhite(body);
         } else {
             body = new THREE.Mesh(
@@ -1821,6 +1937,7 @@
     Rocket.sanitizeSalvoCount = sanitizeSalvoCount;
     Rocket.firingPod = firingPod;
     Rocket.firingPods = firingPods;
+    Rocket.aimPods = aimPods;
     Rocket.remainingFiringPodAmmo = remainingFiringPodAmmo;
     Rocket.getTeamSalvoCount = getTeamSalvoCount;
     Rocket.setTeamSalvoCount = setTeamSalvoCount;

@@ -200,7 +200,9 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
     let nextPos = mPos.clone();
     let nextQuat = mQuat.clone();
     const options = opts || {};
-    const missileType = (activeM && activeM.missileType === 'fox1') ? 'fox1' : 'fox2';
+    const missileType = (activeM && activeM.missileType === 'fox1') || options.missileType === 'fox1'
+        ? 'fox1'
+        : 'fox2';
     const weaponCfg = (typeof getMissileWeaponConfig === 'function')
         ? getMissileWeaponConfig(missileType)
         : ((typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons[missileType])
@@ -244,11 +246,17 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
         }
         let losBlocked = false;
         if (illumPos && tgtPos && typeof obstacles !== 'undefined' && obstacles.length) {
-            const dir = tgtPos.clone().sub(illumPos);
-            const dist = dir.length();
-            if (dist > 0.2) {
-                const ray = new THREE.Raycaster(illumPos, dir.normalize(), 0.1, dist);
-                losBlocked = ray.intersectObjects(obstacles, true).length > 0;
+            if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+                if (illumPos.distanceTo(tgtPos) > 0.2) {
+                    losBlocked = AirArenaObstacleBvh.anyHitBetween(illumPos, tgtPos, 0.1, obstacles);
+                }
+            } else {
+                const dir = tgtPos.clone().sub(illumPos);
+                const dist = dir.length();
+                if (dist > 0.2) {
+                    const ray = new THREE.Raycaster(illumPos, dir.normalize(), 0.1, dist);
+                    losBlocked = ray.intersectObjects(obstacles, true).length > 0;
+                }
             }
         }
         const support = computeSarhSupport({
@@ -266,22 +274,40 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
                 : (activeM && activeM.pylonId != null ? String(activeM.pylonId) : ''),
             losBlocked: losBlocked || !shooterAlive
         });
-        if (activeM) activeM.supportLocked = !!(canGuide && support.supported);
-        if (typeof stampFox1SupportWhy === 'function') {
-            stampFox1SupportWhy(activeM, support, { shooterAlive, canGuide });
+        const seekerAngle = Number(weaponCfg.seekerAngle) > 0
+            ? Number(weaponCfg.seekerAngle)
+            : Math.PI / 14;
+        const recedeN = Number.isFinite(Number(weaponCfg.missRecedeSteps))
+            ? Math.max(1, Math.floor(Number(weaponCfg.missRecedeSteps)))
+            : 4;
+        const recedeEps = Number.isFinite(Number(weaponCfg.missRecedeEps))
+            ? Number(weaponCfg.missRecedeEps)
+            : 0.12;
+        const missLatched = !!(activeM && activeM.fox1MissBreak);
+
+        let inSeeker = false;
+        if (tgtPos) {
+            const mFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(mQuat).normalize();
+            const toTgt = tgtPos.clone().sub(mPos);
+            if (toTgt.lengthSq() > 1e-8) {
+                inSeeker = mFwd.angleTo(toTgt.normalize()) <= seekerAngle;
+            }
         }
+
+        const tracking = !!(canGuide && support.supported && inSeeker && !missLatched);
+        if (activeM) activeM.supportLocked = tracking;
         const directHitRange = 1.5;
         const fuseRange = Number(weaponCfg.fuseRange) || 3;
         if (tgtPos && mPos.distanceTo(tgtPos) < directHitRange) {
             return {
-                pos: nextPos, quat: nextQuat, ap: 0, exploded: true, lostTarget: false,
+                pos: nextPos, quat: nextQuat, ap: 0, exploded: true, lostTarget: false, selfDestructed: false,
                 frontAspect: false, frontDot: 0, trackId: supportId, trackKind: 'aircraft',
                 hitTargetId: supportId, guided: canGuide, traveled, supportLocked: true, missileType: 'fox1'
             };
         }
-        lostTarget = canGuide && !support.supported;
+        lostTarget = canGuide && !tracking;
         let effectiveTurn = turnRate * (support.beamHard ? (Number(weaponCfg.beamTurnMult) || 0.55) : 1);
-        if (canGuide && support.supported && tgtPos && shooterAlive) {
+        if (tracking && tgtPos && shooterAlive) {
             const desiredDir = new THREE.Vector3().subVectors(tgtPos, mPos).normalize();
             nextQuat.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), desiredDir), effectiveTurn);
         }
@@ -290,21 +316,54 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
         const nextTraveled = traveled + speed;
         if (activeM) {
             activeM.traveled = nextTraveled;
-            activeM.guided = nextTraveled >= armRange && support.supported;
+            activeM.guided = nextTraveled >= armRange && tracking;
         }
         let hitTargetId = null;
-        if (tgtPos && nextPos.distanceTo(tgtPos) < Math.max(directHitRange, fuseRange * (support.supported ? 1 : 0.35))) {
-            if (support.supported || nextPos.distanceTo(tgtPos) < directHitRange) {
+        let selfDestructed = false;
+        const nextDist = tgtPos ? nextPos.distanceTo(tgtPos) : Infinity;
+        const fuseOk = tracking || nextDist < directHitRange;
+        if (tgtPos && nextDist < Math.max(directHitRange, fuseRange * (tracking ? 1 : 0.35))) {
+            if (fuseOk) {
                 exploded = true;
                 hitTargetId = supportId;
                 nextAP = 0;
             }
         }
+        if (!exploded && canGuide && tgtPos && activeM && !missLatched) {
+            if (!Number.isFinite(Number(activeM.fox1MinRange))) {
+                activeM.fox1MinRange = nextDist;
+                activeM.fox1RecedeSteps = 0;
+            } else if (nextDist + recedeEps < activeM.fox1MinRange) {
+                activeM.fox1MinRange = nextDist;
+                activeM.fox1RecedeSteps = 0;
+            } else if (nextDist > activeM.fox1MinRange + recedeEps) {
+                activeM.fox1RecedeSteps = (Number(activeM.fox1RecedeSteps) || 0) + 1;
+            }
+            if ((Number(activeM.fox1RecedeSteps) || 0) >= recedeN && nextDist > fuseRange) {
+                activeM.fox1MissBreak = true;
+                lostTarget = true;
+                selfDestructed = true;
+                exploded = true;
+                hitTargetId = null;
+                nextAP = 0;
+            }
+        } else if (missLatched && !exploded) {
+            lostTarget = true;
+        }
+        if (typeof stampFox1SupportWhy === 'function') {
+            stampFox1SupportWhy(activeM, support, {
+                shooterAlive,
+                canGuide,
+                seekerLost: canGuide && support.supported && !inSeeker,
+                missBreak: !!(selfDestructed || (activeM && activeM.fox1MissBreak))
+            });
+        }
+        const stillTracking = tracking && !selfDestructed;
         return {
-            pos: nextPos, quat: nextQuat, ap: nextAP, exploded, lostTarget,
+            pos: nextPos, quat: nextQuat, ap: nextAP, exploded, lostTarget, selfDestructed,
             frontAspect: false, frontDot: 0, trackId: supportId, trackKind: 'aircraft',
-            hitTargetId, guided: canGuide && support.supported, traveled: nextTraveled,
-            supportLocked: !!(canGuide && support.supported), missileType: 'fox1'
+            hitTargetId, guided: stillTracking, traveled: nextTraveled,
+            supportLocked: stillTracking, missileType: 'fox1'
         };
     }
 
@@ -529,4 +588,12 @@ function isMissileFratricideRisk(shooterId, preferredEnemyId) {
         return allyTrack.dist < enemyTrack.dist * 0.85 || allyTrack.perceived > enemyTrack.perceived * 0.9;
     });
     return allyCloser;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        simulateMissileStep,
+        pickHottestMissileTrack,
+        buildMissileHeatSources
+    };
 }

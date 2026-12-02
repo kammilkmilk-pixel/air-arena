@@ -40,7 +40,10 @@ function precomputeGunRoundStops(id, t, ctx) {
     const stops = new Array(rounds);
     const logIdx = (typeof battleLog !== 'undefined' && Array.isArray(battleLog)) ? battleLog.length : 0;
     const hasObs = (typeof obstacles !== 'undefined' && Array.isArray(obstacles) && obstacles.length > 0);
-    const ray = hasObs ? new THREE.Raycaster() : null;
+    const bvhApi = (hasObs && typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.raycastFirst)
+        ? AirArenaObstacleBvh : null;
+    const ray = (hasObs && !bvhApi) ? new THREE.Raycaster() : null;
+    const bvhHit = bvhApi ? { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0, object: null } : null;
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     const acVel = new THREE.Vector3();
@@ -50,6 +53,7 @@ function precomputeGunRoundStops(id, t, ctx) {
     const pB = new THREE.Vector3();
     const segDir = new THREE.Vector3();
     const hitNorm = new THREE.Vector3();
+    const hitPos = new THREE.Vector3();
     const scratchA = new THREE.Vector3();
     const scratchB = new THREE.Vector3();
     const stepsPerTurn = (typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.stepsPerTurn)
@@ -67,7 +71,6 @@ function precomputeGunRoundStops(id, t, ctx) {
 
         let bestT = maxFlight;
         let hitKind = null;
-        const hitPos = new THREE.Vector3();
 
         // Analytic ground intersection
         const gHitT = B.groundImpactTime(muzzle.y, vel0.y, params.gravity, vcfg.groundY);
@@ -80,7 +83,7 @@ function precomputeGunRoundStops(id, t, ctx) {
         }
 
         // Parabolic chord-sampled building intersection (4 chords covers full arc accurately)
-        if (ray) {
+        if (bvhApi || ray) {
             const chords = 4;
             B.evalBallisticPoint(muzzle, vel0, params.gravity, 0, pA);
             for (let c = 1; c <= chords; c++) {
@@ -91,20 +94,33 @@ function precomputeGunRoundStops(id, t, ctx) {
                 const segLen = segDir.length();
                 if (segLen > 1e-4) {
                     segDir.divideScalar(segLen);
-                    ray.set(pA, segDir);
-                    ray.far = segLen;
-                    const hits = ray.intersectObjects(obstacles, false);
-                    if (hits.length > 0 && hits[0].distance <= segLen) {
-                        const frac = hits[0].distance / segLen;
-                        bestT = t0 + (t1 - t0) * frac;
-                        hitKind = 'building';
-                        hitPos.copy(hits[0].point);
-                        if (hits[0].face && hits[0].face.normal) {
-                            hitNorm.copy(hits[0].face.normal).transformDirection(hits[0].object.matrixWorld).normalize();
-                        } else {
-                            hitNorm.copy(segDir).negate();
+                    if (bvhApi) {
+                        const hit = bvhApi.raycastFirst(pA, segDir, 0, segLen, obstacles, bvhHit);
+                        if (hit && hit.distance <= segLen) {
+                            const frac = hit.distance / segLen;
+                            bestT = t0 + (t1 - t0) * frac;
+                            hitKind = 'building';
+                            hitPos.copy(hit.point);
+                            hitNorm.copy(hit.normal);
+                            if (hitNorm.dot(segDir) > 0) hitNorm.negate();
+                            break;
                         }
-                        break;
+                    } else {
+                        ray.set(pA, segDir);
+                        ray.far = segLen;
+                        const hits = ray.intersectObjects(obstacles, false);
+                        if (hits.length > 0 && hits[0].distance <= segLen) {
+                            const frac = hits[0].distance / segLen;
+                            bestT = t0 + (t1 - t0) * frac;
+                            hitKind = 'building';
+                            hitPos.copy(hits[0].point);
+                            if (hits[0].face && hits[0].face.normal) {
+                                hitNorm.copy(hits[0].face.normal).transformDirection(hits[0].object.matrixWorld).normalize();
+                            } else {
+                                hitNorm.copy(segDir).negate();
+                            }
+                            break;
+                        }
                     }
                 }
                 pA.copy(pB);
@@ -176,6 +192,19 @@ function resolveGunsForStep(step, ratio, ctx) {
                 : fwd.clone().multiplyScalar(muzzleSpeed);
             let closingSpeed = Math.max(1.0, v0.dot(fwd));
             const gunCfg = CONFIG.weapons.gun || {};
+            const vcfg = B ? B.vfxConfig() : { roundsPerTurn: 33, maxFlightTime: 0.92, spreadRad: 0.012 };
+            const logIdx = (typeof battleLog !== 'undefined' && Array.isArray(battleLog)) ? battleLog.length : 0;
+            const gunStops = (ctx.log[id] && Array.isArray(ctx.log[id].gunStops)) ? ctx.log[id].gunStops : null;
+            const roundScratch = B ? {
+                pos: new THREE.Vector3(),
+                quat: new THREE.Quaternion(),
+                acVel: new THREE.Vector3(),
+                muzzle: new THREE.Vector3(),
+                vel0: new THREE.Vector3(),
+                tmpA: new THREE.Vector3(),
+                tmpB: new THREE.Vector3()
+            } : null;
+            const roundPos = new THREE.Vector3();
 
             // Check every living hostile in 2v2 (sorted nearest along bore so bullets hit closest jet first).
             let hitCandidates = [];
@@ -194,25 +223,49 @@ function resolveGunsForStep(step, ratio, ctx) {
             for (let ci = 0; ci < hitCandidates.length; ci++) {
                 const { enemy, p2, forwardDist } = hitCandidates[ci];
                 let timeSinceSpawn = forwardDist / closingSpeed;
-                let expectedBulletPos = B
-                    ? B.evalBallisticPoint(gunMuzzlePos, v0, gravity, timeSinceSpawn, new THREE.Vector3())
-                    : gunMuzzlePos.clone().add(fwd.clone().multiplyScalar(forwardDist)).add(new THREE.Vector3(0, -0.5 * gravity * timeSinceSpawn * timeSinceSpawn, 0));
-
                 const hitRadius = typeof gunHitRadiusAt === 'function'
-                    ? gunHitRadiusAt(forwardDist, dAngle, gunCfg)
-                    : Math.min(1.75, Math.max(0.65, forwardDist * Math.tan(dAngle)));
+                    ? gunHitRadiusAt(forwardDist, vcfg.spreadRad, gunCfg)
+                    : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05));
 
-                if (expectedBulletPos.distanceTo(p2) <= hitRadius) {
+                // Same deterministic roundSpread rays as the tracers — score only if a
+                // flying shell is actually inside the airframe cylinder.
+                let hitRound = -1;
+                let hitDt = timeSinceSpawn;
+                if (B && params && t.pathPoints && t.pathQuats) {
+                    const rounds = vcfg.roundsPerTurn;
+                    for (let b = 0; b < rounds; b++) {
+                        const dt = B.evalRoundPoint(
+                            b, logIdx, ratio, t.pathPoints, t.pathQuats, params, roundPos, roundScratch
+                        );
+                        if (dt == null) continue;
+                        if (gunStops && Number.isFinite(Number(gunStops[b])) && dt > Number(gunStops[b]) + 0.008) continue;
+                        if (roundPos.distanceTo(p2) <= hitRadius) {
+                            hitRound = b;
+                            hitDt = dt;
+                            break;
+                        }
+                    }
+                } else {
+                    const expectedBulletPos = gunMuzzlePos.clone().add(fwd.clone().multiplyScalar(forwardDist))
+                        .add(new THREE.Vector3(0, -0.5 * gravity * timeSinceSpawn * timeSinceSpawn, 0));
+                    if (expectedBulletPos.distanceTo(p2) <= hitRadius) hitRound = 0;
+                }
+
+                if (hitRound >= 0) {
                     // Building occlusion raycast ONLY when target is actually inside hit envelope (big perf win!)
                     let isGunBlockedByBuilding = false;
                     if (typeof obstacles !== 'undefined' && obstacles.length > 0) {
-                        const losDir = new THREE.Vector3().subVectors(p2, gunMuzzlePos);
-                        const losDist = losDir.length();
-                        if (losDist > 1e-4) {
-                            const raycaster = new THREE.Raycaster(gunMuzzlePos, losDir.divideScalar(losDist), 0, losDist);
-                            const hits = raycaster.intersectObjects(obstacles, false);
-                            if (hits.length > 0 && hits[0].distance < losDist) {
-                                isGunBlockedByBuilding = true;
+                        if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+                            isGunBlockedByBuilding = AirArenaObstacleBvh.anyHitBetween(gunMuzzlePos, p2, 0, obstacles, 1e-4);
+                        } else {
+                            const losDir = new THREE.Vector3().subVectors(p2, gunMuzzlePos);
+                            const losDist = losDir.length();
+                            if (losDist > 1e-4) {
+                                const raycaster = new THREE.Raycaster(gunMuzzlePos, losDir.divideScalar(losDist), 0, losDist);
+                                const hits = raycaster.intersectObjects(obstacles, false);
+                                if (hits.length > 0 && hits[0].distance < losDist) {
+                                    isGunBlockedByBuilding = true;
+                                }
                             }
                         }
                     }
@@ -240,12 +293,11 @@ function resolveGunsForStep(step, ratio, ctx) {
                         ctx.log.weaponDamageDealt[id].gun = (ctx.log.weaponDamageDealt[id].gun || 0) + gunStepDmg;
                         ctx.log.weaponDamageDealt[id].gunSteps = (ctx.log.weaponDamageDealt[id].gunSteps || 0) + 1;
 
-                        // Clamp nearest tracer round stop time so bullets terminate on the enemy fuselage
-                        if (B && ctx.log[id] && Array.isArray(ctx.log[id].gunStops)) {
-                            const rounds = ctx.log[id].gunStops.length;
-                            const rIdx = Math.min(rounds - 1, Math.max(0, Math.round((ratio / 0.96) * (rounds - 1))));
-                            if (timeSinceSpawn < ctx.log[id].gunStops[rIdx]) {
-                                ctx.log[id].gunStops[rIdx] = Number(timeSinceSpawn.toFixed(4));
+                        // Clamp the tracer that actually struck so it dies on the fuselage.
+                        if (B && ctx.log[id] && Array.isArray(ctx.log[id].gunStops) && hitRound >= 0
+                            && hitRound < ctx.log[id].gunStops.length) {
+                            if (hitDt < ctx.log[id].gunStops[hitRound]) {
+                                ctx.log[id].gunStops[hitRound] = Number(hitDt.toFixed(4));
                             }
                         }
 
@@ -371,11 +423,20 @@ function resolveMissilesForStep(step, ratio, ctx) {
                 let moveVec = new THREE.Vector3().subVectors(stepRes.pos, oldPos);
                 let dist = moveVec.length();
                 if (dist > 0.0001) {
-                    let raycaster = new THREE.Raycaster(oldPos, moveVec.normalize());
-                    let hits = raycaster.intersectObjects(obstacles, false);
-                    if (hits.length > 0 && hits[0].distance <= dist) {
-                        isMissileCrashedIntoBuilding = true;
-                        stepRes.pos.copy(hits[0].point); 
+                    moveVec.divideScalar(dist);
+                    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.raycastFirst) {
+                        const hit = AirArenaObstacleBvh.raycastFirst(oldPos, moveVec, 0, dist, obstacles);
+                        if (hit && hit.distance <= dist) {
+                            isMissileCrashedIntoBuilding = true;
+                            stepRes.pos.copy(hit.point);
+                        }
+                    } else {
+                        let raycaster = new THREE.Raycaster(oldPos, moveVec, 0, dist);
+                        let hits = raycaster.intersectObjects(obstacles, false);
+                        if (hits.length > 0 && hits[0].distance <= dist) {
+                            isMissileCrashedIntoBuilding = true;
+                            stepRes.pos.copy(hits[0].point); 
+                        }
                     }
                 }
             }    
@@ -401,13 +462,6 @@ function resolveMissilesForStep(step, ratio, ctx) {
                 activeM.exploded = true; ctx.log[`${id}ExplodedAt`][activeM.pylonId] = step;
                 ctx.log[`${id}MslIsSelfDestruct`] = ctx.log[`${id}MslIsSelfDestruct`] || {}; 
                 ctx.log[`${id}MslIsSelfDestruct`][activeM.pylonId] = stepRes.lostTarget || stepRes.selfDestructed; 
-                
-                let mFwd = new THREE.Vector3(0,0,1).applyQuaternion(activeM.quat);
-                ctx.log.vfxTriggers.push(sparkBurstTrigger(step, activeM.pos, 80, 0.8, {
-                    wind: mFwd.clone().multiplyScalar(-0.005)
-                }));
-                ctx.log.vfxTriggers.push({ type: 'explosion', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.2 });
-                ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.5 });
 
                 const mType = activeM.missileType === 'fox1' ? 'fox1' : 'fox2';
                 const mCfg = (CONFIG.weapons && CONFIG.weapons[mType]) ? CONFIG.weapons[mType] : (CONFIG.weapons['fox2'] || {});
@@ -436,7 +490,51 @@ function resolveMissilesForStep(step, ratio, ctx) {
                     });
                 }
 
-                if (!isMissileCrashedIntoBuilding && victimId && ctx.hp[victimId] !== undefined) {
+                const hitAircraft = !isMissileCrashedIntoBuilding && victimId && ctx.hp[victimId] !== undefined;
+                if (hitAircraft) {
+                    const victimSrc = heatSources.find((s) => s.kind === 'aircraft' && s.id === victimId);
+                    const victimTeam = (typeof teams !== 'undefined') ? teams[victimId] : null;
+                    let hitPos = (victimSrc && victimSrc.pos)
+                        ? victimSrc.pos.clone()
+                        : null;
+                    if (!hitPos && victimTeam && victimTeam.wrapper) {
+                        hitPos = victimTeam.wrapper.position.clone();
+                    }
+                    if (!hitPos) hitPos = activeM.pos.clone();
+                    const incoming = new THREE.Vector3(0, 0, 1).applyQuaternion(activeM.quat);
+                    if (incoming.lengthSq() < 1e-8) incoming.subVectors(hitPos, activeM.pos);
+                    if (incoming.lengthSq() > 1e-8) incoming.normalize();
+                    else incoming.set(0, 0, 1);
+                    const victimVel = new THREE.Vector3();
+                    const spt = (CONFIG.rules && Number(CONFIG.rules.stepsPerTurn)) || 100;
+                    if (victimTeam && victimTeam.pathPoints && victimTeam.pathPoints.length >= 2
+                        && typeof getPosAt === 'function') {
+                        const prevR = Math.max(0, ratio - (1 / spt));
+                        const p1 = getPosAt(ratio, victimTeam.pathPoints, victimTeam.pathQuats);
+                        const p0 = getPosAt(prevR, victimTeam.pathPoints, victimTeam.pathQuats);
+                        if (p1 && p0) victimVel.subVectors(p1, p0);
+                    }
+                    ctx.log.vfxTriggers.push({
+                        type: 'missile_hit',
+                        step,
+                        pos: hitPos,
+                        missilePos: activeM.pos.clone(),
+                        incoming: incoming.clone(),
+                        victimVel: victimVel.clone(),
+                        victimId,
+                        weapon: mType,
+                        rot: Math.random() * Math.PI * 2
+                    });
+                } else {
+                    let mFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(activeM.quat);
+                    ctx.log.vfxTriggers.push(sparkBurstTrigger(step, activeM.pos, 80, 0.8, {
+                        wind: mFwd.clone().multiplyScalar(-0.005)
+                    }));
+                    ctx.log.vfxTriggers.push({ type: 'explosion', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.2 });
+                    ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.5 });
+                }
+
+                if (hitAircraft) {
                     const baseDmg = Number(mCfg.damage);
                     const damage = (Number.isFinite(baseDmg) ? baseDmg : MISSILE_DAMAGE) * frontDamageMult;
                     ctx.hp[victimId] -= damage;
@@ -469,6 +567,11 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
     const ids = combatActiveIds();
 
     // Mid-air: any opposing pair within fuse distance.
+    const midairR = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getMidairCollisionRadius === 'function')
+        ? CONFIG.getMidairCollisionRadius()
+        : ((typeof CONFIG !== 'undefined' && CONFIG.rules && Number.isFinite(Number(CONFIG.rules.midairCollisionRadius)))
+            ? Number(CONFIG.rules.midairCollisionRadius)
+            : 1.2);
     for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) {
             const a = ids[i];
@@ -478,7 +581,7 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             if (ctx.death[a] !== -1 || ctx.death[b] !== -1) continue;
             const pA = getPosAt(ratio, teams[a].pathPoints, teams[a].pathQuats);
             const pB = getPosAt(ratio, teams[b].pathPoints, teams[b].pathQuats);
-            if (pA.distanceTo(pB) < 1.8) {
+            if (pA.distanceTo(pB) < midairR) {
                 [a, b].forEach((id) => {
                     ctx.hp[id] = 0;
                     ctx.death[id] = step;
@@ -519,11 +622,20 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
         let dist = moveVec.length();
 
         if (!isFallingWreck && ctx.death[id] === -1 && typeof obstacles !== 'undefined' && obstacles.length > 0 && dist > 0.0001) {
-            let raycaster = new THREE.Raycaster(pPrev, moveVec.normalize());
-            let hits = raycaster.intersectObjects(obstacles, false);
-            if (hits.length > 0 && hits[0].distance <= dist) {
-                hasCollided = true; collisionType = "building";
-                currentPos.copy(hits[0].point);
+            moveVec.divideScalar(dist);
+            if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.raycastFirst) {
+                const hit = AirArenaObstacleBvh.raycastFirst(pPrev, moveVec, 0, dist, obstacles);
+                if (hit && hit.distance <= dist) {
+                    hasCollided = true; collisionType = "building";
+                    currentPos.copy(hit.point);
+                }
+            } else {
+                let raycaster = new THREE.Raycaster(pPrev, moveVec, 0, dist);
+                let hits = raycaster.intersectObjects(obstacles, false);
+                if (hits.length > 0 && hits[0].distance <= dist) {
+                    hasCollided = true; collisionType = "building";
+                    currentPos.copy(hits[0].point);
+                }
             }
         }
 
@@ -690,11 +802,24 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             }
         } else if (ctx.hp[id] > 0) {
             let acPos = getPosAt(ratio, t.pathPoints, t.pathQuats); let acQuat = getQuatAt(ratio, t.pathQuats);
-            if (ctx.hp[id] <= 30) {
-                if (step % 3 === 0) ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: acPos.clone(), rot: Math.random()*Math.PI*2, scale: 1.0, opacity: 0.4, drift: new THREE.Vector3(0,0,1).applyQuaternion(acQuat).multiplyScalar(-0.02) });
-                if (step % 15 === 0) ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: acPos.clone(), rot: Math.random()*Math.PI*2, scale: 0.6 });
-            } else if (ctx.hp[id] <= 80) {
-                if (step % 10 === 0) ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: acPos.clone(), rot: Math.random()*Math.PI*2, scale: 0.5, opacity: 0.24, drift: new THREE.Vector3(0,0,1).applyQuaternion(acQuat).multiplyScalar(-0.02) });
+            const dmgCfg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) ? CONFIG.visuals.damage : {};
+            const mediumHp = Number.isFinite(Number(dmgCfg.mediumHp)) ? Number(dmgCfg.mediumHp) : 80;
+            const smokeEvery = Number.isFinite(Number(dmgCfg.smokeEvery)) ? Number(dmgCfg.smokeEvery) : 6;
+            const smokeScale = Number.isFinite(Number(dmgCfg.smokeScale)) ? Number(dmgCfg.smokeScale) : 0.42;
+            const smokeOpacity = Number.isFinite(Number(dmgCfg.smokeOpacity)) ? Number(dmgCfg.smokeOpacity) : 0.26;
+            const smokeLife = Number.isFinite(Number(dmgCfg.smokeLife)) ? Number(dmgCfg.smokeLife) : 112;
+            const smokeDrift = Number.isFinite(Number(dmgCfg.smokeDrift)) ? Number(dmgCfg.smokeDrift) : 0.045;
+            const smokeTailZ = Number.isFinite(Number(dmgCfg.smokeTailZ)) ? Number(dmgCfg.smokeTailZ) : -1.08;
+            // Heavy (hp≤30) uses the same leak-smoke as medium so the airframe stays readable.
+            if (ctx.hp[id] <= mediumHp) {
+                if (step % smokeEvery === 0) {
+                    const tailOff = new THREE.Vector3(0, 0.08, smokeTailZ).applyQuaternion(acQuat);
+                    ctx.log.vfxTriggers.push({
+                        type: 'puff', step: step, pos: acPos.clone().add(tailOff), rot: Math.random() * Math.PI * 2,
+                        scale: smokeScale, opacity: smokeOpacity, life: smokeLife,
+                        drift: new THREE.Vector3(0, 0.003, 1).applyQuaternion(acQuat).multiplyScalar(-smokeDrift)
+                    });
+                }
             }
         }
     });

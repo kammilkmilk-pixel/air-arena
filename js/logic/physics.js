@@ -2,13 +2,30 @@
 // physics.js - 物理與推演大腦 (連續節流閥 1.0–5.0 無段變速 + 減速板)
 // ============================================================================
 
-function getQuatAt(t, quats) { 
-    if (!quats || quats.length === 0) return new THREE.Quaternion(); 
-    if (t <= 0) return quats[0]; 
-    if (t >= 1) return quats[quats.length - 1]; 
-    let p = t * (quats.length - 1); 
-    let idx = Math.floor(p); 
-    return quats[idx].clone().slerp(quats[idx + 1], p - idx); 
+function getQuatAt(t, quats) {
+    if (!quats || quats.length === 0) return new THREE.Quaternion();
+    const last = quats.length - 1;
+    const cloneQ = (q) => {
+        if (!q) return new THREE.Quaternion();
+        if (typeof q.clone === 'function') return q.clone();
+        const out = new THREE.Quaternion();
+        if (typeof out.copy === 'function') out.copy(q);
+        else { out.x = q.x; out.y = q.y; out.z = q.z; out.w = q.w; }
+        return out;
+    };
+    if (t <= 0) return cloneQ(quats[0]);
+    if (t >= 1) return cloneQ(quats[last]);
+    const p = t * last;
+    let idx = Math.floor(p);
+    if (idx >= last) return cloneQ(quats[last]);
+    if (idx < 0) idx = 0;
+    const out = cloneQ(quats[idx]);
+    const b = quats[idx + 1];
+    if (b && typeof out.slerp === 'function') return out.slerp(b, p - idx);
+    if (b && typeof THREE.Quaternion.slerp === 'function') {
+        return THREE.Quaternion.slerp(out, b, p - idx, out);
+    }
+    return out;
 }
 
 /**

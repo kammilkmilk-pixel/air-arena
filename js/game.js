@@ -27,8 +27,9 @@ function createExhaust() {
     const outerMat = new THREE.MeshBasicMaterial({ map: outerTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
     
     const flameLength = 2.0;
-    const geoOuter = new THREE.CylinderGeometry(0.12, 0.05, flameLength, 16, 32, true);
-    const geoInner = new THREE.CylinderGeometry(0.06, 0.02, flameLength, 16, 32, true);
+    const flameRadiusScale = 0.5;
+    const geoOuter = new THREE.CylinderGeometry(0.12 * flameRadiusScale, 0.05 * flameRadiusScale, flameLength, 16, 32, true);
+    const geoInner = new THREE.CylinderGeometry(0.06 * flameRadiusScale, 0.02 * flameRadiusScale, flameLength, 16, 32, true);
     
     function applyFlameGradient(geo, length) {
         const count = geo.attributes.position.count; const colors = new Float32Array(count * 3); const pos = geo.attributes.position;
@@ -252,9 +253,10 @@ async function bootGame() {
         }
 
         bombMeshBase = prepareStoreMeshBase(bombGltf, 'bomb', 0.28, 0);
-        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'rocket', 0.18, 0);
+        // ATAroocket.glb is edited from FOX-2; reuse FOX-2 store scale/rot/offset.
+        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'fox2', MISSILE_SCALE, MISSILE_ROT_X);
         if (!bombMeshBase) console.warn('⚠ bomb.glb missing — ground-store preview skips bomb mesh');
-        if (!rocketMeshBase) console.warn('⚠ rocket.glb missing — ground-store preview skips rocket mesh');
+        if (!rocketMeshBase) console.warn('⚠ ATAroocket.glb missing — rocket visual skips mesh');
         if (typeof refreshStorePylonMeshes === 'function') refreshStorePylonMeshes();
 
         checkInit();
@@ -316,7 +318,7 @@ function zoomToAircraft(teamId) {
         const live = GameContext.getTeam(teamId);
         if (!live || !live.wrapper) return;
         const look = resolveChaseLookTeam(live);
-        const pose = getAircraftChaseCamPose(live, look);
+        const pose = getAircraftChaseCamPose(live, look, { opening: true });
         camera.position.lerpVectors(startCamPos, pose.camPos, elapsed);
         controls.target.lerpVectors(startTarget, pose.targetPos, elapsed);
         if (elapsed < 1) requestAnimationFrame(doLerp);
@@ -324,10 +326,14 @@ function zoomToAircraft(teamId) {
     requestAnimationFrame(doLerp);
 }
 
-/** Predetermined chase distance from selected aircraft (world units). */
-const CHASE_CAM_DIST = 8;
-/** Seat-select default: place aircraft this fraction of viewport height lower in frame. */
-const CHASE_CAM_FRAME_DOWN = 0.10;
+/** Opening / seat-select chase distance from selected aircraft (meters). */
+const CHASE_CAM_DIST = 4;
+/** Combat / lock / multi-view chase; replay director does not use these. */
+const CHASE_CAM_FOLLOW_DIST = 8;
+/** Opening no-lock: raise look-at so the jet sits this fraction of view height lower. */
+const CHASE_CAM_FRAME_DOWN = 0.12;
+/** Existing combat no-lock framing (unchanged). */
+const CHASE_CAM_FOLLOW_FRAME_DOWN = 0.10;
 const _chaseAway = new THREE.Vector3();
 const _chaseLosDir = new THREE.Vector3();
 const _chaseFwd = new THREE.Vector3();
@@ -336,6 +342,9 @@ const _chaseTo = new THREE.Vector3();
 function isChaseLosBlocked(fromPos, toPos) {
     if (typeof THREE === 'undefined' || !fromPos || !toPos) return false;
     if (typeof obstacles === 'undefined' || !obstacles || !obstacles.length) return false;
+    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh && typeof AirArenaObstacleBvh.anyHitBetween === 'function') {
+        return AirArenaObstacleBvh.anyHitBetween(fromPos, toPos, 0.1, obstacles);
+    }
     _chaseLosDir.subVectors(toPos, fromPos);
     const dist = _chaseLosDir.length();
     if (dist < 0.2) return false;
@@ -428,12 +437,13 @@ function resolveChaseLookTeam(host) {
 }
 
 /**
- * Camera CHASE_CAM_DIST from selected aircraft; when a look target exists, sit on the
- * aircraft→target axis (aircraft as pivot) and aim at that target.
- * Look target = click lock, else combat fire-control lock, else FOX-1 illumination.
- * No-lock (team-button default): bias look-at up so the jet sits ~10% lower in frame.
+ * Chase pose. Opening seat-select uses CHASE_CAM_DIST (4 m) and a small downward
+ * frame offset. Combat / lock / multi-view keep CHASE_CAM_FOLLOW_DIST (8 m).
+ * Replay cameras live in replay-director.js and do not call this.
  */
-function getAircraftChaseCamPose(host, lookTeam) {
+function getAircraftChaseCamPose(host, lookTeam, opts) {
+    const opening = !!(opts && opts.opening);
+    const dist = opening ? CHASE_CAM_DIST : CHASE_CAM_FOLLOW_DIST;
     const hostPos = host.wrapper.position;
     const quat = host.wrapper.quaternion;
     let targetPos;
@@ -449,16 +459,17 @@ function getAircraftChaseCamPose(host, lookTeam) {
         targetPos = hostPos.clone();
     }
     _chaseAway.normalize();
-    // Mild elevation, then re-normalize so distance stays exactly CHASE_CAM_DIST.
+    // Mild elevation, then re-normalize so distance stays exactly `dist`.
     _chaseAway.y += 0.16;
     if (_chaseAway.lengthSq() < 1e-6) _chaseAway.set(0, 0.35, -1).applyQuaternion(quat);
     _chaseAway.normalize();
-    const camPos = hostPos.clone().addScaledVector(_chaseAway, CHASE_CAM_DIST);
-    // Default seat framing: raise look-at so aircraft sits ~10% lower on screen.
+    const camPos = hostPos.clone().addScaledVector(_chaseAway, dist);
+    // Raise look-at so the jet sits lower on screen. Not a new camera angle.
     if (!lookTeam) {
+        const frameDown = opening ? CHASE_CAM_FRAME_DOWN : CHASE_CAM_FOLLOW_FRAME_DOWN;
         const fovDeg = (typeof camera !== 'undefined' && Number.isFinite(camera.fov)) ? camera.fov : 60;
-        const viewHalfH = CHASE_CAM_DIST * Math.tan((fovDeg * Math.PI / 180) * 0.5);
-        targetPos.y += viewHalfH * 2 * CHASE_CAM_FRAME_DOWN;
+        const viewHalfH = dist * Math.tan((fovDeg * Math.PI / 180) * 0.5);
+        targetPos.y += viewHalfH * 2 * frameDown;
     }
     return { camPos, targetPos };
 }
@@ -649,6 +660,9 @@ function checkInit() {
                 t.startQuat = t.wrapper.quaternion.clone();
             });
             if (typeof tryAttachAllPylons === 'function') tryAttachAllPylons(); 
+            if (typeof window.warmupCombatVfxAndShaders === 'function') {
+                window.warmupCombatVfxAndShaders();
+            }
 
             bootIds.forEach(id => {
                 let t = teams[id];
@@ -1013,7 +1027,7 @@ function updateTargetingLock(teamObj) {
             
             let coneRadius = typeof gunHitRadiusAt === 'function'
                 ? gunHitRadiusAt(forwardDist, dAngle, CONFIG.weapons.gun || {})
-                : Math.min(1.75, Math.max(0.65, forwardDist * Math.tan(dAngle)));
+                : Math.min(1.20, Math.max(0.90, 1.05));
             isLocked = (expectedBulletPos.distanceTo(enemyObj.wrapper.position) <= coneRadius);
         }
     } else { 
@@ -1140,6 +1154,16 @@ function animate() {
         let scaleY = 0.5 * (0.8 + throttle * 0.1) * stallMod.scaleXYMult;
         let scaleZ = Math.max(0.08, (0.5 * (throttle * 0.45) + flicker) * stallMod.scaleZMult);
         scaleZ *= plumeWakeScale(exhaust, t.wrapper, now);
+        if (typeof window !== 'undefined' && window.AirArenaDamageVfx) {
+            const hpNow = (typeof window.AirArenaDamageVfx.visualHp === 'function')
+                ? window.AirArenaDamageVfx.visualHp(id, t)
+                : Number(t.hp);
+            if (window.AirArenaDamageVfx.band && window.AirArenaDamageVfx.band(hpNow) === 'heavy') {
+                const dmg = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.damage) || {};
+                const abMul = Number(dmg.abScaleMul);
+                scaleZ *= Number.isFinite(abMul) ? abMul : 0.28;
+            }
+        }
 
         exhaust.group.scale.set(scaleX, scaleY, scaleZ);
 
@@ -1227,7 +1251,13 @@ function animate() {
 
         if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
         if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+        if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
+        if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
         if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
+        if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function' && camera) {
+            const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+            AirArenaMultiView.applyCameraShake(camera, sid);
+        }
         renderer.render(scene, camera);
         return;
     }
@@ -1283,6 +1313,10 @@ function animate() {
                         const mark = s + ':' + i;
                         if (fired[mark]) continue;
                         fired[mark] = 1;
+                        const mslHit = currentLog.vfxTriggers && currentLog.vfxTriggers.some((tr) =>
+                            tr && tr.type === 'missile_hit' && tr.victimId === id && Number(tr.step) === s
+                        );
+                        if (mslHit) continue;
                         window.triggerViewCameraShake(id, 0.26);
                     }
                 });
@@ -1323,10 +1357,13 @@ function animate() {
         if (window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.hideAll === 'function') {
             window.AirArenaAutocannonVfx.hideAll();
         }
+        if (typeof window.hideCombatVfxPools === 'function') window.hideCombatVfxPools();
     }
     // After combat pose update (or planning idle): refresh / hide condensation & stall VFX.
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+    if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
+    if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.render === 'function') {
         window.AirArenaMultiView.pruneDestroyed();
         window.AirArenaMultiView.render(scene, renderer);
@@ -1334,6 +1371,10 @@ function animate() {
             window.AirArenaMultiView.syncOverlayLabels();
         }
     } else {
+        if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function' && camera) {
+            const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+            AirArenaMultiView.applyCameraShake(camera, sid);
+        }
         renderer.render(scene, camera);
     }
 }
@@ -1386,7 +1427,13 @@ function refreshReplayDirectorFrame(opts) {
     if (typeof updateReplayTags === 'function') updateReplayTags(battleLog[cur.turnIdx], cur.progress);
     if (typeof window.updateCondensationVfx === 'function') window.updateCondensationVfx();
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
+    if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
+    if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
     if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && typeof camera !== 'undefined') {
+        if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function') {
+            const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+            AirArenaMultiView.applyCameraShake(camera, sid);
+        }
         renderer.render(scene, camera);
     }
     if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();

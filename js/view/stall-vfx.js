@@ -231,28 +231,56 @@
             return { stallFactor: 0, forwardSpeed: 15, slipAngleDeg: 0, isStalled: false };
         }
 
-        // Kinematic velocity & slip angle from local path derivative
+        // Kinematic velocity & slip angle from local path derivative (zero heap allocations)
+        const pts = entry.pts;
+        const quats = entry.quats;
+        const nPts = pts.length - 1;
         const halfDf = 0.03;
         const f0 = Math.max(0, frac - halfDf);
         const f1 = Math.min(1, frac + halfDf);
         const df = Math.max(1e-4, f1 - f0);
-        const s0 = samplePosePlain(entry, f0);
-        const s1 = samplePosePlain(entry, f1);
-        const sMid = samplePosePlain(entry, frac);
 
-        let forwardSpeed = 15;
+        const p0F = f0 * nPts;
+        const p0i0 = Math.min(nPts, Math.floor(p0F));
+        const p0i1 = Math.min(nPts, p0i0 + 1);
+        const p0t = p0F - p0i0;
+        const a0 = pts[p0i0], b0 = pts[p0i1];
+        const x0 = a0.x + (b0.x - a0.x) * p0t;
+        const y0 = a0.y + (b0.y - a0.y) * p0t;
+        const z0 = a0.z + (b0.z - a0.z) * p0t;
+
+        const p1F = f1 * nPts;
+        const p1i0 = Math.min(nPts, Math.floor(p1F));
+        const p1i1 = Math.min(nPts, p1i0 + 1);
+        const p1t = p1F - p1i0;
+        const a1 = pts[p1i0], b1 = pts[p1i1];
+        const x1 = a1.x + (b1.x - a1.x) * p1t;
+        const y1 = a1.y + (b1.y - a1.y) * p1t;
+        const z1 = a1.z + (b1.z - a1.z) * p1t;
+
+        const vx = (x1 - x0) / df;
+        const vy = (y1 - y0) / df;
+        const vz = (z1 - z0) / df;
+        const spd = Math.hypot(vx, vy, vz);
+
+        const qMid = (Array.isArray(quats) && quats.length)
+            ? (quats[Math.min(quats.length - 1, Math.round(Math.max(0, Math.min(1, frac)) * (quats.length - 1)))] || null)
+            : null;
+        const qx = qMid ? (qMid.x || 0) : 0;
+        const qy = qMid ? (qMid.y || 0) : 0;
+        const qz = qMid ? (qMid.z || 0) : 0;
+        const qw = qMid ? (qMid.w != null ? qMid.w : 1) : 1;
+        let nx = 2 * (qx * qz + qw * qy);
+        let ny = 2 * (qy * qz - qw * qx);
+        let nz = 1 - 2 * (qx * qx + qy * qy);
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        const forwardSpeed = vx * nx + vy * ny + vz * nz;
         let slipAngleDeg = 0;
-        if (s0 && s1 && sMid) {
-            const vx = (s1.pos.x - s0.pos.x) / df;
-            const vy = (s1.pos.y - s0.pos.y) / df;
-            const vz = (s1.pos.z - s0.pos.z) / df;
-            const spd = Math.hypot(vx, vy, vz);
-            const nose = applyQuatToForward(sMid.quat);
-            forwardSpeed = vx * nose.x + vy * nose.y + vz * nose.z;
-            if (spd > 1e-4) {
-                const dot = Math.max(-1, Math.min(1, forwardSpeed / spd));
-                slipAngleDeg = Math.acos(dot) * (180 / Math.PI);
-            }
+        if (spd > 1e-4) {
+            const dot = Math.max(-1, Math.min(1, forwardSpeed / spd));
+            slipAngleDeg = Math.acos(dot) * (180 / Math.PI);
         }
 
         // Interpolated AP if recorded on turn log
@@ -660,6 +688,25 @@
         return seatStallState[id] || 0;
     }
 
+    function warmup(teamIds) {
+        buildTextures();
+        if (!sharedReady) return null;
+        const ids = Array.isArray(teamIds) ? teamIds : ['red', 'red2', 'blue', 'blue2'];
+        const meshes = [];
+        for (let i = 0; i < ids.length; i++) {
+            const p = ensureTeamPool(ids[i]);
+            if (p && i === 0) {
+                if (p.eddies && p.eddies[0]) meshes.push(p.eddies[0]);
+                if (p.smokes && p.smokes[0]) meshes.push(p.smokes[0]);
+            }
+        }
+        hideAll();
+        return {
+            textures: [eddyTex, smokeTex].filter(Boolean),
+            meshes
+        };
+    }
+
     return {
         getCfg,
         computeStallFactor,
@@ -669,6 +716,7 @@
         updateStallVfx,
         getExhaustMod,
         getSeatStallFactor,
-        hideAll
+        hideAll,
+        warmup
     };
 });

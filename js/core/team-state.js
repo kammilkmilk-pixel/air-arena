@@ -51,16 +51,14 @@ Object.keys(_liveConstantGetters).forEach((key) => {
 });
 
 /**
- * Lateral hit allowance at forwardDist (m): cone then clamp to fuselage-scale max.
- * Prevents long-range “virtual shotgun” hits when tracers clearly miss the airframe.
+ * Airframe hit cylinder (m). Angular dispersion is roundSpread(spreadRad), not this radius.
+ * coneAngleRad is unused (kept so AI / HUD call sites stay stable).
  */
 function gunHitRadiusAt(forwardDist, coneAngleRad, gunCfg = (CONFIG.weapons && CONFIG.weapons.gun) || {}) {
-    const dist = Math.max(0, Number(forwardDist) || 0);
-    const ang = Number(coneAngleRad);
-    const cone = Number.isFinite(ang) ? dist * Math.tan(ang) : dist * Math.tan(GUN_ANGLE || Math.PI / 36);
-    const floor = Number.isFinite(Number(gunCfg.hitRadiusFloor)) ? Number(gunCfg.hitRadiusFloor) : 0.65;
-    const maxR = Number.isFinite(Number(gunCfg.hitRadiusMax)) ? Number(gunCfg.hitRadiusMax) : 1.75;
-    return Math.min(maxR, Math.max(floor, cone));
+    const floor = Number.isFinite(Number(gunCfg.hitRadiusFloor)) ? Number(gunCfg.hitRadiusFloor) : 0.90;
+    const maxR = Number.isFinite(Number(gunCfg.hitRadiusMax)) ? Number(gunCfg.hitRadiusMax) : 1.20;
+    const body = Number.isFinite(Number(gunCfg.hitRadius)) ? Number(gunCfg.hitRadius) : 1.05;
+    return Math.min(maxR, Math.max(floor, body));
 }
 GameContext.gunHitRadiusAt = gunHitRadiusAt;
 

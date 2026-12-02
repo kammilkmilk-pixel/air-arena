@@ -149,7 +149,27 @@ for (let b = 0; b < rounds; b++) {
 }
 
 assert(maxCenterErr < 1e-6, `Preview vs live centerline error must be ~0, got ${maxCenterErr}`);
-assert(maxSpreadOffset < 1.25, `Live twin-barrel spread should hug preview curve tightly (<1.25m), got ${maxSpreadOffset}`);
+// Option B: spreadRad 0.012 (~0.69°) + 1.05 m cylinder. Fan is visible, not the 0.018 over-spread.
+assert(Math.abs(vcfg.spreadRad - 0.012) < 1e-9, `visual spreadRad must be 0.012, got ${vcfg.spreadRad}`);
+assert(CONFIG.weapons.gun.spreadRad === 0.012, 'weapons.gun.spreadRad matches visual fan');
+assert(CONFIG.weapons.gun.hitRadius === 1.05, 'airframe hit cylinder is 1.05 m (Option B)');
+assert(CONFIG.weapons.gun.hitRadiusMax === 1.20, 'hitRadiusMax 1.20 so gunHitRadiusAt stays 1.05');
+assert(CONFIG.weapons.gun.hitRadiusFloor === 0.90, 'hitRadiusFloor 0.90');
+assert(CONFIG.weapons.gun.damage === 200, 'gun.damage 200 (2.00 HP/step)');
+assert(vcfg.roundsPerTurn === 33, `33 rounds/turn (fireEverySteps 3), got ${vcfg.roundsPerTurn}`);
+assert(vcfg.fireEverySteps === 3, `fireEverySteps 3, got ${vcfg.fireEverySteps}`);
+const gDoc = CONFIG.doctrine && CONFIG.doctrine.munition && CONFIG.doctrine.munition.gun;
+assert(gDoc && Math.abs(Number(gDoc.mopUpRangeFrac) - 0.60) < 1e-9, 'mopUpRangeFrac 0.60 (~42 m, FOX can knife 42–70 m)');
+assert(gDoc && Number(gDoc.urbanScoreBonus) === 60, 'urbanScoreBonus 60 still beats urban missile 55');
+const gunCfg = CONFIG.weapons.gun;
+const hitAt20 = Math.min(gunCfg.hitRadiusMax, Math.max(gunCfg.hitRadiusFloor, gunCfg.hitRadius));
+assert(Math.abs(hitAt20 - 1.05) < 1e-9, `gunHitRadiusAt must evaluate to 1.05 m, got ${hitAt20}`);
+assert(typeof B.evalRoundPoint === 'function', 'shared evalRoundPoint for combat + tracers');
+assert(maxSpreadOffset < 2.2, `Live twin-barrel spread at 0.012 rad should stay <2.2m, got ${maxSpreadOffset}`);
+const resSrc = fs.readFileSync(path.join(ROOT, 'js/logic/combat-resolution.js'), 'utf8');
+assert(/evalRoundPoint/.test(resSrc), 'combat damage uses the same spread rays as tracers');
+const tsSrc = fs.readFileSync(path.join(ROOT, 'js/core/team-state.js'), 'utf8');
+assert(!/dist \* Math\.tan/.test(tsSrc), 'gunHitRadiusAt is an airframe cylinder, not a growing cone');
 
 // 3. Analytic groundImpactTime accuracy check (diving strafe)
 const gHitT = B.groundImpactTime(12.0, -48.0, params.gravity, -0.02);

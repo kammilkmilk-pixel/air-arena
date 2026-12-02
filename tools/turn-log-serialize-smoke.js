@@ -19,6 +19,13 @@ const log = {
         count: 8,
         power: 0.4,
         velocities: [{ x: 9, y: 9, z: 9 }]
+    }, {
+        type: 'missile_hit',
+        step: 32,
+        pos: { x: 4, y: 50, z: 12 },
+        missilePos: { x: 4, y: 49.8, z: 9.4 },
+        victimId: 'blue',
+        weapon: 'fox2'
     }],
     red: {
         pts: [{ x: 10, y: 20, z: 30 }, { x: 11, y: 21, z: 31 }],
@@ -50,6 +57,7 @@ assert(json.indexOf('"x":10') >= 0, 'JSON roundtrip');
 const back = Ser.hydrateTurnLog(JSON.parse(json), null);
 assert(back.red.pts[0].x === 10, 'hydrate without THREE keeps xyz');
 assert(back.vfxTriggers[0].count === 8, 'hydrate keeps spark meta');
+assert(back.vfxTriggers[1].missilePos && back.vfxTriggers[1].missilePos.z === 9.4, 'hydrate keeps missilePos');
 assert(back.redBombTracks[1][0].quat.w === 1, 'hydrate keeps bomb quat');
 assert(back.redRktTracks['4_0'][0].pos.x === 7, 'hydrate keeps rocket pos');
 

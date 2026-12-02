@@ -145,6 +145,17 @@ assert.strictEqual(solVt.anyVtHit, true, 'Expected head-on VT salvo to register 
 assert(solVt.bestCpaDist <= 4.5, 'Expected CPA <= 4.5m VT radius, got ' + solVt.bestCpaDist);
 assert(solVt.targetEstWorld && solVt.aimWorld, 'Expected targetEstWorld and aimWorld in VT mode');
 
+// 2b. AAE-28: standby nests must still aim (launch stays armed-only)
+const redStandby = makeTeam('redStandby', new Vector3(0, 35, 0), -1.5, 0);
+redStandby.pylons[0].state = 'standby';
+R.setTeamFuzeMode(redStandby, 'vt');
+assert.strictEqual(R.firingPods(redStandby).length, 0, 'standby must not launch');
+assert.ok(R.aimPods(redStandby).length > 0, 'standby still aims');
+const solStandby = R.computeRocketAimSolution(redStandby, blueHeadOn);
+assert(solStandby && solStandby.fuze === 'vt', 'standby VT aim must not noSol');
+assert.strictEqual(solStandby.anyVtHit, true, 'standby head-on VT must hit like armed');
+assert(solStandby.bestCpaDist <= 4.5, 'standby CPA <= VT radius, got ' + solStandby.bestCpaDist);
+
 // 3. Impact aim solver: -28 deg dive hits ground (y ~ 0), while +45 deg climb reports ungrounded
 const redDive = makeTeam('red', new Vector3(0, 35, 0), -28, 0);
 R.setTeamFuzeMode(redDive, 'impact');

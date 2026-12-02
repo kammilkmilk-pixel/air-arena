@@ -606,9 +606,9 @@ function computeMissileLaunchGeometry(shooterPos, shooterQuat, targetPos, target
 }
 
 const MISSILE_SHOT_WHYS = [
-    'hit', 'held', 'chaff', 'los', 'dead', 'range', 'gate', 'nogeom', 'flare', 'heat', 'unk'
+    'hit', 'held', 'chaff', 'los', 'dead', 'range', 'gate', 'miss', 'nogeom', 'flare', 'heat', 'unk'
 ];
-const FOX1_SHOT_WHYS = ['hit', 'held', 'chaff', 'los', 'dead', 'range', 'gate', 'nogeom', 'unk'];
+const FOX1_SHOT_WHYS = ['hit', 'held', 'chaff', 'los', 'dead', 'range', 'gate', 'miss', 'nogeom', 'unk'];
 const FOX2_SHOT_WHYS = ['hit', 'held', 'flare', 'range', 'gate', 'heat', 'nogeom', 'unk'];
 
 function normalizeMissileShotWhy(why) {
@@ -631,6 +631,7 @@ function stampMissileShotWhy(missile, why, extras) {
     if (extras && extras.canGuide && token !== 'held' && !missile.shotDropWhy) {
         missile.shotDropWhy = token;
     }
+    if (token === 'miss') missile.shotDropWhy = 'miss';
     return token;
 }
 
@@ -660,6 +661,8 @@ function resolveMissileShotWhy(missile, outcome) {
 /** Map computeSarhSupport.reason (+ shooter live) to a dump token. */
 function classifyFox1SupportWhy(support, extras) {
     if (extras && extras.shooterAlive === false) return 'dead';
+    if (extras && extras.missBreak) return 'miss';
+    if (extras && extras.seekerLost) return 'gate';
     if (!support) return 'nogeom';
     const r = support.reason;
     if (r === 'ok') return 'held';
@@ -679,7 +682,11 @@ function stampFox1SupportWhy(missile, support, extras) {
     if (extras && extras.canGuide && why !== 'held' && !missile.fox1DropWhy) {
         missile.fox1DropWhy = why;
     }
-    return stampMissileShotWhy(missile, why, extras);
+    if (extras && extras.missBreak) {
+        missile.fox1LastWhy = 'miss';
+        missile.fox1DropWhy = 'miss';
+    }
+    return stampMissileShotWhy(missile, extras && extras.missBreak ? 'miss' : why, extras);
 }
 
 function resolveFox1ShotWhy(missile, outcome) {

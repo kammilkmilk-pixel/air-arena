@@ -4,74 +4,107 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%2300bcd4' width='16' height='16'/%3E%3C/svg%3E">
-    <title>垂直空域 (Vertical Airspace) - 側翼 MFD 完全體</title>
-    <link rel="stylesheet" href="css/style.css?v=rhud1">
+    <title>ACTIVE THEATER</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik+Glitch&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css?v=bootg3">
 </head>
 <body class="theme-red startup-lock">
-    <!-- 1. 開場授權黑幕 + 對戰設定 -->
-    <div id="startup-screen" class="is-entering">
+    <!-- 1. Boot splash (QR + language + Enter) then catalog / match-setup -->
+    <div id="startup-screen" class="is-boot" data-play-mode="pve">
         <div id="startup-scroll">
             <div id="startup-shell">
-                <div id="startup-text">
-                    ENTERING COMBAT AIRSPACE...<br>
-                    <span class="startup-sub">ENGAGEMENT AUTHORIZED</span>
+                <div id="boot-splash">
+                    <div class="boot-frame">
+                        <span class="boot-corner boot-corner-tl" aria-hidden="true"></span>
+                        <span class="boot-corner boot-corner-tr" aria-hidden="true"></span>
+                        <span class="boot-corner boot-corner-bl" aria-hidden="true"></span>
+                        <span class="boot-corner boot-corner-br" aria-hidden="true"></span>
+                        <header class="boot-title" aria-label="ACTIVE THEATER">
+                            <div class="boot-title-en-stage">
+                                <div class="boot-title-en is-cyan" aria-hidden="true">ACTIVE<br>THEATER</div>
+                                <div class="boot-title-en is-red" aria-hidden="true">ACTIVE<br>THEATER</div>
+                                <div class="boot-title-en is-main">ACTIVE<br>THEATER</div>
+                            </div>
+                            <div class="boot-title-zh">戰術空域</div>
+                        </header>
+                        <div class="boot-qr-frame">
+                            <img id="boot-qr" src="assets/interface/qr-code.png?v=boot2" alt="QR 碼" width="280" height="280">
+                        </div>
+                        <div id="boot-lang" class="boot-lang" role="group" data-i18n-aria="boot.langAria" aria-label="語言">
+                            <button type="button" class="boot-lang-btn is-active" data-lang="zh" aria-pressed="true">中</button>
+                            <button type="button" class="boot-lang-btn" data-lang="en" aria-pressed="false">英</button>
+                        </div>
+                        <button type="button" id="btn-boot-enter" class="boot-enter-btn" data-i18n="boot.enter">進入</button>
+                    </div>
                 </div>
-                <div id="match-setup-panel" hidden>
-                    <div class="match-setup-title" id="match-setup-title">目錄</div>
-                    <div class="match-setup-section">
-                        <div class="match-setup-label">目錄 · 挑戰</div>
-                        <select id="match-challenge-select" aria-label="挑戰"></select>
+                <div id="match-setup-panel" hidden data-play-mode="pve">
+                    <div class="match-setup-title" id="match-setup-title" data-i18n="catalog.title">目錄</div>
+                    <div class="match-setup-version" id="match-setup-version" aria-label="version"></div>
+                    <div class="catalog-lang-row" id="catalog-lang" role="group" data-i18n-aria="boot.langAria" aria-label="語言">
+                        <button type="button" class="catalog-lang-btn is-active" data-lang="zh" aria-pressed="true">中</button>
+                        <button type="button" class="catalog-lang-btn" data-lang="en" aria-pressed="false">英</button>
+                    </div>
+                    <div class="catalog-play-mode-row" id="catalog-play-mode" role="tablist" data-i18n-aria="catalog.playModeAria" aria-label="對戰類型">
+                        <button type="button" class="catalog-play-mode-btn" data-play-mode="pvp" data-i18n="catalog.playModePvp" role="tab" aria-selected="false">PVP</button>
+                        <button type="button" class="catalog-play-mode-btn is-active" data-play-mode="pve" data-i18n="catalog.playModePve" role="tab" aria-selected="true">PVE</button>
+                        <button type="button" class="catalog-play-mode-btn" data-play-mode="lab" data-i18n="catalog.playModeLab" role="tab" aria-selected="false">測試</button>
+                    </div>
+                    <div class="match-setup-section" data-catalog-modes="pve" id="catalog-challenge-section">
+                        <div class="match-setup-label" data-i18n="catalog.challengeLabel">目錄 · 挑戰</div>
+                        <select id="match-challenge-select" data-i18n-aria="catalog.challengeAria" aria-label="挑戰"></select>
                         <div id="match-challenge-hint" class="match-setup-hint">自由交戰：自選地圖與模式。挑戰會帶入建議地圖／人數（勝負條件尚未強制裁判）。</div>
                     </div>
                     <div class="match-setup-section">
-                        <div class="match-setup-label">對戰模式</div>
-                        <div class="match-mode-row" role="group" aria-label="match mode">
+                        <div class="match-setup-label" data-i18n="catalog.modeLabel">對戰模式</div>
+                        <div class="match-mode-row" role="group" data-i18n-aria="catalog.modeAria" aria-label="對戰模式">
                             <button type="button" class="match-mode-btn is-active" data-mode="1v1">1 vs 1</button>
                             <button type="button" class="match-mode-btn" data-mode="2v2">2 vs 2</button>
                         </div>
-                        <div class="match-faction-row" role="group" aria-label="player faction">
-                            <span class="match-setup-label" style="margin:0;">本機陣營</span>
-                            <button type="button" class="match-faction-btn is-active" data-faction="red">紅</button>
-                            <button type="button" class="match-faction-btn" data-faction="blue">藍</button>
+                        <div class="match-faction-row" data-catalog-modes="pvp pve" role="group" data-i18n-aria="catalog.factionAria" aria-label="本機陣營">
+                            <span class="match-setup-label" style="margin:0;" data-i18n="catalog.faction">本機陣營</span>
+                            <button type="button" class="match-faction-btn is-active" data-faction="red" data-i18n="catalog.factionRed">紅</button>
+                            <button type="button" class="match-faction-btn" data-faction="blue" data-i18n="catalog.factionBlue">藍</button>
                         </div>
                         <div id="match-mode-hint" class="match-setup-hint">1v1：紅藍各一架，適合單挑與練習武器／箔條。僅 RED-1 與 BLUE-1 參戰。</div>
                     </div>
                     <div class="match-setup-section">
-                        <div class="match-setup-label">選擇地圖</div>
+                        <div class="match-setup-label" data-i18n="catalog.mapLabel">選擇地圖</div>
                         <div class="match-map-row">
-                            <select id="match-map-select" aria-label="選擇地圖"></select>
-                            <button type="button" id="btn-map-import" class="match-map-btn" title="匯入編輯器匯出的 JSON">加入</button>
-                            <button type="button" id="btn-map-delete" class="match-map-btn match-map-btn-danger" title="刪除選中的自訂地圖">刪除</button>
+                            <select id="match-map-select" data-i18n-aria="catalog.mapAria" aria-label="選擇地圖"></select>
+                            <button type="button" id="btn-map-import" class="match-map-btn" data-i18n="catalog.mapAdd" data-i18n-title="catalog.mapAddTitle" title="匯入編輯器匯出的 JSON">加入</button>
+                            <button type="button" id="btn-map-delete" class="match-map-btn match-map-btn-danger" data-i18n="catalog.mapDelete" data-i18n-title="catalog.mapDeleteTitle" title="刪除選中的自訂地圖">刪除</button>
                             <input type="file" id="match-map-file" accept="application/json,.json" hidden>
                         </div>
                         <div class="match-spawn-row">
                             <label class="match-spawn-field" for="match-spawn-alt">
-                                <span>起始高度</span>
-                                <select id="match-spawn-alt" aria-label="起始高度">
-                                    <option value="28">28m 街谷</option>
-                                    <option value="45" selected>45m 戰鬥帶</option>
-                                    <option value="60">60m 高空</option>
-                                    <option value="80">80m 屋頂帶</option>
-                                    <option value="92">92m 屋頂上</option>
+                                <span data-i18n="catalog.spawnAlt">起始高度</span>
+                                <select id="match-spawn-alt" data-i18n-aria="catalog.spawnAlt" aria-label="起始高度">
+                                    <option value="28" data-i18n="spawn.alt28">28m 街谷</option>
+                                    <option value="45" selected data-i18n="spawn.alt45">45m 戰鬥帶</option>
+                                    <option value="60" data-i18n="spawn.alt60">60m 高空</option>
+                                    <option value="80" data-i18n="spawn.alt80">80m 屋頂帶</option>
+                                    <option value="92" data-i18n="spawn.alt92">92m 屋頂上</option>
                                 </select>
                             </label>
                             <label class="match-spawn-field" for="match-spawn-sep">
-                                <span>相對距離</span>
-                                <select id="match-spawn-sep" aria-label="相對距離">
-                                    <option value="60">60m 近</option>
-                                    <option value="100" selected>100m 標準</option>
-                                    <option value="140">140m 遠</option>
-                                    <option value="200">200m 超遠</option>
-                                    <option value="283">283m 斜鄰200</option>
+                                <span data-i18n="catalog.spawnSep">相對距離</span>
+                                <select id="match-spawn-sep" data-i18n-aria="catalog.spawnSep" aria-label="相對距離">
+                                    <option value="60" data-i18n="spawn.sep60">60m 近</option>
+                                    <option value="100" selected data-i18n="spawn.sep100">100m 標準</option>
+                                    <option value="140" data-i18n="spawn.sep140">140m 遠</option>
+                                    <option value="200" data-i18n="spawn.sep200">200m 超遠</option>
+                                    <option value="283" data-i18n="spawn.sep283">283m 斜鄰200</option>
                                 </select>
                             </label>
                         </div>
-                        <div id="match-map-hint" class="match-setup-hint">內建地圖可直接選用（含預烘焙 AI 摘要）。自訂圖：先用 Map Editor 匯出 JSON，再按「加入」；僅存於本機瀏覽器。起始高度／相對距離在 ENGAGE 時套用雙方起飛位置。</div>
+                        <div id="match-map-hint" class="match-setup-hint" data-i18n="catalog.mapHint">內建地圖可直接選用（含預烘焙 AI 摘要）。自訂圖：先用 Map Editor 匯出 JSON，再按「加入」；僅存於本機瀏覽器。起始高度／相對距離在 ENGAGE 時套用雙方起飛位置。</div>
                     </div>
                     <div class="match-setup-section match-setup-section-seats">
                         <div class="match-setup-label-row">
-                            <div class="match-setup-label">機組配置</div>
-                            <button type="button" id="btn-pilot-random" class="match-map-btn">隨機呼號</button>
+                            <div class="match-setup-label" data-i18n="catalog.crewLabel">機組配置</div>
+                            <button type="button" id="btn-pilot-random" class="match-map-btn" data-catalog-modes="pve" data-i18n="catalog.randomCallsign">隨機呼號</button>
                         </div>
                         <div id="match-seat-list" class="match-seat-list"></div>
                     </div>
@@ -79,27 +112,29 @@
             </div>
         </div>
         <div id="startup-setup-footer" hidden>
-            <div class="match-net-row">
-                <button type="button" id="btn-match-host" class="match-map-btn" title="建立私人房間">建立房間</button>
-                <button type="button" id="btn-match-join" class="match-map-btn" title="用下方邀請碼加入">加入</button>
-                <button type="button" id="btn-match-queue" class="match-map-btn" title="公開 1v1 排隊配對">快速配對</button>
-                <button type="button" id="btn-match-reconnect" class="match-map-btn" title="用上次 seat token 重連" hidden>重連</button>
+            <div id="catalog-net-block" data-catalog-modes="pvp">
+                <div class="match-net-row">
+                    <button type="button" id="btn-match-host" class="match-map-btn" data-i18n="catalog.netHost" data-i18n-title="catalog.hostTitle" title="建立私人房間">建立房間</button>
+                    <button type="button" id="btn-match-join" class="match-map-btn" data-i18n="catalog.netJoin" data-i18n-title="catalog.joinTitle" title="用下方邀請碼加入">加入</button>
+                    <button type="button" id="btn-match-queue" class="match-map-btn" data-i18n="catalog.netQueue" data-i18n-title="catalog.queueTitle" title="公開 1v1 排隊配對">快速配對</button>
+                    <button type="button" id="btn-match-reconnect" class="match-map-btn" data-i18n="catalog.netReconnect" data-i18n-title="catalog.reconnectTitle" title="用上次 seat token 重連" hidden>重連</button>
+                </div>
+                <div class="match-net-mode-row">
+                    <label class="match-net-mode-label"><span data-i18n="catalog.netLink">連線</span>
+                        <select id="match-net-mode" class="match-join-input match-net-mode-select" data-i18n-aria="catalog.netModeAria" aria-label="連線模式">
+                            <option value="lan" data-i18n="catalog.netLan">LAN（電腦開服）</option>
+                            <option value="cloud" data-i18n="catalog.netCloud">雲端 BaaS（Supabase）</option>
+                        </select>
+                    </label>
+                    <button type="button" id="btn-match-cloud-cfg" class="match-map-btn" data-i18n="catalog.netCloudCfg" data-i18n-title="catalog.cloudCfgTitle" title="設定 Supabase URL／anon key">雲端設定</button>
+                </div>
+                <div class="match-net-join-row">
+                    <input type="text" id="match-join-code" class="match-join-input" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-placeholder="catalog.netInvitePlaceholder" placeholder="邀請碼" inputmode="text" data-i18n-aria="catalog.netInviteAria" aria-label="房間邀請碼">
+                    <button type="button" id="btn-match-copy-invite" class="match-map-btn" data-i18n="catalog.netCopy" data-i18n-title="catalog.copyTitle" title="複製給手機開啟的邀請連結" hidden>複製連結</button>
+                </div>
+                <div id="match-net-status" class="match-setup-hint match-net-status" hidden></div>
             </div>
-            <div class="match-net-mode-row">
-                <label class="match-net-mode-label">連線
-                    <select id="match-net-mode" class="match-join-input match-net-mode-select" aria-label="連線模式">
-                        <option value="lan">LAN（電腦開服）</option>
-                        <option value="cloud">雲端 BaaS（Supabase）</option>
-                    </select>
-                </label>
-                <button type="button" id="btn-match-cloud-cfg" class="match-map-btn" title="設定 Supabase URL／anon key">雲端設定</button>
-            </div>
-            <div class="match-net-join-row">
-                <input type="text" id="match-join-code" class="match-join-input" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="邀請碼" inputmode="text" aria-label="房間邀請碼">
-                <button type="button" id="btn-match-copy-invite" class="match-map-btn" title="複製給手機開啟的邀請連結" hidden>複製連結</button>
-            </div>
-            <div id="match-net-status" class="match-setup-hint match-net-status" hidden></div>
-            <button type="button" id="btn-match-engage" class="match-engage-btn">ENGAGE</button>
+            <button type="button" id="btn-match-engage" class="match-engage-btn" data-i18n="catalog.engage">ENGAGE</button>
         </div>
     </div>
     
@@ -192,6 +227,13 @@
     <!-- Transparent input lock while computing; feedback lives in #replay-status-row -->
     <div id="combat-lock-screen" aria-live="polite" aria-busy="false"></div>
     <div id="phase-banner" style="position: absolute; top: 30%; left: 0; width: 100vw; text-align: center; color: #fff; font-size: 38px; font-weight: bold; letter-spacing: 8px; text-shadow: 0 0 20px #ffeb3b, 0 0 10px #000; pointer-events: none; opacity: 0; transition: opacity 0.4s ease-in-out; z-index: 8500; font-family: 'Courier New', monospace;"></div>
+    <div id="theater-clearance" aria-hidden="true">
+        <div id="theater-clearance-stage">
+            <pre id="theater-clearance-cyan" class="theater-clearance-layer is-cyan" aria-hidden="true"></pre>
+            <pre id="theater-clearance-red" class="theater-clearance-layer is-red" aria-hidden="true"></pre>
+            <pre id="theater-clearance-text" class="theater-clearance-layer is-main"></pre>
+        </div>
+    </div>
 
     <div id="sensor-panel">
         <div class="sensor-header">📡 本機狀態儀</div>
@@ -367,7 +409,6 @@
                 <span class="ghost-handle-stat-v" id="ops-val-ap">0</span>
             </div>
         </div>
-        <div id="ghost-steer-role" class="ghost-steer-role">搖桿</div>
         <div id="ghost-steer-meta" class="ghost-steer-meta">
             <div id="ghost-steer-alt" class="ghost-steer-alt">ALT —</div>
             <div id="ghost-steer-thr" class="ghost-steer-thr">THR —</div>
@@ -639,69 +680,75 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 
     <!-- 模組化遊戲組件 -->
-    <script src="js/core/config.js?v=salvo6"></script>
+    <script src="js/core/config.js?v=hitrad2-wake1"></script>
+    <script src="js/core/locale.js?v=help1"></script>
     <script src="js/core/combat-airspace.js"></script>
     <script src="js/core/arena-envelope.js"></script>
-    <script src="js/ai/weapon-envelope.js"></script>
-    <script src="js/ai/a2g-stores-doctrine.js?v=rkt1"></script>
+    <script src="js/ai/weapon-envelope.js?v=hitrad2"></script>
+    <script src="js/ai/a2g-stores-doctrine.js?v=hitrad2"></script>
     <script src="js/ai/building-risk.js"></script>
     <script src="js/ai/ai-map.js"></script>
     <script src="js/ai/urban-avoid-side.js"></script>
     <script src="js/ai/decide-pipeline.js"></script>
     <script src="js/core/fallbacks.js"></script>
-    <script src="js/core/map-loader.js"></script>
+    <script src="js/core/obstacle-bvh.js?v=stut1"></script>
+    <script src="js/core/map-loader.js?v=stut1"></script>
     <script src="js/core/map-catalog.js"></script>
     <script src="js/core/context.js"></script>
     <script src="js/core/pilot-roster.js"></script>
     <script src="js/core/radio-cues.js"></script>
-    <script src="js/core/match-challenges.js"></script>
-    <script src="js/core/turn-log-serialize.js?v=stall1"></script>
-    <script src="js/core/netplay-protocol.js?v=salvo1"></script>
+    <script src="js/core/match-challenges.js?v=modes1"></script>
+    <script src="js/core/turn-log-serialize.js?v=msmoke2"></script>
+    <script src="js/core/netplay-protocol.js?v=rkt3"></script>
     <script src="js/core/supabase-config.js"></script>
     <script src="js/core/supabase-config.local.js" onerror="this.onerror=null;this.src='js/core/supabase-config.local.example.js'"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js"></script>
     <script src="js/core/netplay-transports.js"></script>
     <script src="js/core/host-authority.js"></script>
-    <script src="js/core/team-state.js?v=salvo1"></script>
+    <script src="js/core/team-state.js?v=hitrad2"></script>
     <script src="js/core/compat-aliases.js"></script>
     <script src="js/core/state-machine-match.js?v=salvo1"></script>
     <script src="js/core/state-machine-wreck.js"></script>
-    <script src="js/core/state-machine.js?v=salvo8"></script>
-    <script src="js/logic/physics.js?v=bez1"></script>
-    <script src="js/logic/gun-ballistics.js?v=bez1"></script>
-    <script src="js/logic/sarh.js"></script>
-    <script src="js/logic/weapon.js?v=bez1"></script>
-    <script src="js/logic/combat-helpers.js"></script>
+    <script src="js/core/state-machine.js?v=rkt3"></script>
+    <script src="js/logic/physics.js?v=bez2"></script>
+    <script src="js/logic/gun-ballistics.js?v=disp3"></script>
+    <script src="js/logic/sarh.js?v=fox1s1"></script>
+    <script src="js/logic/weapon.js?v=fox1s1-hitrad2"></script>
+    <script src="js/logic/combat-helpers.js?v=mhit5-wake2"></script>
     <script src="js/logic/ground-targets.js"></script>
     <script src="js/logic/bomb.js?v=bez1"></script>
-    <script src="js/logic/rocket.js?v=salvo9"></script>
-    <script src="js/logic/combat-pipeline.js?v=bez1"></script>
-    <script src="js/logic/combat-resolution.js?v=bez1"></script>
-    <script src="js/logic/combat-turn.js?v=salvo1"></script>
+    <script src="js/logic/rocket.js?v=hitrad2"></script>
+    <script src="js/logic/combat-pipeline.js?v=flare1"></script>
+    <script src="js/logic/combat-resolution.js?v=hitrad2"></script>
+    <script src="js/logic/combat-turn.js?v=rkt3"></script>
     <script src="js/ai/pilot-tuning-defaults.js"></script>
     <script src="js/ai/pilot-tuning.local.js" onerror="this.onerror=null;this.src='js/ai/pilot-tuning.local.example.js'"></script>
-    <script src="js/ai/pilot-ai.js?v=rkt1"></script>
+    <script src="js/ai/pilot-ai.js?v=hitrad2"></script>
     <script src="js/ai/baselines/rei_01-pilot-ai.js"></script>
     <script src="js/ai/baselines/rei_02-pilot-ai.js"></script>
     <script src="js/ai/baselines/rei_03-pilot-ai.js"></script>
     <script src="js/ai/ai-model-registry.js"></script>
     <script src="js/ai/scenario-flare-test.js"></script>
-    <script src="js/view/render.js?v=salvo9"></script>
-    <script src="js/view/ground-explosion-vfx.js?v=gexp1"></script>
-    <script src="js/view/autocannon-vfx.js?v=bez1"></script>
-    <script src="js/view/stall-vfx.js?v=stall1"></script>
-    <script src="js/view/condensation-vfx.js?v=bez1"></script>
+    <script src="js/view/flare-vfx.js?v=flare1"></script>
+    <script src="js/view/render.js?v=flare1-stut1-wake2"></script>
+    <script src="js/view/ground-explosion-vfx.js?v=stut1"></script>
+    <script src="js/view/autocannon-vfx.js?v=stut1"></script>
+    <script src="js/view/stall-vfx.js?v=stut1"></script>
+    <script src="js/view/damage-vfx.js?v=stut1"></script>
+    <script src="js/view/missile-hit-vfx.js?v=stut1-wake2"></script>
+    <script src="js/view/condensation-vfx.js?v=stut1-wake1"></script>
     <script src="js/view/audio-mixer.js"></script>
     <script src="js/view/radio-voice.js"></script>
     <script src="js/view/radio-hud.js"></script>
-    <script src="js/view/hud.js?v=salvo8"></script>
-    <script src="js/view/multi-view.js?v=split2"></script>
+    <script src="js/view/hud.js?v=gun1-stut1-hitrad2"></script>
+    <script src="js/view/multi-view.js?v=stut1"></script>
     <script src="js/view/replay-director.js?v=rdir1"></script>
     <script src="js/view/replay-hud.js?v=rhud1"></script>
-    <script src="js/view/ops-radial-ui.js?v=salvo2"></script>
-    <script src="js/view/ui.js?v=rhud1"></script>
-    <script src="js/view/hover-help.js?v=salvo2"></script>
+    <script src="js/view/ops-radial-ui.js?v=wr1"></script>
+    <script src="js/view/theater-clearance.js?v=clear6"></script>
+    <script src="js/view/ui.js?v=hitrad2"></script>
+    <script src="js/view/hover-help.js?v=rkt3"></script>
     <script src="js/core/batch-ai-run.js"></script>
-    <script src="js/game.js?v=rhud1"></script>
+    <script src="js/game.js?v=hitrad2"></script>
 </body>
 </html>
