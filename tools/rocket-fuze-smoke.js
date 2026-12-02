@@ -142,7 +142,7 @@ R.setTeamFuzeMode(redVt, 'vt');
 const solVt = R.computeRocketAimSolution(redVt, blueHeadOn);
 assert(solVt && solVt.fuze === 'vt', 'VT solution missing');
 assert.strictEqual(solVt.anyVtHit, true, 'Expected head-on VT salvo to register anyVtHit');
-assert(solVt.bestCpaDist <= 3.2, 'Expected CPA <= 3.2m VT radius, got ' + solVt.bestCpaDist);
+assert(solVt.bestCpaDist <= 4.5, 'Expected CPA <= 4.5m VT radius, got ' + solVt.bestCpaDist);
 assert(solVt.targetEstWorld && solVt.aimWorld, 'Expected targetEstWorld and aimWorld in VT mode');
 
 // 2b. AAE-28: standby nests must still aim (launch stays armed-only)
@@ -154,7 +154,7 @@ assert.ok(R.aimPods(redStandby).length > 0, 'standby still aims');
 const solStandby = R.computeRocketAimSolution(redStandby, blueHeadOn);
 assert(solStandby && solStandby.fuze === 'vt', 'standby VT aim must not noSol');
 assert.strictEqual(solStandby.anyVtHit, true, 'standby head-on VT must hit like armed');
-assert(solStandby.bestCpaDist <= 3.2, 'standby CPA <= VT radius, got ' + solStandby.bestCpaDist);
+assert(solStandby.bestCpaDist <= 4.5, 'standby CPA <= VT radius, got ' + solStandby.bestCpaDist);
 
 // 3. Impact aim solver: -28 deg dive hits ground (y ~ 0), while +45 deg climb reports ungrounded
 const redDive = makeTeam('red', new Vector3(0, 35, 0), -28, 0);
@@ -177,8 +177,8 @@ assert(vtPrediction.impact.y > 0.5 && vtPrediction.impact.y <= 3.6, 'VT airburst
 assert.strictEqual(impPrediction.hitKind, 'ground', 'Impact rocket should fly all the way to ground');
 assert.strictEqual(impPrediction.impact.y, 0, 'Impact rocket should detonate at y = 0');
 
-// Near-miss 2.8m away from enemy airframe (<= 3.2m VT, > 1.25m impactDirect): VT detonates, IMPACT ignores proximity
-const enemyNear = makeTeam('blue', new Vector3(2.8, 35, 10.6), 0, 180);
+// Near-miss 4m away from enemy airframe: VT detonates, IMPACT ignores proximity
+const enemyNear = makeTeam('blue', new Vector3(4.0, 35, 10.6), 0, 180);
 const shooter = makeTeam('red', new Vector3(0, 35, 0), 0, 0);
 shooter.activeRockets = [
     {
@@ -193,24 +193,9 @@ shooter.activeRockets = [
 global.teams = { red: shooter, blue: enemyNear };
 const stepCtx = { log: {}, hp: { red: 100, blue: 100 } };
 R.resolveRocketsForStep(10, 0.2, stepCtx);
-assert.strictEqual(shooter.activeRockets.length, 1, 'VT rocket should burst at 2.8m proximity while IMPACT rocket keeps flying');
+assert.strictEqual(shooter.activeRockets.length, 1, 'VT rocket should burst at 4m proximity while IMPACT rocket keeps flying');
 assert.strictEqual(shooter.activeRockets[0].fuze, 'impact', 'Remaining rocket must be the impact-fuzed rocket');
-assert(stepCtx.hp.blue < 100, 'VT proximity burst should damage enemy within 4.4m blast');
-
-// Tightened VT (3.2m): 4.0m pass no longer triggers premature "far boom"
-const enemyFarPass = makeTeam('blue', new Vector3(4.0, 35, 10.6), 0, 180);
-const shooterFar = makeTeam('red', new Vector3(0, 35, 0), 0, 0);
-shooterFar.activeRockets = [
-    {
-        trackId: 'r_vt_far', pylonId: 4, fuze: 'vt', vt: true, active: true, exploded: false,
-        launchStep: 0, ageSteps: 6, pos: new Vector3(0, 35, 9.5), vel: new Vector3(0, 0, 55), quat: new Quaternion()
-    }
-];
-global.teams = { red: shooterFar, blue: enemyFarPass };
-const farCtx = { log: {}, hp: { red: 100, blue: 100 } };
-R.resolveRocketsForStep(10, 0.2, farCtx);
-assert.strictEqual(shooterFar.activeRockets.length, 1, '4.0m pass (> 3.2m vtRadius) must not premature-burst');
-assert.strictEqual(farCtx.hp.blue, 100, '4.0m pass must not deal airburst damage');
+assert(stepCtx.hp.blue < 100, 'VT proximity burst should damage enemy within 6m');
 
 // 5. Obstacle broadphase: building hit still found, open-air segments skip the narrow-phase raycast.
 class Box3 {

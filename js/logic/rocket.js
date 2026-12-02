@@ -204,7 +204,7 @@
             return CONFIG.getRocketVtRadius();
         }
         const cfg = rocketConfig();
-        return cfg.vtRadius != null ? Number(cfg.vtRadius) : 3.2;
+        return cfg.vtRadius != null ? Number(cfg.vtRadius) : 4.5;
     }
 
     function blastRadius() {
@@ -212,7 +212,7 @@
             return CONFIG.getRocketBlastRadius();
         }
         const cfg = rocketConfig();
-        return cfg.blastRadius != null ? Number(cfg.blastRadius) : 4.4;
+        return cfg.blastRadius != null ? Number(cfg.blastRadius) : 6;
     }
 
     function rocketMaxRange() {
@@ -967,7 +967,7 @@
         const exScale = cfg.explosionScale != null ? Number(cfg.explosionScale) : 1.6;
         const flScale = cfg.flashScale != null ? Number(cfg.flashScale) : 2.0;
         const pfScale = cfg.puffScale != null ? Number(cfg.puffScale) : 1.4;
-        const blastR = cfg.blastRadius != null ? Number(cfg.blastRadius) : 4.4;
+        const blastR = cfg.blastRadius != null ? Number(cfg.blastRadius) : 6;
         const sparkN = cfg.sparkCount != null ? Number(cfg.sparkCount) : 48;
         const sparkP = cfg.sparkPower != null ? Number(cfg.sparkPower) : 0.7;
         const isSurface = surface === 'ground' || surface === 'building' || (pos && pos.y <= 1.8);
@@ -1210,7 +1210,7 @@
                         fuse = checkVtFuse(r, step, ratio, id, knobs);
                     } else {
                         // Impact fuze: no proximity or ground-height airburst; only direct body hit.
-                        const directR = cfg.impactDirectRadius != null ? Number(cfg.impactDirectRadius) : 1.25;
+                        const directR = cfg.impactDirectRadius != null ? Number(cfg.impactDirectRadius) : 1.8;
                         const fuseDelay = cfg.fuseDelaySteps != null ? Number(cfg.fuseDelaySteps) : 4;
                         const armedStep = (r.launchStep >= 0) ? (step >= r.launchStep + fuseDelay) : ((Number(r.ageSteps) || 0) >= fuseDelay);
                         if (armedStep) {

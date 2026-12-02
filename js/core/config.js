@@ -135,11 +135,11 @@ const CONFIG = {
             /**
              * Airframe hit cylinder (m). Angular fan lives in spreadRad / roundSpread,
              * not in this radius — so a tracer that visibly misses cannot score.
-             * Tightened ~one notch from Option B (1.05 m → 0.80 m, clamp [0.65, 0.95]).
+             * Option B: ~wingspan 1.05 m, clamp [0.90, 1.20] so gunHitRadiusAt is 1.05.
              */
-            hitRadius: 0.80,
-            hitRadiusFloor: 0.65,
-            hitRadiusMax: 0.95,
+            hitRadius: 1.05,
+            hitRadiusFloor: 0.90,
+            hitRadiusMax: 1.20,
             /** Past hitFalloffStart, each hitFalloffBand of range cuts hit chance by hitFalloffPerBand. */
             hitFalloffStart: 45,
             hitFalloffBand: 10,
@@ -157,9 +157,7 @@ const CONFIG = {
             seekerRange: 120,
             seekerAngle: Math.PI / 12,
             seekerMinHeat: 16,
-            fuseRange: 2.0,
-            directHitRange: 1.20,
-            frontDirectHitRange: 0.65,
+            fuseRange: 2.8,
             minArmingRange: 20,
             maxFlightRange: 120,
             frontAspectDot: 0.40,
@@ -194,8 +192,7 @@ const CONFIG = {
             seekerRange: 200,
             /** In-flight gimbal (missile nose vs target). Shooter SARH cone is separate. */
             seekerAngle: Math.PI / 14,
-            fuseRange: 2.1,
-            directHitRange: 1.05,
+            fuseRange: 3.0,
             minArmingRange: 50,
             maxFlightRange: 200,
             /** After arming: consecutive receding steps past CPA → miss / self-destruct. */
@@ -264,14 +261,14 @@ const CONFIG = {
             groundY: 0,
             /** Default fuze mode: 'vt' (airburst proximity) | 'impact' (surface/direct hit). */
             defaultFuze: 'vt',
-            /** VT proximity fuse radius (m). Tightened ~1 notch from 4.5 / 6 / 1.8. */
-            vtRadius: 3.2,
+            /** VT proximity fuse radius (m). Pre-5a0bd77 defaults (22 / 4.5 / 6). */
+            vtRadius: 4.5,
             /** Also VT-trigger when altitude below this (airburst near ground). */
             vtGroundHeight: 3.5,
             /** Direct airframe collision radius (m) when fuze is 'impact'. */
-            impactDirectRadius: 1.25,
+            impactDirectRadius: 1.8,
             fuseDelaySteps: 4,
-            blastRadius: 4.4,
+            blastRadius: 6,
             explosionScale: 1.6,
             flashScale: 2.0,
             puffScale: 1.4,
@@ -942,11 +939,6 @@ const AirArenaConfig = {
         const n = Number(g.damage);
         return Number.isFinite(n) ? n : 200;
     },
-    getGunHitRadius(overrideCfg) {
-        const g = AirArenaConfig.getGunConfig(overrideCfg);
-        const n = Number(g.hitRadius);
-        return Number.isFinite(n) && n > 0 ? n : 0.80;
-    },
     normalizeMissileType(missileType) {
         return missileType === 'fox1' ? 'fox1' : 'fox2';
     },
@@ -1012,17 +1004,12 @@ const AirArenaConfig = {
     getRocketVtRadius(overrideCfg) {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);
         const n = Number(r.vtRadius);
-        return Number.isFinite(n) && n > 0 ? n : 3.2;
+        return Number.isFinite(n) && n > 0 ? n : 4.5;
     },
     getRocketBlastRadius(overrideCfg) {
         const r = AirArenaConfig.getRocketConfig(overrideCfg);
         const n = Number(r.blastRadius);
-        return Number.isFinite(n) && n > 0 ? n : 4.4;
-    },
-    getRocketImpactDirectRadius(overrideCfg) {
-        const r = AirArenaConfig.getRocketConfig(overrideCfg);
-        const n = Number(r.impactDirectRadius);
-        return Number.isFinite(n) && n > 0 ? n : 1.25;
+        return Number.isFinite(n) && n > 0 ? n : 6;
     },
     getBombConfig(overrideCfg) {
         return AirArenaConfig.getWeaponConfig('bomb', overrideCfg);

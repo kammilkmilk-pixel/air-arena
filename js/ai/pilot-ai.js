@@ -18164,7 +18164,7 @@ window.AirArenaAI = {
             const spreadAllowance = Math.min(0.65, forwardDist * (Number(gunCfg.spreadRad) || 0.012) * 0.75);
             const hitRadius = ((typeof gunHitRadiusAt === 'function')
                 ? gunHitRadiusAt(forwardDist, dAngle, gunCfg)
-                : Math.min(0.95, Math.max(0.65, Number(gunCfg.hitRadius) || 0.80))) + spreadAllowance;
+                : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05))) + spreadAllowance;
             const missDist = expectedBulletPos.distanceTo(p2);
             if (missDist < minMissDist) {
                 minMissDist = missDist;
@@ -18197,7 +18197,7 @@ window.AirArenaAI = {
     /**
      * Closed-loop 1-turn gun ballistic steering refinement:
      * Iteratively nudges (joyX, joyY) using the signed ballistic miss from
-     * checkGunBoresightIntercept so flight control aligns with the 0.80 m cylinder.
+     * checkGunBoresightIntercept so flight control aligns with the 1.05 m cylinder.
      */
     refineGunAttackStick(teamId, team, baseCand, enemy, rollScale = Math.PI / 5) {
         const initBs = this.checkGunBoresightIntercept(teamId, team, baseCand, enemy);
@@ -18220,7 +18220,7 @@ window.AirArenaAI = {
             return a.minMissDist < b.minMissDist;
         };
         for (let iter = 0; iter < 5; iter++) {
-            if (bestBs.ok && bestBs.hits >= 2 && bestBs.minMissDist <= 0.85) break;
+            if (bestBs.ok && bestBs.hits >= 2 && bestBs.minMissDist <= 1.15) break;
             const refBs = iter === 0 ? initBs : bestBs;
             if (!Number.isFinite(refBs.minMissDist) || refBs.minMissDist > 45) break;
             const effRatio = Math.max(0.28, Number(refBs.bestRatio) || 0.55);
@@ -18304,7 +18304,7 @@ window.AirArenaAI = {
             ? Number(CONFIG.rules.stepsPerTurn) : 100;
         const launchDelayTurns = (rktCfg.launchDelaySteps != null ? Number(rktCfg.launchDelaySteps) : 12) / Math.max(1, stepsPerTurn);
         const rocketSpeed = Number(rktCfg.launchSpeed) || 55;
-        const vtR = Number(rktCfg.vtRadius) || 3.2;
+        const vtR = Number(rktCfg.vtRadius) || 4.5;
         const gravScale = rktCfg.gravityScale != null ? Number(rktCfg.gravityScale) : 0.55;
         const gravPerTurnSq = (((typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.gravity) || 9.81) * gravScale);
 

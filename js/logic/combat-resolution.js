@@ -225,7 +225,7 @@ function resolveGunsForStep(step, ratio, ctx) {
                 let timeSinceSpawn = forwardDist / closingSpeed;
                 const hitRadius = typeof gunHitRadiusAt === 'function'
                     ? gunHitRadiusAt(forwardDist, vcfg.spreadRad, gunCfg)
-                    : Math.min(0.95, Math.max(0.65, Number(gunCfg.hitRadius) || 0.80));
+                    : Math.min(1.20, Math.max(0.90, Number(gunCfg.hitRadius) || 1.05));
 
                 // Same deterministic roundSpread rays as the tracers — score only if a
                 // flying shell is actually inside the airframe cylinder.
@@ -465,10 +465,10 @@ function resolveMissilesForStep(step, ratio, ctx) {
 
                 const mType = activeM.missileType === 'fox1' ? 'fox1' : 'fox2';
                 const mCfg = (CONFIG.weapons && CONFIG.weapons[mType]) ? CONFIG.weapons[mType] : (CONFIG.weapons['fox2'] || {});
-                const fuseRange = mCfg.fuseRange ? mCfg.fuseRange : (mType === 'fox1' ? 2.1 : 2.0);
+                const fuseRange = mCfg.fuseRange ? mCfg.fuseRange : 3.5;
                 const frontFuseMult = (mType === 'fox2' && stepRes.frontAspect) ? (mCfg.frontAspectFuseRangeMult || 0.45) : 1;
                 const frontDamageMult = (mType === 'fox2' && stepRes.frontAspect) ? (mCfg.frontAspectDamageMult || 0.45) : 1;
-                const effectiveFuseRange = (fuseRange * frontFuseMult) + ((mType === 'fox2' && stepRes.frontAspect) ? 0.18 : 0.75);
+                const effectiveFuseRange = (fuseRange * frontFuseMult) + ((mType === 'fox2' && stepRes.frontAspect) ? 0.25 : 1.1);
 
                 // 傷害對象 = 實際追蹤載機；追熱焰時改打近炸範圍內最近載機（可含友軍）
                 let victimId = stepRes.hitTargetId || null;

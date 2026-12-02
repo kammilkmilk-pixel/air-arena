@@ -296,8 +296,8 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
 
         const tracking = !!(canGuide && support.supported && inSeeker && !missLatched);
         if (activeM) activeM.supportLocked = tracking;
-        const directHitRange = Number(weaponCfg.directHitRange) > 0 ? Number(weaponCfg.directHitRange) : 1.05;
-        const fuseRange = Number(weaponCfg.fuseRange) || 2.1;
+        const directHitRange = 1.5;
+        const fuseRange = Number(weaponCfg.fuseRange) || 3;
         if (tgtPos && mPos.distanceTo(tgtPos) < directHitRange) {
             return {
                 pos: nextPos, quat: nextQuat, ap: 0, exploded: true, lostTarget: false, selfDestructed: false,
@@ -413,9 +413,7 @@ function simulateMissileStep(mPos, mQuat, targetPos, targetQuat, mAP, teamObj, e
         ? getMissileAspect(trackPos, trackQuat, mPos)
         : { frontAspect: false, frontDot: 0 };
     const effectiveTurnRate = (Number(weaponCfg.turnRate) || MISSILE_TURN_RATE) * (aspect.frontAspect ? (weaponCfg.frontAspectTurnRateMult || 0.55) : 1);
-    const rearHitR = Number(weaponCfg.directHitRange) > 0 ? Number(weaponCfg.directHitRange) : 1.20;
-    const frontHitR = Number(weaponCfg.frontDirectHitRange) > 0 ? Number(weaponCfg.frontDirectHitRange) : 0.65;
-    const directHitRange = aspect.frontAspect ? frontHitR : rearHitR;
+    const directHitRange = aspect.frontAspect ? 0.85 : 1.65;
 
     // 慣性段也允許擦撞命中（不導引，但彈體仍有殺傷）
     const coastHit = (() => {

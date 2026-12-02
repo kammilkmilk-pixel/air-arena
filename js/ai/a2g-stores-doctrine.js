@@ -87,8 +87,8 @@
             impactMissMaxFrac: Number(row && row.impactMissMaxFrac) || 0.9,
             impactMinSlant: Number(row && row.impactMinSlant) || 12,
             impactMaxSlant: Number(row && row.impactMaxSlant) || 140,
-            vtRadius: Number(wpn && wpn.vtRadius) || 3.2,
-            blastRadius: Number(wpn && wpn.blastRadius) || 4.4
+            vtRadius: Number(wpn && wpn.vtRadius) || 4.5,
+            blastRadius: Number(wpn && wpn.blastRadius) || 6
         };
     }
 
