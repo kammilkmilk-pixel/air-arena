@@ -57,8 +57,20 @@
         closeDogfightRange: 44,
         missileThreatRange: 38,
         minTerrainAltitude: 2.0,
-        baseFov: 60
+        baseFov: 60,
+        /** Auto angle archetype hold window (whole turns) before re-roll. */
+        autoAngleHoldMinTurns: 2,
+        autoAngleHoldMaxTurns: 3
     };
+
+    /** Deterministic 2–3 turn hold length for scrub-safe storyboards. */
+    function rollAutoAngleHoldTurns(seed, cfg) {
+        const min = Math.max(1, Number(cfg && cfg.autoAngleHoldMinTurns) || 2);
+        const max = Math.max(min, Number(cfg && cfg.autoAngleHoldMaxTurns) || 3);
+        const span = max - min + 1;
+        const s = Math.abs(Number(seed) || 0);
+        return min + (s % span);
+    }
 
     function getCfg() {
         const user = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.replayDirector)
@@ -527,11 +539,13 @@
         }
 
         // 7) Fallback solo cinematic angles (rotates across ALL live aircraft fairly!)
+        // Bucket by ~2–3 turns so auto angle does not re-roll every single turn.
         const soloModes = ['chase_cinematic', 'flyby_hero', 'dogfight_pair', 'tactical_wide'];
+        const angleBucket = Math.floor(turnIdx / Math.max(2, Number(cfg.autoAngleHoldMinTurns) || 2));
         for (let i = 0; i < liveIds.length; i++) {
             const id = liveIds[i];
             const nh = nearestHostile[id];
-            const modeIdx = (turnIdx + i) % soloModes.length;
+            const modeIdx = (angleBucket + i) % soloModes.length;
             let chosenMode = soloModes[modeIdx];
             if (chosenMode === 'dogfight_pair' && (!nh || nh.dist > 95)) {
                 chosenMode = 'chase_cinematic';
@@ -567,6 +581,27 @@
 
         const shots = [];
         let current = null;
+        // Auto angle hold: keep the same archetype for 2–3 whole turns before re-roll.
+        // Critical beats (kills / missile intercept / gun hit) may adopt a new mode immediately.
+        let angleHoldMode = null;
+        let angleHoldUntilTurn = 0;
+
+        function applyAutoAngleHold(cand, turnIdx) {
+            if (!cand) return cand;
+            const out = Object.assign({}, cand);
+            if (out.critical) {
+                angleHoldMode = out.mode;
+                angleHoldUntilTurn = turnIdx + rollAutoAngleHoldTurns(turnIdx + shots.length + 1, cfg);
+                return out;
+            }
+            if (angleHoldMode && turnIdx < angleHoldUntilTurn) {
+                out.mode = angleHoldMode;
+                return out;
+            }
+            angleHoldMode = out.mode;
+            angleHoldUntilTurn = turnIdx + rollAutoAngleHoldTurns(turnIdx + shots.length + 3, cfg);
+            return out;
+        }
 
         for (let turnIdx = 0; turnIdx < battleLog.length; turnIdx++) {
             for (let b = 0; b < beatsPerTurn; b++) {
@@ -575,7 +610,7 @@
                 const cands = evaluateSliceCandidates(battleLog, turnIdx, progress, roster, screenTime, current);
                 if (!cands.length) continue;
 
-                const top = cands[0];
+                const top = applyAutoAngleHold(cands[0], turnIdx);
                 if (!current) {
                     current = Object.assign({
                         startTime: time,
@@ -589,12 +624,15 @@
                         && current.mode === top.mode
                         && (current.missileKey || null) === (top.missileKey || null);
 
-                    // Find how well the current shot still scores at this beat
+                    // Find how well the current shot still scores at this beat.
+                    // Auto-angle hold may pin mode, so accept matching primary under the held mode.
                     let currentStillValid = false;
                     let currentScore = 0;
                     for (let k = 0; k < cands.length; k++) {
                         const c = cands[k];
-                        if (c.primaryId === current.primaryId && c.mode === current.mode) {
+                        const modeOk = c.mode === current.mode
+                            || (angleHoldMode && current.mode === angleHoldMode && turnIdx < angleHoldUntilTurn);
+                        if (c.primaryId === current.primaryId && modeOk) {
                             currentStillValid = true;
                             currentScore = c.priority;
                             break;
@@ -611,9 +649,11 @@
                         if (top.impactPos) current.impactPos = top.impactPos;
                         if (top.secondaryId) current.secondaryId = top.secondaryId;
                         if (held >= cfg.maxHoldTurns) {
-                            // Gently cycle angle or aircraft on long quiet stretches
-                            const alt = cands.find((c) => c.mode !== current.mode || c.primaryId !== current.primaryId);
-                            if (alt) {
+                            // Gently cycle aircraft on long quiet stretches; angle still respects hold.
+                            const altRaw = cands.find((c) => c.primaryId !== current.primaryId)
+                                || cands.find((c) => c.mode !== current.mode);
+                            if (altRaw) {
+                                const alt = applyAutoAngleHold(altRaw, turnIdx);
                                 current.endTime = time;
                                 current = Object.assign({
                                     startTime: time,

@@ -211,4 +211,32 @@ const firstAngle = Director.cycleAngleOverride();
 assert(Director.CAMERA_MODES.includes(firstAngle), 'cycleAngleOverride selects a valid camera mode');
 for (let i = 0; i < 6; i++) Director.cycleAngleOverride();
 
-console.log(`PASS replay-director-smoke (1v1 shots=${sb1v1.shots.length}, 2v2 shots=${sb2v2.shots.length}, 2v2 subjects=${Array.from(focusedSubjects).join('/')})`);
+// ============================================================================
+// 5. Auto angle hold: non-critical maneuver modes stick ~2–3 turns
+// ============================================================================
+const quietLog = [];
+for (let t = 0; t < 8; t++) {
+    quietLog.push({
+        turn: t + 1,
+        red: Object.assign(makeStraightPath(-10, 22, -40 + t * 8, 2, 0, 8), { chain: [{ fire: 'none', throttle: 4 }] }),
+        blue: Object.assign(makeStraightPath(10, 22, 40 - t * 8, -2, 0, -8), { chain: [{ fire: 'none', throttle: 4 }] }),
+        vfxTriggers: []
+    });
+}
+const sbQuiet = Director.analyzeTimeline(quietLog);
+const quietModesByTurn = [];
+for (let t = 0; t < quietLog.length; t++) {
+    const shot = Director.getShotAt(sbQuiet, 1.0 + t + 0.2);
+    quietModesByTurn.push(shot && shot.mode);
+}
+let quietChanges = 0;
+for (let i = 1; i < quietModesByTurn.length; i++) {
+    if (quietModesByTurn[i] !== quietModesByTurn[i - 1]) quietChanges += 1;
+}
+assert(
+    quietChanges <= 4,
+    `Auto angle should re-roll about every 2–3 turns (changes=${quietChanges}, modes=${quietModesByTurn.join('>')})`
+);
+assert(quietChanges >= 1, 'Quiet replay should still re-roll auto angle at least once across 8 turns');
+
+console.log(`PASS replay-director-smoke (1v1 shots=${sb1v1.shots.length}, 2v2 shots=${sb2v2.shots.length}, 2v2 subjects=${Array.from(focusedSubjects).join('/')}, quietAngleChanges=${quietChanges})`);
