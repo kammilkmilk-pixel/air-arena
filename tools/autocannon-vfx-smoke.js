@@ -155,7 +155,7 @@ assert(CONFIG.weapons.gun.spreadRad === 0.012, 'weapons.gun.spreadRad matches vi
 assert(CONFIG.weapons.gun.hitRadius === 1.05, 'airframe hit cylinder is 1.05 m (Option B)');
 assert(CONFIG.weapons.gun.hitRadiusMax === 1.20, 'hitRadiusMax 1.20 so gunHitRadiusAt stays 1.05');
 assert(CONFIG.weapons.gun.hitRadiusFloor === 0.90, 'hitRadiusFloor 0.90');
-assert(CONFIG.weapons.gun.damage === 30, 'gun.damage 30 (option 3, 0.30 HP/step)');
+assert(CONFIG.weapons.gun.damage === 200, 'gun.damage 200 (2.00 HP/step)');
 assert(vcfg.roundsPerTurn === 33, `33 rounds/turn (fireEverySteps 3), got ${vcfg.roundsPerTurn}`);
 assert(vcfg.fireEverySteps === 3, `fireEverySteps 3, got ${vcfg.fireEverySteps}`);
 const gDoc = CONFIG.doctrine && CONFIG.doctrine.munition && CONFIG.doctrine.munition.gun;

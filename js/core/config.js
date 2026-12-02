@@ -116,7 +116,7 @@ const CONFIG = {
         'gun': {
             id: 'gun',
             name: '機砲',
-            damage: 30,
+            damage: 200,
             range: 70,             
             // ~5° base cone (was π/24 ≈7.5°); throttle mult still widens slightly when slow.
             angle: Math.PI / 36,
@@ -931,7 +931,7 @@ const AirArenaConfig = {
     getGunDamage(overrideCfg) {
         const g = AirArenaConfig.getGunConfig(overrideCfg);
         const n = Number(g.damage);
-        return Number.isFinite(n) ? n : 30;
+        return Number.isFinite(n) ? n : 200;
     },
     normalizeMissileType(missileType) {
         return missileType === 'fox1' ? 'fox1' : 'fox2';
