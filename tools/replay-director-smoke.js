@@ -239,4 +239,38 @@ assert(
 );
 assert(quietChanges >= 1, 'Quiet replay should still re-roll auto angle at least once across 8 turns');
 
+// ============================================================================
+// 6. Soft cut on hit/kill (AAE-64) — no hard snap for gun/missile drama
+// ============================================================================
+assert.strictEqual(typeof Director.shouldHardCutReplayCam, 'function', 'shouldHardCutReplayCam exported');
+const softRt = {
+    activeShotKey: 'red|chase_cinematic|',
+    activePrimaryId: 'red',
+    activeMode: 'chase_cinematic',
+    activeReason: 'maneuver'
+};
+const gunShotCut = { primaryId: 'red', secondaryId: 'blue', mode: 'over_shoulder', reason: 'gun_hit' };
+const gunKey = 'red|over_shoulder|';
+assert.strictEqual(
+    Director.shouldHardCutReplayCam(softRt, gunShotCut, gunKey, null),
+    false,
+    'gun_hit must soft-cut (no hard snap)'
+);
+const killShotCut = { primaryId: 'blue', mode: 'missile', missileKey: 'red:p1', reason: 'kill_missile' };
+assert.strictEqual(
+    Director.shouldHardCutReplayCam(softRt, killShotCut, 'blue|missile|red:p1', null),
+    false,
+    'kill_missile must soft-cut'
+);
+assert.strictEqual(
+    Director.shouldHardCutReplayCam(softRt, gunShotCut, gunKey, { snap: true }),
+    true,
+    'explicit snap still hard-cuts'
+);
+assert.strictEqual(
+    Director.shouldHardCutReplayCam({ activeShotKey: '' }, gunShotCut, gunKey, null),
+    true,
+    'first frame still hard-cuts'
+);
+
 console.log(`PASS replay-director-smoke (1v1 shots=${sb1v1.shots.length}, 2v2 shots=${sb2v2.shots.length}, 2v2 subjects=${Array.from(focusedSubjects).join('/')}, quietAngleChanges=${quietChanges})`);

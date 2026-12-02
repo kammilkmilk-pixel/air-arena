@@ -1187,6 +1187,46 @@
         return shot;
     }
 
+    /** Reasons where a snap cut feels like a hitch — blend instead. */
+    const SOFT_CUT_REASONS = {
+        gun_hit: 1,
+        gun_burst: 1,
+        kill_gun: 1,
+        kill_missile: 1,
+        kill_crash: 1,
+        missile_intercept: 1,
+        missile_launch: 1
+    };
+
+    function isSoftCutReason(reason) {
+        return !!(reason && SOFT_CUT_REASONS[reason]);
+    }
+
+    /**
+     * Decide hard snap vs soft blend for ACMI camera.
+     * Hit/kill/missile drama uses soft blend to avoid pre-impact hitch (AAE-64).
+     * Scrub snap / first frame / wide overview flips still hard-cut.
+     */
+    function shouldHardCutReplayCam(rt, shot, shotKey, opts) {
+        if (!rt || !shot) return true;
+        if (opts && opts.snap) return true;
+        if (!rt.activeShotKey) return true;
+
+        const soft = isSoftCutReason(shot.reason) || isSoftCutReason(rt.activeReason);
+        const primaryChanged = rt.activePrimaryId !== shot.primaryId && shot.mode !== 'tactical_wide';
+        const wideFlip = (rt.activeShotKey !== shotKey && shot.mode === 'tactical_wide')
+            || (rt.activeMode === 'tactical_wide' && shot.mode !== 'tactical_wide');
+        const missileFlip = (rt.activeMode !== shot.mode
+                && (rt.activeMode === 'missile' || shot.mode === 'missile'))
+            || (shot.mode === 'missile' && rt.activeShotKey !== shotKey);
+
+        if (soft) {
+            // Soft-cut path: only hard-cut when leaving/entering tactical wide overview.
+            return wideFlip;
+        }
+        return primaryChanged || wideFlip || missileFlip;
+    }
+
     /**
      * Main per-frame / per-scrub camera update invoked during ACMI replay.
      */
@@ -1211,13 +1251,7 @@
         if (!pose) return null;
 
         const shotKey = `${shot.primaryId || ''}|${shot.mode || ''}|${shot.missileKey || ''}`;
-        const hardCut = !!(opts && opts.snap)
-            || !runtime.activeShotKey
-            || (runtime.activePrimaryId !== shot.primaryId && shot.mode !== 'tactical_wide')
-            || (runtime.activeShotKey !== shotKey && shot.mode === 'tactical_wide')
-            || (runtime.activeMode === 'tactical_wide' && shot.mode !== 'tactical_wide')
-            || (runtime.activeMode !== shot.mode && (runtime.activeMode === 'missile' || shot.mode === 'missile'))
-            || (shot.mode === 'missile' && runtime.activeShotKey !== shotKey);
+        const hardCut = shouldHardCutReplayCam(runtime, shot, shotKey, opts);
 
         if (hardCut) {
             camera.position.set(pose.camPos.x, pose.camPos.y, pose.camPos.z);
@@ -1277,6 +1311,7 @@
         analyzeTimeline,
         getShotAt,
         computeShotPose,
+        shouldHardCutReplayCam,
         onEnterReplay,
         onExitReplay,
         onUserCameraInteract,
