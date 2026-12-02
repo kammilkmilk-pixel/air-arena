@@ -181,8 +181,12 @@ const rendSrc = fs.readFileSync(path.join(__dirname, '../js/view/render.js'), 'u
 assert(/function hideCombatVfxPools/.test(rendSrc), 'planning can hide leftover explosion billboards');
 assert(/trigger\.color !== undefined/.test(rendSrc) && /mats\.puff\.color/.test(rendSrc),
     'render.js tints puff mesh by trigger.color and resets untinted puffs to mats.puff.color');
+assert(/ageFrames < 0\) return/.test(rendSrc) && /_aaExpanded/.test(rendSrc),
+    'missile_hit expand skipped pre-impact and cached after first expand');
 const hitSrc = fs.readFileSync(path.join(__dirname, '../js/view/missile-hit-vfx.js'), 'utf8');
 assert(/hideCombatVfxPools/.test(hitSrc), 'missile-hit VFX hides combat pools when planning');
+assert(/hitShardPool/.test(hitSrc) && /acquireHitShard/.test(hitSrc),
+    'hit shards are pooled (no mid-hit Mesh+Material storm)');
 assert(/fireballScale:\s*1\.4/.test(cfgSrc), 'dedicated glow fireball is aircraft-sized, not an 8m atlas quad');
 assert(/fireballLife:\s*22/.test(cfgSrc), 'fireball lasts long enough to overlap warhead smoke');
 assert(/glowBall\.position\.set\(pos/.test(hitSrc), 'glow fireball stays on hitAnchor when missile smoke is present');

@@ -38,6 +38,7 @@
     };
 
     const hitShards = [];
+    const hitShardPool = [];
     let glowFlash = null;
     let glowBall = null;
     let glowTex = null;
@@ -342,78 +343,101 @@
         return out;
     }
 
+    function acquireHitShard() {
+        let mesh = hitShardPool.pop();
+        if (mesh) return mesh;
+        const unitGeo = ensureShardGeo();
+        mesh = new THREE.Mesh(
+            unitGeo || new THREE.BoxGeometry(1, 1, 1),
+            new THREE.MeshBasicMaterial({
+                color: 0x444444,
+                transparent: true,
+                opacity: 0.92,
+                depthTest: true,
+                depthWrite: false
+            })
+        );
+        mesh.name = 'missileHitShard';
+        mesh.frustumCulled = true;
+        mesh.renderOrder = 3;
+        mesh.userData.pooledShard = true;
+        mesh.userData.vel = new THREE.Vector3();
+        mesh.userData.spin = new THREE.Vector3();
+        return mesh;
+    }
+
+    function releaseHitShard(m) {
+        if (!m) return;
+        if (m.parent) m.parent.remove(m);
+        else if (typeof scene !== 'undefined' && scene) scene.remove(m);
+        m.visible = false;
+        if (m.userData) {
+            m.userData.life = 0;
+            if (m.userData.vel) m.userData.vel.set(0, 0, 0);
+            if (m.userData.spin) m.userData.spin.set(0, 0, 0);
+        }
+        if (m.userData && m.userData.pooledShard) {
+            hitShardPool.push(m);
+            return;
+        }
+        if (m.geometry && m.geometry !== sharedShardGeo) m.geometry.dispose();
+        if (m.material) m.material.dispose();
+    }
+
     function spawnHitShards(pos, colorHex, wrapper) {
         if (!pos || typeof THREE === 'undefined' || typeof scene === 'undefined') return;
         const c = getCfg();
         const base = (typeof colorHex === 'string') ? new THREE.Color(colorHex) : new THREE.Color(colorHex || 0x444444);
         const n = Math.max(3, Math.min(12, Number(c.shardCount) || 7));
         const unitGeo = ensureShardGeo();
+        const local = new THREE.Vector3();
         for (let i = 0; i < n; i++) {
             const sx = 0.03 + Math.random() * 0.04;
             const sy = 0.012 + Math.random() * 0.018;
             const sz = 0.025 + Math.random() * 0.04;
-            const mesh = new THREE.Mesh(
-                unitGeo || new THREE.BoxGeometry(sx, sy, sz),
-                new THREE.MeshBasicMaterial({
-                    color: base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * 0.2),
-                    transparent: true,
-                    opacity: 0.92,
-                    depthTest: true,
-                    depthWrite: false
-                })
-            );
+            const mesh = acquireHitShard();
+            mesh.material.color.copy(base).offsetHSL(0, 0, (Math.random() - 0.5) * 0.2);
+            mesh.material.opacity = 0.92;
             if (unitGeo && mesh.scale && typeof mesh.scale.set === 'function') {
                 mesh.scale.set(sx, sy, sz);
             }
-            mesh.name = 'missileHitShard';
-            mesh.frustumCulled = true;
-            mesh.renderOrder = 3;
-            const scatter = new THREE.Vector3(
-                (Math.random() - 0.5) * 0.22,
-                (Math.random() - 0.5) * 0.14,
-                (Math.random() - 0.5) * 0.22
-            );
+            const sxr = (Math.random() - 0.5) * 0.22;
+            const syr = (Math.random() - 0.5) * 0.14;
+            const szr = (Math.random() - 0.5) * 0.22;
             if (wrapper && wrapper.worldToLocal) {
-                const local = pos.clone();
+                local.copy(pos);
                 wrapper.worldToLocal(local);
-                mesh.position.copy(local).add(scatter);
+                mesh.position.set(local.x + sxr, local.y + syr, local.z + szr);
                 wrapper.add(mesh);
-                mesh.userData.vel = new THREE.Vector3(
+                mesh.userData.vel.set(
                     (Math.random() - 0.5) * 0.035,
                     0.008 + Math.random() * 0.02,
                     (Math.random() - 0.5) * 0.035
                 );
             } else {
-                mesh.position.set(pos.x + scatter.x, pos.y + scatter.y, pos.z + scatter.z);
+                mesh.position.set(pos.x + sxr, pos.y + syr, pos.z + szr);
                 scene.add(mesh);
-                mesh.userData.vel = new THREE.Vector3(
+                mesh.userData.vel.set(
                     (Math.random() - 0.5) * 0.16,
                     0.04 + Math.random() * 0.1,
                     (Math.random() - 0.5) * 0.16
                 );
             }
-            mesh.userData.spin = new THREE.Vector3(
+            mesh.userData.spin.set(
                 (Math.random() - 0.5) * 0.28,
                 (Math.random() - 0.5) * 0.28,
                 (Math.random() - 0.5) * 0.28
             );
             mesh.userData.life = c.shardLife;
             mesh.userData.maxLife = c.shardLife;
+            mesh.visible = true;
             hitShards.push(mesh);
         }
     }
 
-    function disposeShard(m) {
-        if (!m) return;
-        if (m.parent) m.parent.remove(m);
-        else if (typeof scene !== 'undefined' && scene) scene.remove(m);
-        if (m.geometry && m.geometry !== sharedShardGeo) m.geometry.dispose();
-        if (m.material) m.material.dispose();
-    }
-
     function clearHitShards() {
         for (let i = hitShards.length - 1; i >= 0; i--) {
-            disposeShard(hitShards[i]);
+            releaseHitShard(hitShards[i]);
             hitShards.splice(i, 1);
         }
     }
@@ -427,7 +451,7 @@
             }
             m.userData.life -= 1;
             if (m.userData.life <= 0) {
-                disposeShard(m);
+                releaseHitShard(m);
                 hitShards.splice(i, 1);
                 continue;
             }
@@ -557,21 +581,19 @@
         ensureShardGeo();
         if (glowFlash) glowFlash.visible = false;
         if (glowBall) glowBall.visible = false;
-        let shardProto = null;
-        if (sharedShardGeo && typeof THREE !== 'undefined' && THREE.Mesh && THREE.MeshBasicMaterial) {
-            shardProto = new THREE.Mesh(sharedShardGeo, new THREE.MeshBasicMaterial({
-                color: 0x555555,
-                transparent: true,
-                opacity: 0.92,
-                depthTest: true,
-                depthWrite: false
-            }));
-            shardProto.visible = false;
+        const warmed = [];
+        const n = Math.max(3, Math.min(12, Number(getCfg().shardCount) || 7));
+        for (let i = 0; i < n; i++) {
+            const shard = acquireHitShard();
+            shard.visible = false;
+            shard.position.set(0, -9999, 0);
+            warmed.push(shard);
+            hitShardPool.push(shard);
         }
         return {
             textures: glowTex ? [glowTex] : [],
             meshes: [glowFlash, glowBall].filter(Boolean),
-            transientMeshes: shardProto ? [shardProto] : []
+            transientMeshes: warmed
         };
     }
 

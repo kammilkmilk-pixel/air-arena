@@ -258,5 +258,7 @@ function sparkVelocitiesOf(trigger) {
             if (carry && vels[i] && vels[i].add) vels[i].add(carry);
         }
     }
+    // Cache so subsequent playback frames do not re-seed / re-bias every tick.
+    trigger.velocities = vels;
     return vels;
 }

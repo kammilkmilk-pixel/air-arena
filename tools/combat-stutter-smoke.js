@@ -307,6 +307,8 @@ assert.ok(/warmup\s*\(/.test(groundExpSrc), 'ground-explosion-vfx exposes warmup
 
 const mslHitSrc = readRel('js/view/missile-hit-vfx.js');
 assert.ok(/sharedShardGeo/.test(mslHitSrc), 'missile-hit-vfx reuses shared unit BoxGeometry for shards');
+assert.ok(/hitShardPool/.test(mslHitSrc) && /acquireHitShard/.test(mslHitSrc),
+    'missile-hit-vfx pools shards instead of new Mesh+Material per hit');
 assert.ok(/warmup\s*\(/.test(mslHitSrc), 'missile-hit-vfx exposes warmup()');
 
 const dmgVfxSrc = readRel('js/view/damage-vfx.js');
@@ -335,6 +337,13 @@ assert.ok(/aircraftDebrisPool/.test(renderSrc) && /acquireAircraftDebrisMesh/.te
 assert.ok(/_mslTrailScratch/.test(renderSrc), 'render.js rebuilds missile trails with scratch vectors (no per-frame clone storm)');
 assert.ok(/Pre-build EVERY pylon flyingMesh/.test(renderSrc),
     'warmup pre-builds every pylon flyingMesh/trailMesh before first launch');
+assert.ok(/ageFrames < 0\) return/.test(renderSrc) && /_aaExpanded/.test(renderSrc),
+    'missile_hit expand is gated pre-impact and cached on the trigger');
+assert.ok(/_sparkRewindScratch/.test(renderSrc), 'spark rewind uses scratch vectors instead of per-frame clones');
+
+const helpersSrc = readRel('js/logic/combat-helpers.js');
+assert.ok(/trigger\.velocities\s*=\s*vels/.test(helpersSrc),
+    'sparkVelocitiesOf caches velocities on the trigger after first seed');
 
 const cfgSrc = readRel('js/core/config.js');
 assert.ok(/hideWakesInSplit:\s*false/.test(cfgSrc), 'config keeps MultiView condensation wakes visible by default');

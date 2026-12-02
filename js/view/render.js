@@ -379,6 +379,14 @@ const _mslTrailScratch = {
     leftP: new THREE.Vector3(),
     rightP: new THREE.Vector3()
 };
+const _sparkRewindScratch = {
+    p: new THREE.Vector3(),
+    v: new THREE.Vector3(),
+    wind: new THREE.Vector3(),
+    windDir: new THREE.Vector3(),
+    windAccel: new THREE.Vector3(),
+    unitZ: new THREE.Vector3(0, 0, 1)
+};
 
 // Each pool mesh needs its own geometry — shared UV buffers made every sprite show the same frame,
 // and default 0–1 UVs show the entire 3×3 explosion atlas (9 copies).
@@ -1713,13 +1721,20 @@ function renderCombatFrame(currentLog, animProgress) {
     function pushVfxTrigger(t, ageFrames) {
         if (!t) return;
         if (t.type === 'missile_hit') {
+            // Pre-impact frames used to call expand() every tick (flash/sparks/puffs alloc)
+            // then discard via ageFrames < 0 — that matched "卡頓在命中之前".
+            if (ageFrames < 0) return;
             if (typeof window !== 'undefined' && window.AirArenaMissileHit) {
                 if (typeof window.AirArenaMissileHit.noteHit === 'function') {
                     window.AirArenaMissileHit.noteHit(t, ageFrames);
                 }
-                const expanded = (typeof window.AirArenaMissileHit.expand === 'function')
-                    ? window.AirArenaMissileHit.expand(t)
-                    : [];
+                let expanded = t._aaExpanded;
+                if (!expanded) {
+                    expanded = (typeof window.AirArenaMissileHit.expand === 'function')
+                        ? window.AirArenaMissileHit.expand(t)
+                        : [];
+                    t._aaExpanded = expanded;
+                }
                 for (let i = 0; i < expanded.length; i++) {
                     vfxToRender.push({ trigger: expanded[i], ageFrames });
                 }
@@ -1769,35 +1784,39 @@ function renderCombatFrame(currentLog, animProgress) {
             const streakMul = Number(trigger.streak) > 0 ? Number(trigger.streak) : sparkStreakDefault;
             const gravMul = Number.isFinite(Number(trigger.gravity)) ? Number(trigger.gravity) : sparkGrav;
             const windMul = Number.isFinite(Number(trigger.windForce)) ? Number(trigger.windForce) : sparkWindForce;
-            const wind = (trigger.wind && trigger.wind.clone) ? trigger.wind.clone() : new THREE.Vector3();
+            const ss = _sparkRewindScratch;
+            if (trigger.wind) ss.wind.copy(trigger.wind);
+            else ss.wind.set(0, 0, 0);
             // Continuous wind pressure along trigger wind dir (or mild rearward fallback).
-            let windDir = wind.lengthSq() > 1e-8 ? wind.clone().normalize() : new THREE.Vector3(0, -0.15, -1).normalize();
-            const windAccel = windDir.multiplyScalar(windMul * 0.12);
+            if (ss.wind.lengthSq() > 1e-8) ss.windDir.copy(ss.wind).normalize();
+            else ss.windDir.set(0, -0.15, -1).normalize();
+            ss.windAccel.copy(ss.windDir).multiplyScalar(windMul * 0.12);
             const fountain = !!trigger.fountain;
             const vels = (typeof sparkVelocitiesOf === 'function')
                 ? sparkVelocitiesOf(trigger)
                 : (trigger.velocities || []);
             for (let i = 0; i < vels.length; i++) {
                 if (sparkIdx >= sparkStreakPool.length) break;
-                let p = trigger.pos.clone();
-                let v = vels[i].clone();
+                ss.p.copy(trigger.pos);
+                ss.v.copy(vels[i]);
                 for (let f = 0; f < ageFrames; f++) {
-                    v.multiplyScalar(sparkDrag);
-                    v.y -= gravMul;
+                    ss.v.multiplyScalar(sparkDrag);
+                    ss.v.y -= gravMul;
                     // Fountain: burst outward first, then ramp wind so sparks stream aft.
                     const windGate = fountain
                         ? Math.min(1, Math.max(0, (f - 2) / 6))
                         : 1;
-                    v.addScaledVector(windAccel, windGate);
-                    if (wind.lengthSq() > 1e-8) v.addScaledVector(wind, 1.15 * windGate);
-                    p.add(v);
+                    ss.v.addScaledVector(ss.windAccel, windGate);
+                    if (ss.wind.lengthSq() > 1e-8) ss.v.addScaledVector(ss.wind, 1.15 * windGate);
+                    ss.p.add(ss.v);
                 }
                 const mesh = sparkStreakPool[sparkIdx++];
-                mesh.position.copy(p);
-                const speed = v.length();
+                mesh.position.copy(ss.p);
+                const speed = ss.v.length();
                 const width = 1.35;
                 if (speed > 0.0005) {
-                    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v.clone().normalize());
+                    ss.windDir.copy(ss.v).normalize();
+                    mesh.quaternion.setFromUnitVectors(ss.unitZ, ss.windDir);
                     // Keep streak length formula unchanged; only widen the spark body.
                     const sLen = Math.min(1.15, 0.18 + speed * 9 * streakMul);
                     mesh.scale.set(width, width, sLen);
