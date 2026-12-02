@@ -15,6 +15,9 @@
         flyby_hero: '機側'
     };
     const PANE_CAM_AUTO_POOL = ['chase_cinematic', 'over_shoulder', 'flyby_hero'];
+    /** Random (auto) keeps one effective angle for this many combat turns. */
+    const PANE_CAM_AUTO_HOLD_MIN = 4;
+    const PANE_CAM_AUTO_HOLD_MAX = 7;
 
     const _paneFwd = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
     const _paneRight = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
@@ -45,6 +48,9 @@
         if (!st.viewPaneCamAutoPick || typeof st.viewPaneCamAutoPick !== 'object') {
             st.viewPaneCamAutoPick = Object.create(null);
         }
+        if (!st.viewPaneCamAutoHold || typeof st.viewPaneCamAutoHold !== 'object') {
+            st.viewPaneCamAutoHold = Object.create(null);
+        }
         return st;
     }
 
@@ -53,10 +59,36 @@
         return PANE_CAM_MODES.indexOf(m) >= 0 ? m : 'chase';
     }
 
+    function rollAutoHoldTurns() {
+        const span = PANE_CAM_AUTO_HOLD_MAX - PANE_CAM_AUTO_HOLD_MIN + 1;
+        return PANE_CAM_AUTO_HOLD_MIN + Math.floor(Math.random() * span);
+    }
+
+    function pickAutoPaneCam(prev) {
+        if (PANE_CAM_AUTO_POOL.length <= 1) return PANE_CAM_AUTO_POOL[0] || 'chase_cinematic';
+        let next = PANE_CAM_AUTO_POOL[Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)];
+        // Prefer a different angle when rotating after a hold.
+        if (prev && PANE_CAM_AUTO_POOL.indexOf(prev) >= 0 && PANE_CAM_AUTO_POOL.length > 1) {
+            let guard = 0;
+            while (next === prev && guard < 6) {
+                next = PANE_CAM_AUTO_POOL[Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)];
+                guard += 1;
+            }
+        }
+        return next;
+    }
+
     function getPaneCamMode(teamId) {
         const st = ensureState();
         if (!st || !teamId) return 'chase';
         return normalizePaneCamMode(st.viewPaneCamModes[teamId]);
+    }
+
+    function getPaneCamAutoHold(teamId) {
+        const st = ensureState();
+        if (!st || !teamId) return 0;
+        const n = Number(st.viewPaneCamAutoHold[teamId]);
+        return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
     }
 
     function setPaneCamMode(teamId, mode) {
@@ -65,9 +97,10 @@
         const next = normalizePaneCamMode(mode);
         st.viewPaneCamModes[teamId] = next;
         if (next === 'auto') {
-            st.viewPaneCamAutoPick[teamId] = PANE_CAM_AUTO_POOL[
-                Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)
-            ];
+            st.viewPaneCamAutoPick[teamId] = pickAutoPaneCam(st.viewPaneCamAutoPick[teamId]);
+            st.viewPaneCamAutoHold[teamId] = rollAutoHoldTurns();
+        } else {
+            delete st.viewPaneCamAutoHold[teamId];
         }
         syncOverlayLabels();
         syncCamControls(true);
@@ -88,25 +121,49 @@
         if (!st) return 'chase_cinematic';
         let pick = st.viewPaneCamAutoPick[teamId];
         if (PANE_CAM_AUTO_POOL.indexOf(pick) < 0) {
-            pick = PANE_CAM_AUTO_POOL[Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)];
+            pick = pickAutoPaneCam(null);
             st.viewPaneCamAutoPick[teamId] = pick;
+            if (!(Number(st.viewPaneCamAutoHold[teamId]) > 0)) {
+                st.viewPaneCamAutoHold[teamId] = rollAutoHoldTurns();
+            }
         }
         return pick;
     }
 
-    /** Re-roll auto picks (call when a new combat turn starts). */
+    /**
+     * Tick auto (random) pane cameras once per combat turn.
+     * Effective angle holds for 4–7 turns, then rotates.
+     */
     function rerollAutoPaneCameras() {
         const st = ensureState();
         if (!st) return;
         const ids = getOpenIds();
+        let changed = false;
         for (let i = 0; i < ids.length; i++) {
             const id = ids[i];
             if (getPaneCamMode(id) !== 'auto') continue;
-            st.viewPaneCamAutoPick[id] = PANE_CAM_AUTO_POOL[
-                Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)
-            ];
+            let hold = Number(st.viewPaneCamAutoHold[id]);
+            if (!Number.isFinite(hold) || hold <= 0) {
+                // First tick or missing hold: seed without forcing a new angle yet.
+                if (PANE_CAM_AUTO_POOL.indexOf(st.viewPaneCamAutoPick[id]) < 0) {
+                    st.viewPaneCamAutoPick[id] = pickAutoPaneCam(null);
+                    changed = true;
+                }
+                st.viewPaneCamAutoHold[id] = rollAutoHoldTurns();
+                continue;
+            }
+            hold -= 1;
+            if (hold <= 0) {
+                const prev = st.viewPaneCamAutoPick[id];
+                st.viewPaneCamAutoPick[id] = pickAutoPaneCam(prev);
+                st.viewPaneCamAutoHold[id] = rollAutoHoldTurns();
+                changed = true;
+            } else {
+                st.viewPaneCamAutoHold[id] = hold;
+            }
         }
-        syncCamControls(true);
+        if (changed) syncCamControls(true);
+        else syncCamControls(false);
     }
 
     function paneCamLabel(mode) {
@@ -1141,8 +1198,11 @@
         setPaneCamMode,
         cyclePaneCamMode,
         resolveEffectivePaneCamMode,
+        getPaneCamAutoHold,
         rerollAutoPaneCameras,
         paneCamModes: PANE_CAM_MODES.slice(),
+        paneCamAutoHoldMin: PANE_CAM_AUTO_HOLD_MIN,
+        paneCamAutoHoldMax: PANE_CAM_AUTO_HOLD_MAX,
         paneCamLabel,
         syncCamControls
     };
