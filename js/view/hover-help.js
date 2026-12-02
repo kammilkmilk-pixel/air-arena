@@ -25,7 +25,6 @@
         'btn-rep-play': '播放或暫停這一局的戰術重播。',
         'btn-rep-director': '重播時自動換焦點戰機和鏡頭。拖曳畫面會改回手動。',
         'btn-rep-angle': '循環重播鏡頭：自動、尾隨、越肩、纏鬥雙機、機側掠影、戰術全景。',
-        'multi-view-cam-picker-toggle': '顯示／選擇各分屏窗鏡頭：尾隨、電影尾隨、越肩、機側、隨機。',
         'btn-rep-exit': '離開重播，回到座艙規劃。',
         'replay-slider': '這一局的時間軸。拖曳可以跳到某個時刻。',
         'btn-ai-debug-export-all': '複製全部戰機的決策文字，並下載含飛行軌跡的 JSON。',

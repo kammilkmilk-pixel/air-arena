@@ -23,8 +23,10 @@
     const _paneAim = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
     const _paneAxis = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
     const _paneSide = (typeof THREE !== 'undefined') ? new THREE.Vector3() : null;
-    let _pickerOpen = false;
-    let _pickerBound = false;
+    /** Which pane's local cam menu is open (null = none). */
+    let _openPaneCamId = null;
+    let _camControlsBound = false;
+    let _camControlsSig = '';
 
     function state() {
         return (typeof GameContext !== 'undefined' && GameContext.state) ? GameContext.state : null;
@@ -68,7 +70,7 @@
             ];
         }
         syncOverlayLabels();
-        syncCamPicker();
+        syncCamControls(true);
         return next;
     }
 
@@ -104,12 +106,20 @@
                 Math.floor(Math.random() * PANE_CAM_AUTO_POOL.length)
             ];
         }
-        syncCamPicker();
+        syncCamControls(true);
     }
 
     function paneCamLabel(mode) {
         const m = normalizePaneCamMode(mode);
         return PANE_CAM_LABELS[m] || m;
+    }
+
+    function paneCamBtnText(teamId) {
+        const mode = getPaneCamMode(teamId);
+        if (mode === 'auto') {
+            return `鏡頭·${paneCamLabel(mode)}→${paneCamLabel(resolveEffectivePaneCamMode(teamId))}`;
+        }
+        return `鏡頭·${paneCamLabel(mode)}`;
     }
 
     function liveTeam(teamId) {
@@ -847,98 +857,128 @@
         if (radioHud) radioHud.classList.toggle('is-split-paned', !!split);
     }
 
-    function ensureCamPickerDom() {
-        let rootEl = document.getElementById('multi-view-cam-picker');
-        if (rootEl) return rootEl;
-        rootEl = document.createElement('div');
-        rootEl.id = 'multi-view-cam-picker';
-        rootEl.className = 'multi-view-cam-picker';
-        rootEl.innerHTML = [
-            '<button type="button" id="multi-view-cam-picker-toggle" class="multi-view-cam-picker-toggle"',
-            ' title="顯示／選擇各分屏鏡頭（尾隨、越肩、機側、隨機）">顯示／選擇</button>',
-            '<div id="multi-view-cam-picker-panel" class="multi-view-cam-picker-panel" hidden>',
-            '<div class="multi-view-cam-picker-title">分屏鏡頭</div>',
-            '<div id="multi-view-cam-picker-rows" class="multi-view-cam-picker-rows"></div>',
-            '</div>'
-        ].join('');
-        document.body.appendChild(rootEl);
-        if (!_pickerBound) {
-            _pickerBound = true;
+    function ensureCamControlsRoot() {
+        let rootEl = document.getElementById('multi-view-cam-controls');
+        if (!rootEl) {
+            rootEl = document.createElement('div');
+            rootEl.id = 'multi-view-cam-controls';
+            rootEl.className = 'multi-view-cam-controls';
+            document.body.appendChild(rootEl);
+        }
+        if (!_camControlsBound) {
+            _camControlsBound = true;
             rootEl.addEventListener('click', (ev) => {
                 const t = ev.target;
                 if (!t || !t.closest) return;
-                if (t.id === 'multi-view-cam-picker-toggle' || t.closest('#multi-view-cam-picker-toggle')) {
-                    _pickerOpen = !_pickerOpen;
-                    syncCamPicker();
+                const toggle = t.closest('[data-pane-cam-toggle]');
+                if (toggle) {
+                    const id = toggle.getAttribute('data-pane-cam-toggle');
+                    _openPaneCamId = (_openPaneCamId === id) ? null : id;
+                    syncCamControls(true);
                     ev.preventDefault();
-                    return;
-                }
-                const cycleBtn = t.closest('[data-pane-cam-cycle]');
-                if (cycleBtn) {
-                    const id = cycleBtn.getAttribute('data-pane-cam-cycle');
-                    if (id) cyclePaneCamMode(id);
-                    ev.preventDefault();
+                    ev.stopPropagation();
                     return;
                 }
                 const modeBtn = t.closest('[data-pane-cam-set]');
                 if (modeBtn) {
                     const id = modeBtn.getAttribute('data-pane-id');
                     const mode = modeBtn.getAttribute('data-pane-cam-set');
-                    if (id && mode) setPaneCamMode(id, mode);
+                    if (id && mode) {
+                        _openPaneCamId = id;
+                        setPaneCamMode(id, mode);
+                    }
                     ev.preventDefault();
+                    ev.stopPropagation();
                 }
             });
+            // Close open pane menu on outside click (capture so HUD clicks still work).
+            document.addEventListener('mousedown', (ev) => {
+                if (!_openPaneCamId) return;
+                const root = document.getElementById('multi-view-cam-controls');
+                if (root && root.contains(ev.target)) return;
+                _openPaneCamId = null;
+                syncCamControls(true);
+            }, true);
         }
         return rootEl;
     }
 
-    function syncCamPicker() {
-        const rootEl = ensureCamPickerDom();
-        const panel = document.getElementById('multi-view-cam-picker-panel');
-        const rows = document.getElementById('multi-view-cam-picker-rows');
-        const toggle = document.getElementById('multi-view-cam-picker-toggle');
+    function buildPaneCamMenuHtml(teamId) {
+        const mode = getPaneCamMode(teamId);
+        const chips = PANE_CAM_MODES.map((m) => {
+            const active = mode === m ? ' is-active' : '';
+            return `<button type="button" class="multi-view-cam-chip${active}" data-pane-id="${escHtml(teamId)}" data-pane-cam-set="${m}">${escHtml(paneCamLabel(m))}</button>`;
+        }).join('');
+        return [
+            `<div class="multi-view-cam-pane-menu" data-pane-cam-menu="${escHtml(teamId)}">`,
+            `<div class="multi-view-cam-pane-menu-title">顯示／選擇</div>`,
+            `<div class="multi-view-cam-chips">${chips}</div>`,
+            `</div>`
+        ].join('');
+    }
+
+    /**
+     * Per-pane BR camera button + local popover.
+     * Structure only rebuilds when pane set / open menu changes — never every frame —
+     * so chip clicks are not destroyed by the animate loop.
+     */
+    function syncCamControls(forceRebuild) {
+        const rootEl = ensureCamControlsRoot();
         const ids = displayPaneIds();
-        const split = ids.length > 1;
-        if (!split) {
-            _pickerOpen = false;
+        if (ids.length <= 1) {
+            _openPaneCamId = null;
+            _camControlsSig = '';
             rootEl.style.display = 'none';
-            if (panel) panel.hidden = true;
+            rootEl.innerHTML = '';
             return;
         }
-        const bounds = canvasBounds();
+        if (_openPaneCamId && ids.indexOf(_openPaneCamId) < 0) _openPaneCamId = null;
         rootEl.style.display = 'block';
-        rootEl.style.left = Math.round(bounds.left + bounds.width - 12) + 'px';
-        rootEl.style.top = Math.round(bounds.top + bounds.height - 12) + 'px';
-        if (toggle) {
-            toggle.setAttribute('aria-expanded', _pickerOpen ? 'true' : 'false');
-            toggle.classList.toggle('is-open', !!_pickerOpen);
-        }
-        if (!panel || !rows) return;
-        panel.hidden = !_pickerOpen;
-        if (!_pickerOpen) return;
-        rows.innerHTML = ids.map((id) => {
-            const mode = getPaneCamMode(id);
-            const effective = resolveEffectivePaneCamMode(id);
-            const seat = paneSeatLabel(id);
-            const faction = factionOf(id);
-            const modeChips = PANE_CAM_MODES.map((m) => {
-                const active = mode === m ? ' is-active' : '';
-                return `<button type="button" class="multi-view-cam-chip${active}" data-pane-id="${escHtml(id)}" data-pane-cam-set="${m}">${escHtml(paneCamLabel(m))}</button>`;
+        const bounds = canvasBounds();
+        const rects = layoutRectsForIds(ids, bounds.width, bounds.height);
+        const sig = ids.join('|') + '::' + (_openPaneCamId || '');
+        if (forceRebuild || sig !== _camControlsSig) {
+            _camControlsSig = sig;
+            rootEl.innerHTML = ids.map((id, i) => {
+                const r = rects[i];
+                if (!r) return '';
+                const faction = factionOf(id);
+                const open = _openPaneCamId === id;
+                const left = Math.round(bounds.left + r.x + r.width - 8);
+                const top = Math.round(bounds.top + r.y + r.height - 8);
+                const menu = open ? buildPaneCamMenuHtml(id) : '';
+                return [
+                    `<div class="multi-view-cam-pane faction-${faction}${open ? ' is-open' : ''}" data-pane-cam-wrap="${escHtml(id)}" style="left:${left}px;top:${top}px">`,
+                    menu,
+                    `<button type="button" class="multi-view-cam-pane-btn" data-pane-cam-toggle="${escHtml(id)}"`,
+                    ` title="顯示／選擇此分屏鏡頭" aria-expanded="${open ? 'true' : 'false'}">${escHtml(paneCamBtnText(id))}</button>`,
+                    `</div>`
+                ].join('');
             }).join('');
-            const effNote = (mode === 'auto')
-                ? `<span class="multi-view-cam-eff">→ ${escHtml(paneCamLabel(effective))}</span>`
-                : '';
-            return [
-                `<div class="multi-view-cam-row faction-${faction}">`,
-                `<div class="multi-view-cam-row-head">`,
-                `<span class="multi-view-cam-seat">${escHtml(seat)}</span>`,
-                `<button type="button" class="multi-view-cam-cycle" data-pane-cam-cycle="${escHtml(id)}" title="循環切換鏡頭">↻ ${escHtml(paneCamLabel(mode))}</button>`,
-                effNote,
-                `</div>`,
-                `<div class="multi-view-cam-chips">${modeChips}</div>`,
-                `</div>`
-            ].join('');
-        }).join('');
+            return;
+        }
+        // Soft update: positions + labels + chip active state (no DOM destroy).
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i];
+            const r = rects[i];
+            if (!r) continue;
+            const wrap = rootEl.querySelector(`[data-pane-cam-wrap="${id}"]`);
+            if (!wrap) continue;
+            wrap.style.left = Math.round(bounds.left + r.x + r.width - 8) + 'px';
+            wrap.style.top = Math.round(bounds.top + r.y + r.height - 8) + 'px';
+            const btn = wrap.querySelector('.multi-view-cam-pane-btn');
+            if (btn) {
+                const nextText = paneCamBtnText(id);
+                if (btn.textContent !== nextText) btn.textContent = nextText;
+            }
+            const mode = getPaneCamMode(id);
+            const chips = wrap.querySelectorAll('[data-pane-cam-set]');
+            for (let c = 0; c < chips.length; c++) {
+                const chip = chips[c];
+                const m = chip.getAttribute('data-pane-cam-set');
+                chip.classList.toggle('is-active', m === mode);
+            }
+        }
     }
 
     function syncOverlayLabels() {
@@ -951,7 +991,7 @@
         }
         const ids = displayPaneIds();
         setSplitRadioHud(ids.length > 1);
-        syncCamPicker();
+        syncCamControls(false);
         if (ids.length <= 1) {
             rootEl.innerHTML = '';
             rootEl.style.display = 'none';
@@ -980,13 +1020,7 @@
             const sub = line
                 ? `<div class="multi-view-sub is-live">${escHtml(line)}</div>`
                 : '';
-            const mode = getPaneCamMode(id);
-            const effective = resolveEffectivePaneCamMode(id);
-            const camText = mode === 'auto'
-                ? `鏡頭·${paneCamLabel(mode)}→${paneCamLabel(effective)}`
-                : `鏡頭·${paneCamLabel(mode)}`;
-            const camTag = `<div class="multi-view-cam-tag">${escHtml(camText)}</div>`;
-            return `<div class="multi-view-pane-chrome faction-${faction}${active ? ' is-active' : ''}${line ? ' is-live' : ''}" style="left:${left}px;top:${top}px"><div class="multi-view-radio">${bust}${sub}</div><div class="multi-view-label-col"><div class="multi-view-label">${escHtml(tag)}</div>${camTag}</div></div>`;
+            return `<div class="multi-view-pane-chrome faction-${faction}${active ? ' is-active' : ''}${line ? ' is-live' : ''}" style="left:${left}px;top:${top}px"><div class="multi-view-radio">${bust}${sub}</div><div class="multi-view-label">${escHtml(tag)}</div></div>`;
         }).join('');
     }
 
@@ -1110,6 +1144,6 @@
         rerollAutoPaneCameras,
         paneCamModes: PANE_CAM_MODES.slice(),
         paneCamLabel,
-        syncCamPicker
+        syncCamControls
     };
 })(window);
