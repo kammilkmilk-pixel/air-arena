@@ -1189,7 +1189,7 @@ html.startup-lock body {
     left: 50%;
     top: 55%;
     bottom: auto;
-    width: 700px;
+    width: 600px;
     transform: translate(-50%, -50%);
     pointer-events: none;
     display: flex;
@@ -1200,8 +1200,8 @@ html.startup-lock body {
 }
 #ops-radial-ring {
     position: relative;
-    width: 700px;
-    height: 700px;
+    width: 600px;
+    height: 600px;
     /* Hollow center must not steal hits from ghost-steer / 3D behind it */
     pointer-events: none;
 }
@@ -1267,7 +1267,7 @@ html.startup-lock body {
     fill: rgba(74, 163, 255, 0.28);
     stroke: rgba(74, 163, 255, 0.85);
 }
-/* Horizontal bottom chord of center disc = OK (HP r=220 on 700px ring) */
+/* Horizontal bottom chord of center disc = OK (HP r=220 on 600px ring) */
 .ops-radial-ok {
     position: absolute;
     left: 50%;
@@ -1552,8 +1552,8 @@ html.startup-lock body {
 }
 @media (max-width: 720px) {
     .ops-panel-toggle { bottom: 168px !important; }
-    #ops-radial-anchor { width: min(92vw, 520px); }
-    #ops-radial-ring { width: min(92vw, 520px); height: min(92vw, 520px); }
+    #ops-radial-anchor { width: min(92vw, 446px); }
+    #ops-radial-ring { width: min(92vw, 446px); height: min(92vw, 446px); }
     #ops-tactical-strip {
         width: min(200px, 62%);
         top: 70.6%;

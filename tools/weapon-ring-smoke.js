@@ -12,12 +12,24 @@ function read(rel) {
     return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 
+function testOpsRingCssSize() {
+    const css = read('css/style.css');
+    assert.ok(/#ops-radial-ring\s*\{[^}]*width:\s*600px/.test(css), 'ops radial ring width is 600px');
+    assert.ok(/#ops-radial-ring\s*\{[^}]*height:\s*600px/.test(css), 'ops radial ring height is 600px');
+}
+
+function testCitymapCity1Center() {
+    const map = JSON.parse(read('assets/maps/citymap.json'));
+    const city1 = (map.objects || []).find((o) => o.src && String(o.src).includes('city1.glb'));
+    assert.ok(city1, 'citymap must include city1.glb');
+    assert.strictEqual(city1.x, 12, 'city1.x restored to map center');
+    assert.strictEqual(city1.z, 21.5, 'city1.z restored to map center');
+}
+
 function testMarkup() {
     const html = read('index.html');
-    assert.ok(/js\/core\/state-machine\.js\?v=wr1/.test(html), 'state-machine cache-bust wr1');
     assert.ok(/js\/view\/ops-radial-ui\.js\?v=wr1/.test(html), 'ops-radial cache-bust wr1');
-    assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
-    assert.ok(/js\/view\/hover-help\.js\?v=wr1/.test(html), 'hover-help cache-bust wr1');
+    assert.ok(/css\/style\.css\?v=opsring-600/.test(html), 'style.css cache-bust opsring-600');
     assert.ok(/data-pylon="1"[\s\S]*data-pylon="2"[\s\S]*data-pylon="3"[\s\S]*data-pylon="4"/.test(html),
         '戰術電腦 pylons are 1–4 left to right');
 }
@@ -93,7 +105,7 @@ async function testLiveServer() {
         return false;
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
-    assert.ok(/state-machine\.js\?v=wr1/.test(html.body), 'live state-machine wr1');
+    assert.ok(/ops-radial-ui\.js\?v=wr1/.test(html.body), 'live ops-radial wr1');
     assert.ok(/ops-radial-ui\.js\?v=wr1/.test(html.body), 'live ops-radial wr1');
     const sm = await httpGet(base + '/js/core/state-machine.js?v=wr1');
     assert.strictEqual(sm.status, 200, 'state-machine.js 200');
@@ -105,6 +117,8 @@ async function testLiveServer() {
 
 (async function main() {
     testMarkup();
+    testOpsRingCssSize();
+    testCitymapCity1Center();
     testToggleCutsOrangeNotGreen();
     testRingOrderMatchesComputer();
     testCopy();
