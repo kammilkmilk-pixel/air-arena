@@ -81,6 +81,19 @@ function testChallenges() {
     assert.ok(ch.list().some((c) => c.id === 'lab'), '測試 challenge is not dropped from the catalog');
 }
 
+function testCoopWiring() {
+    const html = read('index.html');
+    const ui = read('js/view/ui.js');
+    const ha = read('js/core/host-authority.js');
+    const ctx = read('js/core/context.js');
+    assert.ok(/id="catalog-coop-layout-section"/.test(html), 'co-op layout section');
+    assert.ok(/data-coop-layout="wing"/.test(html) && /data-coop-layout="duo"/.test(html), 'co-op layouts');
+    assert.ok(/function uiMirrorCoopDuoAiLoadout/.test(ui), 'duo AI mirror helper');
+    assert.ok(/function applyCoopNetplaySeats/.test(ha), 'co-op netplay seat map');
+    assert.ok(/base\.coop =/.test(ctx), 'matchConfig.coop persisted');
+    assert.ok(/cfg && cfg\.coop && cfg\.coopLayout === 'duo'/.test(ctx), 'duo hostile/ally rules');
+}
+
 function testUiAndCss() {
     const ui = read('js/view/ui.js');
     const css = read('css/style.css');
@@ -144,6 +157,7 @@ async function testLiveServer() {
     testMarkup();
     testLocale();
     testChallenges();
+    testCoopWiring();
     testUiAndCss();
     const live = await testLiveServer();
     console.log('catalog-modes-smoke: PASS' + (live ? ' (live :8080)' : ' (files only)'));
