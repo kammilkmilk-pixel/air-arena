@@ -1260,6 +1260,9 @@ function animate() {
         if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
         if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
         if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
+        if (window.AirArenaLayeredClouds && typeof window.AirArenaLayeredClouds.update === 'function') {
+            window.AirArenaLayeredClouds.update(now, camera);
+        }
         if (typeof window.uiRefreshSeatVitals === 'function') window.uiRefreshSeatVitals();
         if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function' && camera) {
             const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
@@ -1371,6 +1374,9 @@ function animate() {
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
     if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
     if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
+    if (window.AirArenaLayeredClouds && typeof window.AirArenaLayeredClouds.update === 'function') {
+        window.AirArenaLayeredClouds.update(now, camera);
+    }
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.render === 'function') {
         window.AirArenaMultiView.pruneDestroyed();
         window.AirArenaMultiView.render(scene, renderer);
@@ -1436,6 +1442,9 @@ function refreshReplayDirectorFrame(opts) {
     if (typeof window.updateStallVfx === 'function') window.updateStallVfx();
     if (typeof window.updateDamageVfx === 'function') window.updateDamageVfx();
     if (typeof window.updateMissileHitVfx === 'function') window.updateMissileHitVfx();
+    if (window.AirArenaLayeredClouds && typeof window.AirArenaLayeredClouds.update === 'function') {
+        window.AirArenaLayeredClouds.update(performance.now(), camera);
+    }
     if (typeof renderer !== 'undefined' && renderer && typeof scene !== 'undefined' && typeof camera !== 'undefined') {
         if (window.AirArenaMultiView && typeof AirArenaMultiView.applyCameraShake === 'function') {
             const sid = (GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';

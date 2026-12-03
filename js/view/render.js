@@ -2848,6 +2848,9 @@ function warmupCombatVfxAndShaders() {
         if (window.AirArenaStallVfx && typeof window.AirArenaStallVfx.warmup === 'function') {
             collectWarmup(window.AirArenaStallVfx.warmup(teamIds));
         }
+        if (window.AirArenaLayeredClouds && typeof window.AirArenaLayeredClouds.warmup === 'function') {
+            collectWarmup(window.AirArenaLayeredClouds.warmup());
+        }
     } catch (e) {
         if (CONFIG && CONFIG.debug) console.warn('[Warmup] VFX pool warmup error:', e);
     }

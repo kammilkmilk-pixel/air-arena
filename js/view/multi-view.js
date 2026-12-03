@@ -215,14 +215,24 @@
         return (st.viewPaneIdsSaved || []).filter((id) => !!liveTeam(id));
     }
 
+    function maxAllowedPanes() {
+        if (root.AirArenaLayeredClouds
+            && typeof root.AirArenaLayeredClouds.shouldDisableSplit === 'function'
+            && root.AirArenaLayeredClouds.shouldDisableSplit()) {
+            return 1;
+        }
+        return MAX_PANES;
+    }
+
     function setSavedIds(ids) {
         const st = ensureState();
         if (!st) return [];
+        const cap = maxAllowedPanes();
         const next = [];
         const seen = Object.create(null);
         (ids || []).forEach((id) => {
             if (!id || seen[id] || !liveTeam(id)) return;
-            if (next.length >= MAX_PANES) return;
+            if (next.length >= cap) return;
             seen[id] = 1;
             next.push(id);
         });
@@ -350,7 +360,10 @@
     function getOrCreateCamera(teamId) {
         if (typeof THREE === 'undefined') return null;
         if (camerasByTeam[teamId]) return camerasByTeam[teamId];
-        const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+        const farPlane = (root.AirArenaLayeredClouds
+            && typeof root.AirArenaLayeredClouds.isEnabled === 'function'
+            && root.AirArenaLayeredClouds.isEnabled()) ? 2500 : 1000;
+        const cam = new THREE.PerspectiveCamera(60, 1, 0.1, farPlane);
         cam.position.set(10, 28.5, -40);
         camerasByTeam[teamId] = cam;
         return cam;
@@ -359,11 +372,12 @@
     function setOpenIds(ids) {
         const st = ensureState();
         if (!st) return [];
+        const cap = maxAllowedPanes();
         const next = [];
         const seen = Object.create(null);
         (ids || []).forEach((id) => {
             if (!id || seen[id] || !liveTeam(id)) return;
-            if (next.length >= MAX_PANES) return;
+            if (next.length >= cap) return;
             seen[id] = 1;
             next.push(id);
         });
@@ -373,6 +387,12 @@
 
     function open(teamId) {
         if (!liveTeam(teamId)) return getOpenIds();
+        if (maxAllowedPanes() <= 1) {
+            setOpenIds([teamId]);
+            setSavedIds([teamId]);
+            applySplitOverlayPolicy();
+            return getOpenIds();
+        }
         // Human planning: selecting a seat focuses that chase only (split remembered separately).
         if (shouldHoldSplitForHuman()) {
             setOpenIds([teamId]);
@@ -497,6 +517,12 @@
      */
     function toggleFromSeatButton(teamId) {
         if (!liveTeam(teamId)) return { opened: false, ids: getOpenIds(), saved: getSavedIds() };
+        if (maxAllowedPanes() <= 1) {
+            setOpenIds([teamId]);
+            setSavedIds([teamId]);
+            if (typeof selectTeam === 'function') selectTeam(teamId);
+            return { opened: true, ids: getOpenIds(), saved: getSavedIds(), splitDisabledByClouds: true };
+        }
         const activeId = GameContext.getActiveTeamId && GameContext.getActiveTeamId();
 
         if (shouldHoldSplitForHuman()) {
@@ -829,11 +855,17 @@
                 cam.updateProjectionMatrix();
                 syncCameraToTeam(cam, only);
                 applyCameraShake(cam, only);
+                if (root.AirArenaLayeredClouds && typeof root.AirArenaLayeredClouds.onPaneRender === 'function') {
+                    root.AirArenaLayeredClouds.onPaneRender(0, 1, cam);
+                }
                 renderer.render(scene, cam);
             } else {
                 camera.aspect = width / Math.max(1, height);
                 camera.updateProjectionMatrix();
                 applyCameraShake(camera, only);
+                if (root.AirArenaLayeredClouds && typeof root.AirArenaLayeredClouds.onPaneRender === 'function') {
+                    root.AirArenaLayeredClouds.onPaneRender(0, 1, camera);
+                }
                 renderer.render(scene, camera);
             }
             syncStallOverlays();
@@ -865,11 +897,17 @@
                     scene.autoUpdate = false;
                     if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
                 }
+                if (root.AirArenaLayeredClouds && typeof root.AirArenaLayeredClouds.onPaneRender === 'function') {
+                    root.AirArenaLayeredClouds.onPaneRender(i, ids.length, cam);
+                }
                 renderer.setViewport(r.x, gy, r.width, r.height);
                 renderer.setScissor(r.x, gy, r.width, r.height);
                 renderer.render(scene, cam);
             }
         } finally {
+            if (root.AirArenaLayeredClouds && typeof root.AirArenaLayeredClouds.onPaneRenderEnd === 'function') {
+                root.AirArenaLayeredClouds.onPaneRenderEnd();
+            }
             scene.autoUpdate = prevSceneAutoUpdate;
             if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
             renderer.setScissorTest(false);
@@ -1177,6 +1215,7 @@
     root.triggerViewCameraShake = triggerViewCameraShake;
 
     root.AirArenaMultiView = {
+        maxAllowedPanes,
         getOpenIds,
         getSavedIds,
         isSplit,
