@@ -141,10 +141,10 @@
         if (el.classList.contains('seat-bar-hp')) return '生命值。綠條愈滿，機體愈完整。';
         if (el.classList.contains('seat-bar-ap')) return '空速條。愈滿飛得愈快。';
         if (el.classList.contains('seat-pylons') || el.classList.contains('seat-pylon-slot')) {
-            return '掛架。灰是待命，黃是通電中，綠是可以發射，暗掉表示已經打空。';
+            return loc('help.pylonStates', BY_ID['seat-pylons'] || '掛架。灰是待命，黃是通電中，綠是可以發射，暗掉表示已經打空。');
         }
         if (el.classList.contains('pylon-switch-wrapper') || el.classList.contains('pylon-stick')) {
-            return '點這個掛架開始通電。橙色是通電中，再點可斷電。綠色已通電後不可斷電。';
+            return loc('help.pylonClick', BY_ID['pylon-stick'] || '點這個掛架開始通電。橙色是通電中，再點可斷電。綠色已通電後不可斷電。');
         }
         if (el.classList.contains('digital-val')) {
             return el.querySelector('#hud-val-heat, #ops-val-heat')
@@ -222,7 +222,7 @@
         const ops = el.getAttribute('data-ops');
         let base = explicit
             || (el.id && BY_ID[el.id])
-            || (ops && (BY_OPS[ops] || (ops.indexOf('pylon-') === 0 ? '這個掛架。橙色通電中再點可斷電；綠色已通電不可斷電。' : '')))
+            || (ops && (BY_OPS[ops] || (ops.indexOf('pylon-') === 0 ? loc('help.pylonRing', '這個掛架。橙色通電中再點可斷電；綠色已通電不可斷電。') : '')))
             || byClass(el)
             || el.getAttribute('title')
             || el.getAttribute('aria-label')

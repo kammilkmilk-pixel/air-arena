@@ -95,6 +95,8 @@ assert.ok(/function makeTrailSoftMap/.test(rocketSrc), 'shared trail-feather map
 assert.ok(/tailFade/.test(rocketSrc), 'trail tail feathers out (not uniform)');
 assert.ok(/tailFeather/.test(rocketSrc), 'trail rebuilds with tail feather map');
 const renderSrc = fs.readFileSync(path.join(__dirname, '../js/view/render.js'), 'utf8');
+assert.ok(!/mBody\.scale\.set\(2\.5, 2\.5, 2\.5\)/.test(renderSrc), 'FOX in-flight must not scale.set overwrite');
+assert.ok(/applyWeaponFlightVisualScale\(mBody/.test(renderSrc), 'FOX in-flight uses flight scale helper');
 assert.ok(/makeTrailSoftMap\(\{ rgbFromAlpha: true \}\)/.test(renderSrc), 'FOX-1/FOX-2 trails use the same tail-feather map');
 assert.ok(/userData\.tailFeather = true/.test(renderSrc), 'FOX trail meshes rebuild with tail feather');
 assert.ok(!/createLinearGradient\(0, 0, 128, 0\)/.test(renderSrc), 'FOX trail must not use the old hard ribbon gradient');

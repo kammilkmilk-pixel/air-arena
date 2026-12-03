@@ -265,7 +265,11 @@ function updateLcosWeaponTag(team, opts = {}) {
             && !(typeof GameContext !== 'undefined' && (GameContext.isAnimating() || GameContext.isReplayMode()));
         nameEl.classList.toggle('is-clickable', canClick);
         if (canClick) nameEl.title = '點擊切換 VT 對空／IMPACT 對地引信';
-        else if (wpn === 'gun') nameEl.title = '機砲準星，不是搖桿';
+        else if (wpn === 'gun') {
+            nameEl.title = (typeof AirArenaLocale !== 'undefined' && AirArenaLocale.t)
+                ? AirArenaLocale.t('hud.gunTooltip')
+                : '機砲準星，不是搖桿';
+        }
         else nameEl.removeAttribute('title');
     }
     if (stEl) stEl.textContent = status;

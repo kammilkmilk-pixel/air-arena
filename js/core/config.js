@@ -62,6 +62,15 @@ const CONFIG = {
         }
     },
 
+   /** Seat-select chase, combat chase framing, afterburner plume radius (game.js). */
+    visual: {
+        afterburnerRadiusScale: 0.5,
+        openingChaseDist: 4,
+        openingChaseFrameDown: 0.12,
+        combatChaseFollowDist: 8,
+        combatChaseFollowFrameDown: 0.10
+    },
+
     aircrafts: {
         'mig21': {
             id: 'mig21',
@@ -178,7 +187,12 @@ const CONFIG = {
                 rotX: Math.PI / 2,
                 rotY: 0,
                 rotZ: 0
-            }
+            },
+            /**
+             * In-flight mesh uniform scale (world meters). Applied via multiplyScalar against
+             * prepareStoreMeshBase output — not scale.set, so GLB native size changes stay stable.
+             */
+            flightWorldUniformScale: 2.5
         },
         'fox1': {
             id: 'fox1',

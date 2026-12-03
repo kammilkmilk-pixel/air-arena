@@ -19,6 +19,11 @@ function testQrAsset() {
     assert.ok(fs.statSync(abs).size > 100, QR_REL + ' is a real image');
 }
 
+function testPackageDescription() {
+    const pkg = JSON.parse(read('package.json'));
+    assert.ok(/ACTIVE THEATER/.test(pkg.description), 'package.json description matches product');
+}
+
 function testMarkup() {
     const html = read('index.html');
     assert.ok(/<title>ACTIVE THEATER<\/title>/.test(html), 'document title is ACTIVE THEATER');
@@ -33,19 +38,19 @@ function testMarkup() {
     const enterAt = html.indexOf('id="btn-boot-enter"');
     const catalogAt = html.indexOf('id="match-setup-title"');
     assert.ok(titleAt > 0 && /ACTIVE<br>\s*THEATER/.test(html.slice(titleAt)), 'ACTIVE THEATER splash title');
-    assert.ok(subAt > titleAt && html.indexOf('戰術空域', subAt) > 0, '戰術空域 under English title');
+    assert.ok(subAt > titleAt && /data-i18n="boot\.subtitle"/.test(html.slice(subAt, subAt + 120)),
+        'boot subtitle uses i18n under English title');
     assert.ok(qrAt > subAt, 'QR sits below the two-line title');
     assert.ok(langAt > qrAt, 'language control sits below QR');
     assert.ok(enterAt > langAt, 'Enter sits below language');
     assert.ok(catalogAt > enterAt, '目錄 catalog is after Enter');
     assert.ok(/assets\/interface\/qr-code\.png\?v=boot2/.test(html), 'QR src is qr-code.png with cache-bust');
     assert.ok(/data-lang="zh"/.test(html) && /data-lang="en"/.test(html), '中 / 英 language buttons');
-    assert.ok(/css\/style\.css\?v=bootg3/.test(html), 'style cache-bust bootg3');
+    assert.ok(/href="css\/style\.css\?v=/.test(html), 'stylesheet has cache-bust');
     assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
     assert.ok(/boot-title-en is-cyan/.test(html) && /boot-title-en is-red/.test(html),
         'boot ACTIVE THEATER has cyan/red glitch layers');
-    assert.ok(/js\/core\/locale\.js\?v=help1/.test(html), 'locale cache-bust help1');
-    assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
+    assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
 }
 
 function testLocaleModule() {
@@ -61,10 +66,12 @@ function testLocaleModule() {
     assert.strictEqual(locale.STORAGE_KEY, 'airArenaLocale');
     assert.strictEqual(locale.get(), 'zh', 'default locale is zh');
     assert.strictEqual(locale.t('boot.enter'), '進入');
+    assert.strictEqual(locale.t('boot.subtitle'), '戰術空域');
     locale.set('en');
     assert.strictEqual(locale.get(), 'en');
     assert.strictEqual(store.airArenaLocale, 'en', 'persists en in localStorage');
     assert.strictEqual(locale.t('boot.enter'), 'ENTER');
+    assert.strictEqual(locale.t('boot.subtitle'), 'Tactical Airspace');
     assert.strictEqual(locale.t('catalog.title'), 'CATALOG');
     locale.set('zh');
     assert.strictEqual(store.airArenaLocale, 'zh');
@@ -133,7 +140,7 @@ async function testLiveServer() {
     assert.ok(/<title>ACTIVE THEATER<\/title>/.test(html.body), 'live title ACTIVE THEATER');
     assert.ok(/id="boot-qr"/.test(html.body), 'live boot QR');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live Enter');
-    assert.ok(/js\/core\/locale\.js\?v=help1/.test(html.body), 'live locale cache-bust');
+    assert.ok(/js\/core\/locale\.js\?v=help2/.test(html.body), 'live locale cache-bust');
     assert.ok(/boot-title-en/.test(html.body) && /戰術空域/.test(html.body), 'live splash has two-line title');
     assert.ok(/class="is-boot"/.test(html.body), 'live starts on boot splash');
 
@@ -141,12 +148,12 @@ async function testLiveServer() {
     assert.strictEqual(qr.status, 200, 'live QR image 200');
     assert.ok(qr.buf.length > 100, 'live QR has bytes');
 
-    const locale = await httpGet(base + '/js/core/locale.js?v=help1');
+    const locale = await httpGet(base + '/js/core/locale.js?v=help2');
     assert.strictEqual(locale.status, 200, 'locale.js 200');
     assert.ok(/airArenaLocale/.test(locale.body), 'live locale storage key');
     assert.ok(/ACTIVE THEATER/.test(locale.body), 'live locale product title');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=wr1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=wr2');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiShowBootSplash/.test(ui.body), 'live ui serves boot splash');
     assert.ok(!/setTimeout\(\s*\(\)\s*=>\s*\{\s*uiShowMatchSetup\(\);\s*\},\s*1000\)/.test(ui.body),
@@ -156,6 +163,7 @@ async function testLiveServer() {
 
 (async function main() {
     testQrAsset();
+    testPackageDescription();
     testMarkup();
     testLocaleModule();
     testUiGating();

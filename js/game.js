@@ -27,7 +27,9 @@ function createExhaust() {
     const outerMat = new THREE.MeshBasicMaterial({ map: outerTex, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
     
     const flameLength = 2.0;
-    const flameRadiusScale = 0.5;
+    const flameRadiusScale = (typeof CONFIG !== 'undefined' && CONFIG.visual
+        && Number.isFinite(Number(CONFIG.visual.afterburnerRadiusScale)))
+        ? Number(CONFIG.visual.afterburnerRadiusScale) : 0.5;
     const geoOuter = new THREE.CylinderGeometry(0.12 * flameRadiusScale, 0.05 * flameRadiusScale, flameLength, 16, 32, true);
     const geoInner = new THREE.CylinderGeometry(0.06 * flameRadiusScale, 0.02 * flameRadiusScale, flameLength, 16, 32, true);
     
@@ -213,6 +215,41 @@ function prepareStoreMeshBase(gltf, weaponId, fallbackScale, fallbackRotX) {
     return m;
 }
 
+/**
+ * In-flight weapon body scale: multiply prepared store scale (never overwrite with scale.set).
+ * flightWorldUniformScale → target uniform world scale; flightBodyScale → relative multiply (rocket).
+ */
+function applyWeaponFlightVisualScale(body, weaponId) {
+    if (!body || !body.scale) return;
+    let cfg = {};
+    if (typeof CONFIG !== 'undefined' && CONFIG.weapons) {
+        if (weaponId === 'rocket' && CONFIG.weapons.rocket) cfg = CONFIG.weapons.rocket;
+        else if ((weaponId === 'fox1' || weaponId === 'fox2') && typeof CONFIG.getMissileConfig === 'function') {
+            cfg = CONFIG.getMissileConfig(weaponId);
+        } else if (CONFIG.weapons[weaponId]) cfg = CONFIG.weapons[weaponId];
+    }
+    const uniformTarget = Number(cfg.flightWorldUniformScale);
+    if (Number.isFinite(uniformTarget) && uniformTarget > 0) {
+        const s0 = body.scale.x;
+        if (s0 > 1e-9) body.scale.multiplyScalar(uniformTarget / s0);
+        else body.scale.set(uniformTarget, uniformTarget, uniformTarget);
+        return;
+    }
+    const mult = Number(cfg.flightBodyScale);
+    if (Number.isFinite(mult) && mult > 0) body.scale.multiplyScalar(mult);
+}
+window.applyWeaponFlightVisualScale = applyWeaponFlightVisualScale;
+
+function readVisualCameraCfg() {
+    const v = (typeof CONFIG !== 'undefined' && CONFIG.visual) ? CONFIG.visual : {};
+    return {
+        openingDist: Number.isFinite(Number(v.openingChaseDist)) ? Number(v.openingChaseDist) : 4,
+        openingFrameDown: Number.isFinite(Number(v.openingChaseFrameDown)) ? Number(v.openingChaseFrameDown) : 0.12,
+        followDist: Number.isFinite(Number(v.combatChaseFollowDist)) ? Number(v.combatChaseFollowDist) : 8,
+        followFrameDown: Number.isFinite(Number(v.combatChaseFollowFrameDown)) ? Number(v.combatChaseFollowFrameDown) : 0.10
+    };
+}
+
 async function bootGame() {
     try {
         const modelPaths = CONFIG.assets.models;
@@ -253,8 +290,7 @@ async function bootGame() {
         }
 
         bombMeshBase = prepareStoreMeshBase(bombGltf, 'bomb', 0.28, 0);
-        // ATAroocket.glb is edited from FOX-2; reuse FOX-2 store scale/rot/offset.
-        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'fox2', MISSILE_SCALE, MISSILE_ROT_X);
+        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'rocket', 0.18, 0);
         if (!bombMeshBase) console.warn('⚠ bomb.glb missing — ground-store preview skips bomb mesh');
         if (!rocketMeshBase) console.warn('⚠ ATAroocket.glb missing — rocket visual skips mesh');
         if (typeof refreshStorePylonMeshes === 'function') refreshStorePylonMeshes();
@@ -326,14 +362,6 @@ function zoomToAircraft(teamId) {
     requestAnimationFrame(doLerp);
 }
 
-/** Opening / seat-select chase distance from selected aircraft (meters). */
-const CHASE_CAM_DIST = 4;
-/** Combat / lock / multi-view chase; replay director does not use these. */
-const CHASE_CAM_FOLLOW_DIST = 8;
-/** Opening no-lock: raise look-at so the jet sits this fraction of view height lower. */
-const CHASE_CAM_FRAME_DOWN = 0.12;
-/** Existing combat no-lock framing (unchanged). */
-const CHASE_CAM_FOLLOW_FRAME_DOWN = 0.10;
 const _chaseAway = new THREE.Vector3();
 const _chaseLosDir = new THREE.Vector3();
 const _chaseFwd = new THREE.Vector3();
@@ -443,7 +471,8 @@ function resolveChaseLookTeam(host) {
  */
 function getAircraftChaseCamPose(host, lookTeam, opts) {
     const opening = !!(opts && opts.opening);
-    const dist = opening ? CHASE_CAM_DIST : CHASE_CAM_FOLLOW_DIST;
+    const camCfg = readVisualCameraCfg();
+    const dist = opening ? camCfg.openingDist : camCfg.followDist;
     const hostPos = host.wrapper.position;
     const quat = host.wrapper.quaternion;
     let targetPos;
@@ -466,7 +495,7 @@ function getAircraftChaseCamPose(host, lookTeam, opts) {
     const camPos = hostPos.clone().addScaledVector(_chaseAway, dist);
     // Raise look-at so the jet sits lower on screen. Not a new camera angle.
     if (!lookTeam) {
-        const frameDown = opening ? CHASE_CAM_FRAME_DOWN : CHASE_CAM_FOLLOW_FRAME_DOWN;
+        const frameDown = opening ? camCfg.openingFrameDown : camCfg.followFrameDown;
         const fovDeg = (typeof camera !== 'undefined' && Number.isFinite(camera.fov)) ? camera.fov : 60;
         const viewHalfH = dist * Math.tan((fovDeg * Math.PI / 180) * 0.5);
         targetPos.y += viewHalfH * 2 * frameDown;

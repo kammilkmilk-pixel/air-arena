@@ -16,8 +16,7 @@ function testMarkup() {
     const html = read('index.html');
     assert.ok(!/id="ghost-steer-role"/.test(html), 'on-stick 搖桿 label element is gone');
     assert.ok(!/>搖桿</.test(html), 'no 搖桿 text painted on the stick');
-    assert.ok(/js\/view\/hover-help\.js\?v=wr1/.test(html), 'hover-help cache-bust wr1');
-    assert.ok(/css\/style\.css\?v=bootg3/.test(html), 'style cache-bust bootg3');
+    assert.ok(/js\/view\/hover-help\.js\?v=help2/.test(html), 'hover-help cache-bust help2');
 }
 
 function testHoverHelp() {
@@ -28,6 +27,7 @@ function testHoverHelp() {
     assert.ok(/#ghost-grab-hit/.test(src), 'center stick grab is a hover target');
     assert.ok(/help\.ghostSteer/.test(src), 'center stick usage string');
     assert.ok(/help\.joystickZone/.test(src), 'cockpit stick usage string');
+    assert.ok(/help\.pylonClick/.test(src), 'pylon hover uses locale');
     assert.ok(!/座艙底部的搖桿/.test(src), 'help no longer claims a stick under the seat');
     assert.ok(/瞄準環／準星可以連動操縱環/.test(src), 'help says aiming ring drives the control ring');
 }
@@ -73,8 +73,8 @@ async function testLiveServer() {
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(!/id="ghost-steer-role"/.test(html.body), 'live HTML has no on-stick 搖桿 label');
-    assert.ok(/hover-help\.js\?v=wr1/.test(html.body), 'live hover-help cache-bust');
-    const help = await httpGet(base + '/js/view/hover-help.js?v=wr1');
+    assert.ok(/hover-help\.js\?v=help2/.test(html.body), 'live hover-help cache-bust');
+    const help = await httpGet(base + '/js/view/hover-help.js?v=help2');
     assert.strictEqual(help.status, 200, 'hover-help.js 200');
     assert.ok(/#joystick-zone/.test(help.body) && /DELAY_MS = 1000/.test(help.body),
         'live hover-help wires stick + 1s delay');

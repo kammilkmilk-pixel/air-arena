@@ -464,21 +464,61 @@ html.startup-lock body {
     color: #f3fff6;
     animation: theater-glitch-main 0.32s steps(2, jump-none) infinite;
 }
+/* Shared chromatic glitch ghosts (boot title + theater clearance) */
 .boot-title-en.is-cyan,
-.boot-title-en.is-red {
+.boot-title-en.is-red,
+.theater-clearance-layer.is-cyan,
+.theater-clearance-layer.is-red {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
+    margin: 0;
     mix-blend-mode: screen;
 }
-.boot-title-en.is-cyan {
+.boot-title-en.is-cyan,
+.theater-clearance-layer.is-cyan {
     color: #00e8ff;
     animation: theater-glitch-cyan 0.28s steps(2, jump-none) infinite;
 }
-.boot-title-en.is-red {
+.boot-title-en.is-red,
+.theater-clearance-layer.is-red {
     color: #ff2a4a;
     animation: theater-glitch-red 0.22s steps(2, jump-none) infinite;
+}
+@keyframes theater-glitch-main {
+    0%, 82%, 100% { transform: translate(0, 0); }
+    84% { transform: translate(-3px, 1px); }
+    90% { transform: translate(4px, -2px); }
+    94% { transform: translate(-2px, 0); }
+}
+@keyframes theater-glitch-cyan {
+    0%, 72%, 100% {
+        clip-path: inset(0 0 58% 0);
+        transform: translate(-4px, 0);
+    }
+    76% {
+        clip-path: inset(10% 0 36% 0);
+        transform: translate(7px, -3px);
+    }
+    88% {
+        clip-path: inset(50% 0 6% 0);
+        transform: translate(-8px, 2px);
+    }
+}
+@keyframes theater-glitch-red {
+    0%, 68%, 100% {
+        clip-path: inset(46% 0 0 0);
+        transform: translate(4px, 0);
+    }
+    72% {
+        clip-path: inset(6% 0 52% 0);
+        transform: translate(-6px, 3px);
+    }
+    86% {
+        clip-path: inset(28% 0 22% 0);
+        transform: translate(9px, -2px);
+    }
 }
 .boot-title-zh {
     margin-top: 8px;
@@ -2842,55 +2882,4 @@ body.is-split-panes #tactical-computer-module {
 #theater-clearance.is-on .theater-clearance-layer.is-main,
 #theater-clearance.is-leaving .theater-clearance-layer.is-main {
     animation: theater-glitch-main 0.32s steps(2, jump-none) infinite;
-}
-.theater-clearance-layer.is-cyan,
-.theater-clearance-layer.is-red {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    margin: 0;
-    mix-blend-mode: screen;
-}
-.theater-clearance-layer.is-cyan {
-    color: #00e8ff;
-    animation: theater-glitch-cyan 0.28s steps(2, jump-none) infinite;
-}
-.theater-clearance-layer.is-red {
-    color: #ff2a4a;
-    animation: theater-glitch-red 0.22s steps(2, jump-none) infinite;
-}
-@keyframes theater-glitch-main {
-    0%, 82%, 100% { transform: translate(0, 0); }
-    84% { transform: translate(-3px, 1px); }
-    90% { transform: translate(4px, -2px); }
-    94% { transform: translate(-2px, 0); }
-}
-@keyframes theater-glitch-cyan {
-    0%, 72%, 100% {
-        clip-path: inset(0 0 58% 0);
-        transform: translate(-4px, 0);
-    }
-    76% {
-        clip-path: inset(10% 0 36% 0);
-        transform: translate(7px, -3px);
-    }
-    88% {
-        clip-path: inset(50% 0 6% 0);
-        transform: translate(-8px, 2px);
-    }
-}
-@keyframes theater-glitch-red {
-    0%, 68%, 100% {
-        clip-path: inset(46% 0 0 0);
-        transform: translate(4px, 0);
-    }
-    72% {
-        clip-path: inset(6% 0 52% 0);
-        transform: translate(-6px, 3px);
-    }
-    86% {
-        clip-path: inset(28% 0 22% 0);
-        transform: translate(9px, -2px);
-    }
 }
