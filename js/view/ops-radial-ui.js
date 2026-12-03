@@ -14,6 +14,8 @@
     /** Screen-Y stack inside a wedge cell: logo above text (SVG +y is down). */
     const WEDGE_STACK_DY = 16;
     const OpsDetail = { kind: null, pylonId: null, a0: null, a1: null }; // kind: 'gun' | 'pylon'
+    /** Temporary — hide OK chord + tactical SMS strip on the weapon ring. */
+    const OPS_RING_CHORD_UI_ENABLED = false;
 
     const OpsRadial = {
         open: false,
@@ -26,6 +28,21 @@
     };
 
     function $(id) { return document.getElementById(id); }
+
+    function syncChordUiVisibility() {
+        const ring = $('ops-radial-ring');
+        if (!ring) return;
+        ring.dataset.chordUi = OPS_RING_CHORD_UI_ENABLED ? '1' : '0';
+        const ok = $('ops-radial-ok');
+        const strip = $('ops-tactical-strip');
+        const wedge = $('ops-ok-wedge');
+        const hidden = !OPS_RING_CHORD_UI_ENABLED;
+        [ok, strip, wedge].forEach((el) => {
+            if (!el) return;
+            el.hidden = hidden;
+            el.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+        });
+    }
 
     function thrBandLabel(thr) {
         const t = Number(thr) || 4;
@@ -951,7 +968,7 @@
         const live = (typeof uiIsSeatLive === 'function') ? uiIsSeatLive(team.id) : true;
         const ready = !!team.ready && !team.aiEnabled;
         const isAi = !!team.aiEnabled;
-        if (ok) {
+        if (OPS_RING_CHORD_UI_ENABLED && ok) {
             ok.disabled = !live || !!team.isDestroyed || GameContext.isAnimating() || GameContext.isReplayMode();
             ok.classList.toggle('is-ready', ready);
             ok.classList.toggle('is-ai', isAi);
@@ -960,7 +977,7 @@
             else if (ready) ok.textContent = '待命';
             else ok.textContent = 'OK';
         }
-        if (ring) {
+        if (OPS_RING_CHORD_UI_ENABLED && ring) {
             ring.classList.toggle('is-ok-ready', ready);
             ring.classList.toggle('is-ok-ai', isAi);
         }
@@ -977,7 +994,7 @@
             const cost = (typeof team.previewCostAp === 'number') ? team.previewCostAp : 0;
             ap.textContent = `${Math.round(Math.max(0, baseAp - cost))}`;
         }
-        if (sms) {
+        if (OPS_RING_CHORD_UI_ENABLED && sms) {
             // Status only — no CCIP/RKT impact-range lines in the tactical computer.
             const src = $('sms-text-content');
             sms.textContent = (src && src.innerText) ? src.innerText : '狀態 [就緒]';
@@ -1418,9 +1435,10 @@
         const root = $('ops-radial-root');
         if (!root || root.dataset.bound) return;
         root.dataset.bound = '1';
+        syncChordUiVisibility();
 
         const ok = $('ops-radial-ok');
-        if (ok) {
+        if (OPS_RING_CHORD_UI_ENABLED && ok) {
             ok.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();

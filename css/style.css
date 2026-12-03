@@ -1300,6 +1300,14 @@ html.startup-lock body {
     pointer-events: fill;
     cursor: pointer;
 }
+/* Temporary: chord OK + tactical strip disabled via ops-radial-ui OPS_RING_CHORD_UI_ENABLED */
+#ops-radial-ring[data-chord-ui="0"] #ops-ok-wedge,
+#ops-radial-ring[data-chord-ui="0"] #ops-radial-ok,
+#ops-radial-ring[data-chord-ui="0"] #ops-tactical-strip {
+    display: none !important;
+    pointer-events: none !important;
+}
+
 .ops-ok-wedge {
     fill: rgba(255, 235, 59, 0.28);
     stroke: rgba(255, 235, 59, 0.8);

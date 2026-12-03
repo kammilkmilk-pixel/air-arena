@@ -20,6 +20,7 @@ function testOpsRingCssSize() {
     assert.ok(/#ops-radial-ring\s*\{[^}]*min-width:\s*600px/.test(css), 'ops radial ring min-width 600px');
     assert.ok(/\.ops-radial-ok\s*\{[^}]*width:\s*80\.17%/.test(css), 'OK chord scales with ring');
     assert.ok(/function opsRadialViewportScale/.test(ops), 'viewport-uniform ring scale');
+    assert.ok(/OPS_RING_CHORD_UI_ENABLED\s*=\s*false/.test(ops), 'OK + tactical strip temporarily off');
     assert.ok(!/min\(92vw,\s*446px\)/.test(css), 'removed 446px ring shrink at 720px');
     assert.ok(!/@media \(max-width: 620px\)[\s\S]*#ops-radial-ring/.test(css), 'no narrow ring box shrink');
 }
@@ -34,8 +35,8 @@ function testCitymapCity1Center() {
 
 function testMarkup() {
     const html = read('index.html');
-    assert.ok(/js\/view\/ops-radial-ui\.js\?v=wr3/.test(html), 'ops-radial cache-bust wr3');
-    assert.ok(/css\/style\.css\?v=opsring-602/.test(html), 'style.css cache-bust opsring-602');
+    assert.ok(/js\/view\/ops-radial-ui\.js\?v=wr4/.test(html), 'ops-radial cache-bust wr4');
+    assert.ok(/css\/style\.css\?v=opsring-603/.test(html), 'style.css cache-bust opsring-603');
     assert.ok(/data-pylon="1"[\s\S]*data-pylon="2"[\s\S]*data-pylon="3"[\s\S]*data-pylon="4"/.test(html),
         '戰術電腦 pylons are 1–4 left to right');
 }
@@ -104,18 +105,18 @@ async function testLiveServer() {
     const base = process.env.AIR_ARENA_SMOKE_URL || 'http://127.0.0.1:8080';
     let html;
     try {
-        html = await httpGet(base + '/?v=wr3');
+        html = await httpGet(base + '/?v=wr4');
     } catch (err) {
         console.log('weapon-ring-smoke: :8080 not reachable (' + err.message + ') — skip live check');
         return false;
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
-    assert.ok(/ops-radial-ui\.js\?v=wr3/.test(html.body), 'live ops-radial wr3');
-    assert.ok(/ops-radial-ui\.js\?v=wr3/.test(html.body), 'live ops-radial wr3');
-    const sm = await httpGet(base + '/js/core/state-machine.js?v=wr3');
+    assert.ok(/ops-radial-ui\.js\?v=wr4/.test(html.body), 'live ops-radial wr4');
+    assert.ok(/ops-radial-ui\.js\?v=wr4/.test(html.body), 'live ops-radial wr4');
+    const sm = await httpGet(base + '/js/core/state-machine.js?v=wr4');
     assert.strictEqual(sm.status, 200, 'state-machine.js 200');
     assert.ok(/if \(p\.state === 'powering'\)/.test(sm.body), 'live toggle cuts orange');
-    const ops = await httpGet(base + '/js/view/ops-radial-ui.js?v=wr3');
+    const ops = await httpGet(base + '/js/view/ops-radial-ui.js?v=wr4');
     assert.ok(/function pylonRingSpans/.test(ops.body), 'live ring spans helper');
     return true;
 }
