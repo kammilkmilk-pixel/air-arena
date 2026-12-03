@@ -1235,7 +1235,6 @@ html.startup-lock body {
     top: 55%;
     bottom: auto;
     width: 600px;
-    max-width: min(600px, 92vw);
     transform: translate(-50%, -50%);
     pointer-events: none;
     display: flex;
@@ -1301,6 +1300,14 @@ html.startup-lock body {
     pointer-events: fill;
     cursor: pointer;
 }
+/* Temporary: chord OK + tactical strip disabled via ops-radial-ui OPS_RING_CHORD_UI_ENABLED */
+#ops-radial-ring[data-chord-ui="0"] #ops-ok-wedge,
+#ops-radial-ring[data-chord-ui="0"] #ops-radial-ok,
+#ops-radial-ring[data-chord-ui="0"] #ops-tactical-strip {
+    display: none !important;
+    pointer-events: none !important;
+}
+
 .ops-ok-wedge {
     fill: rgba(255, 235, 59, 0.28);
     stroke: rgba(255, 235, 59, 0.8);
@@ -1320,8 +1327,10 @@ html.startup-lock body {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 481px;
-    height: 481px;
+    width: 80.17%;
+    height: 80.17%;
+    max-width: 481px;
+    max-height: 481px;
     margin: 0;
     transform: translate(-50%, -50%);
     border: 0;
@@ -1606,22 +1615,6 @@ html.startup-lock body {
         top: 70.6%;
     }
     .ops-weapon-detail { width: min(92vw, 280px); }
-}
-
-@media (max-width: 620px) {
-    #ops-radial-anchor { width: min(92vw, 600px); max-width: 92vw; }
-    #ops-radial-ring {
-        width: min(92vw, 600px);
-        height: min(92vw, 600px);
-        min-width: 0;
-        min-height: 0;
-    }
-    .ops-radial-ok {
-        width: min(92vw, 481px);
-        height: min(92vw, 481px);
-        padding-bottom: 20px;
-        font-size: 14px;
-    }
 }
 
 #wingman-order-hud {
