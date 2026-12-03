@@ -12,10 +12,10 @@ function read(rel) {
     return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 
-function testOpsRingCssHalfSize() {
+function testOpsRingCssSize() {
     const css = read('css/style.css');
-    assert.ok(/#ops-radial-ring\s*\{[^}]*width:\s*350px/.test(css), 'ops radial ring width halved to 350px');
-    assert.ok(/#ops-radial-ring\s*\{[^}]*height:\s*350px/.test(css), 'ops radial ring height halved to 350px');
+    assert.ok(/#ops-radial-ring\s*\{[^}]*width:\s*600px/.test(css), 'ops radial ring width is 600px');
+    assert.ok(/#ops-radial-ring\s*\{[^}]*height:\s*600px/.test(css), 'ops radial ring height is 600px');
 }
 
 function testCitymapCity1Center() {
@@ -29,7 +29,7 @@ function testCitymapCity1Center() {
 function testMarkup() {
     const html = read('index.html');
     assert.ok(/js\/view\/ops-radial-ui\.js\?v=wr1/.test(html), 'ops-radial cache-bust wr1');
-    assert.ok(/css\/style\.css\?v=opsring-half1/.test(html), 'style.css cache-bust opsring-half1');
+    assert.ok(/css\/style\.css\?v=opsring-600/.test(html), 'style.css cache-bust opsring-600');
     assert.ok(/data-pylon="1"[\s\S]*data-pylon="2"[\s\S]*data-pylon="3"[\s\S]*data-pylon="4"/.test(html),
         '戰術電腦 pylons are 1–4 left to right');
 }
@@ -117,7 +117,7 @@ async function testLiveServer() {
 
 (async function main() {
     testMarkup();
-    testOpsRingCssHalfSize();
+    testOpsRingCssSize();
     testCitymapCity1Center();
     testToggleCutsOrangeNotGreen();
     testRingOrderMatchesComputer();

@@ -1012,7 +1012,7 @@
         const ringRect = ringEl ? ringEl.getBoundingClientRect() : null;
         const half = (ringRect && ringRect.width > 0)
             ? ringRect.width * 0.5
-            : Math.min(350, window.innerWidth * 0.46);
+            : Math.min(600, window.innerWidth * 0.46);
         if (!scr) {
             anchor.style.left = '50%';
             anchor.style.top = '55%';
