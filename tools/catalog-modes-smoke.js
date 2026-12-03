@@ -24,8 +24,8 @@ function testMarkup() {
     assert.ok(playAt > versionAt, 'PVP/PVE/測試 tabs sit under version');
     assert.ok(challengeAt > playAt, 'challenge section sits after mode tabs');
     assert.ok(/data-play-mode="pvp"/.test(html) && /data-play-mode="pve"/.test(html)
-        && /data-play-mode="coop"/.test(html) && /data-play-mode="lab"/.test(html),
-        'four play-mode tabs');
+        && /data-play-mode="coop"[^>]*\bhidden\b/.test(html), 'co-op tab present but hidden');
+    assert.ok(/data-play-mode="lab"/.test(html), 'lab tab present');
     assert.ok(/data-i18n="catalog.playModePvp"/.test(html) && />PVP</.test(html), 'PVP label');
     assert.ok(/data-i18n="catalog.playModePve"/.test(html) && />PVE</.test(html), 'PVE label');
     assert.ok(/data-i18n="catalog.playModeLab"/.test(html) && />測試</.test(html), '測試 label');
@@ -38,7 +38,7 @@ function testMarkup() {
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
-    assert.ok(/js\/view\/ui\.js\?v=cat2/.test(html), 'ui cache-bust cat2');
+    assert.ok(/js\/view\/ui\.js\?v=cat3/.test(html), 'ui cache-bust cat3');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes2/.test(html), 'challenges cache-bust modes2');
 }
 
@@ -102,6 +102,8 @@ function testUiAndCss() {
     assert.ok(/function uiCatalogVisibleSeatDefs/.test(ui), 'PVP/PVE seat filter exists');
     assert.ok(/function uiMirrorPveEnemyLoadout/.test(ui), 'PVE enemy loadout mirror exists');
     assert.ok(/function uiIsCoopCatalog/.test(ui), 'co-op catalog helper exists');
+    assert.ok(/function uiCoopCatalogExposed/.test(ui), 'co-op catalog exposure gate');
+    assert.ok(/data-coop-catalog-exposed/.test(css), 'co-op tab hidden via CSS when not exposed');
     assert.ok(/listForPlayMode/.test(ui), 'challenge select filters by play mode');
     assert.ok(/uiShowBootSplash\(\)/.test(ui), 'boot splash still gates 目錄');
     assert.ok(/CONFIG\.getDisplayVersion/.test(ui), 'version still from CONFIG');
@@ -141,9 +143,9 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=cat2/.test(html.body), 'live ui cache-bust cat2');
+    assert.ok(/js\/view\/ui\.js\?v=cat3/.test(html.body), 'live ui cache-bust cat3');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=cat2');
+    const ui = await httpGet(base + '/js/view/ui.js?v=cat3');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
 

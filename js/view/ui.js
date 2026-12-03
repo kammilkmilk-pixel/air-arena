@@ -382,8 +382,32 @@ function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, lab
     }
 }
 
+/** Co-op catalog tab/challenge: code stays wired; UI hidden until survival-mode design ships. Dev: ?coop=1 */
+function uiCoopCatalogExposed() {
+    try {
+        const q = new URLSearchParams(window.location.search || '');
+        return q.get('coop') === '1' || q.get('coop') === 'true';
+    } catch (e) {
+        return false;
+    }
+}
+
+function uiApplyCoopCatalogVisibility() {
+    const exposed = uiCoopCatalogExposed();
+    const screen = document.getElementById('startup-screen');
+    const panel = document.getElementById('match-setup-panel');
+    if (screen) screen.setAttribute('data-coop-catalog-exposed', exposed ? '1' : '0');
+    if (panel) panel.setAttribute('data-coop-catalog-exposed', exposed ? '1' : '0');
+    document.querySelectorAll('.catalog-play-mode-btn[data-play-mode="coop"]').forEach((btn) => {
+        btn.hidden = !exposed;
+        btn.setAttribute('aria-hidden', exposed ? 'false' : 'true');
+        btn.tabIndex = exposed ? 0 : -1;
+    });
+}
+
 function uiSanitizePlayMode(mode) {
     const m = String(mode || '').toLowerCase();
+    if (m === 'coop' && !uiCoopCatalogExposed()) return 'pve';
     if (m === 'pvp' || m === 'lab' || m === 'coop') return m;
     return 'pve';
 }
@@ -415,9 +439,14 @@ function uiApplyCatalogPlayMode() {
     });
     const queueBtn = document.getElementById('btn-match-queue');
     if (queueBtn) queueBtn.disabled = mode === 'coop';
+    uiApplyCoopCatalogVisibility();
 }
 
 function uiSetCatalogPlayMode(next) {
+    if (String(next || '').toLowerCase() === 'coop' && !uiCoopCatalogExposed()) {
+        uiSetCatalogPlayMode('pve');
+        return;
+    }
     const mode = uiSanitizePlayMode(next);
     const prev = uiSanitizePlayMode(uiMatchSetupState.playMode);
     if (prev === 'pve' && uiMatchSetupState.challengeId && uiMatchSetupState.challengeId !== 'lab') {
@@ -469,7 +498,7 @@ function uiCatalogDisplayVersion() {
         if (m) return m[1] + '.' + m[2];
         return String(CONFIG.version);
     }
-    return '3.0';
+    return '3.1';
 }
 
 function uiApplyCatalogVersion() {
@@ -838,8 +867,10 @@ function uiBindMatchSetupOnce() {
     panel.addEventListener('click', (e) => {
         const playBtn = e.target.closest('.catalog-play-mode-btn');
         if (playBtn) {
+            const pm = playBtn.getAttribute('data-play-mode');
+            if (pm === 'coop' && !uiCoopCatalogExposed()) return;
             uiReadMatchSetupFromDom();
-            uiSetCatalogPlayMode(playBtn.getAttribute('data-play-mode'));
+            uiSetCatalogPlayMode(pm);
             return;
         }
         const modeBtn = e.target.closest('.match-mode-btn');
@@ -1346,8 +1377,16 @@ function uiShowMatchSetup() {
         if (q.get('lab') === '1' || q.get('lab') === 'true') {
             uiMatchSetupState.playMode = 'lab';
             uiMatchSetupState.challengeId = 'lab';
+        } else if (uiCoopCatalogExposed() && (q.get('coop') === '1' || q.get('coop') === 'true')) {
+            uiMatchSetupState.playMode = 'coop';
+            uiMatchSetupState.mode = '2v2';
+            uiMatchSetupState.challengeId = uiMatchSetupState.lastCoopChallengeId || 'coop-2v2';
         }
     } catch (e) { /* ignore */ }
+    uiApplyCoopCatalogVisibility();
+    if (!uiCoopCatalogExposed() && uiSanitizePlayMode(uiMatchSetupState.playMode) === 'coop') {
+        uiMatchSetupState.playMode = 'pve';
+    }
     if (!uiMatchSetupState.seats) {
         uiMatchSetupState = {
             mode: '1v1',

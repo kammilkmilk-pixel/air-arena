@@ -733,6 +733,10 @@ html.startup-lock body {
     border-color: #7fe8f4;
     box-shadow: 0 0 10px rgba(0, 188, 212, 0.35);
 }
+#startup-screen[data-coop-catalog-exposed="0"] .catalog-play-mode-btn[data-play-mode="coop"],
+#match-setup-panel[data-coop-catalog-exposed="0"] .catalog-play-mode-btn[data-play-mode="coop"] {
+    display: none !important;
+}
 #startup-screen[data-play-mode="pvp"] [data-catalog-modes]:not([data-catalog-modes~="pvp"]),
 #startup-screen[data-play-mode="pve"] [data-catalog-modes]:not([data-catalog-modes~="pve"]),
 #startup-screen[data-play-mode="coop"] [data-catalog-modes]:not([data-catalog-modes~="coop"]),
