@@ -2,9 +2,8 @@
 // layered-clouds.js — B2 Soft Layered Cumulus Clouds + Sun-Dir Fake Lighting +
 // Cool-Blue Recesses & Soft Volumetric-Style Fake Shadows (Three.js r128)
 //
-// Gated behind URL query flags (`?v=cloud1` or `?clouds=1`, override off via
-// `?clouds=0`) so default Active Theater visual & split-screen behavior is 100%
-// untouched unless explicitly enabled.
+// Default ON. Disable with `?clouds=0` (also `false` / `off` / `none`).
+// Optional: `?clouds=1`, `?v=cloud1`, `?cloudQuality=`, `?cloudSplit=degrade`.
 // ============================================================================
 (function initAirArenaLayeredClouds(root, factory) {
     const api = factory(root);
@@ -86,7 +85,7 @@
         const splitParam = (q.get('cloudSplit') || '').trim().toLowerCase();
         const deckParam = (q.get('cloudDeck') || '').trim().toLowerCase();
 
-        let enabled = false;
+        let enabled = true;
         if (cloudsParam) {
             enabled = !(cloudsParam === '0' || cloudsParam === 'false' || cloudsParam === 'off' || cloudsParam === 'none');
         } else if (vParam.indexOf('cloud') === 0 || vParam.indexOf('-cloud') >= 0) {

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Smoke: B2 layered clouds query gating, periodic noise + self-occlusion helpers,
- * default untouched behavior, and split-screen FPS policy (`?v=cloud1`).
+ * default clouds ON (override off with ?clouds=0), split-screen FPS policy.
  * Usage: node tools/layered-clouds-smoke.js
  */
 const assert = require('assert');
@@ -14,8 +14,11 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 // 1. Deterministic Node unit checks (no browser needed)
 {
+    const bareCfg = LayeredClouds.parseQueryConfig('');
+    assert.strictEqual(bareCfg.enabled, true, 'empty query must enable clouds by default');
+
     const defCfg = LayeredClouds.parseQueryConfig('?lab=1&skipSetup=1&v=panecam6');
-    assert.strictEqual(defCfg.enabled, false, 'non-cloud ?v= must keep clouds disabled');
+    assert.strictEqual(defCfg.enabled, true, 'default URL must enable clouds');
 
     const cloudCfg = LayeredClouds.parseQueryConfig('?lab=1&skipSetup=1&v=cloud1');
     assert.strictEqual(cloudCfg.enabled, true, '?v=cloud1 must enable clouds');
@@ -23,7 +26,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     assert.strictEqual(cloudCfg.splitPolicy, 'off', 'default cloud split policy should disable split-screen');
 
     const overrideOff = LayeredClouds.parseQueryConfig('?v=cloud1&clouds=0');
-    assert.strictEqual(overrideOff.enabled, false, '?clouds=0 must override ?v=cloud1 off');
+    assert.strictEqual(overrideOff.enabled, false, '?clouds=0 must turn clouds off');
 
     const degradeCfg = LayeredClouds.parseQueryConfig('?clouds=1&cloudQuality=high&cloudSplit=degrade');
     assert.strictEqual(degradeCfg.enabled, true);
@@ -42,7 +45,6 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
             if (r < minR) minR = r;
             if (r > maxR) maxR = r;
         }
-        // Check seamless periodic wrap between x=0 and x=S-1
         const leftR = noise[(i * S + 0) * 4];
         const rightR = noise[(i * S + (S - 1)) * 4];
         const diff = Math.abs(leftR - rightR);
@@ -72,31 +74,10 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
 
-    // A. Default game URL (clouds OFF -> split-screen 4 panes intact)
-    await page.goto(`${BASE_URL}/?lab=1&skipSetup=1&batchFast=0&autoExport=0&mode=2v2&arena=dense-urban&map=citymap&brains=test_01&v=panecam6`, {
-        waitUntil: 'domcontentloaded'
-    });
-    await page.waitForFunction(() => !!(window.AirArenaLayeredClouds && window.AirArenaMultiView && window.GameContext), { timeout: 90000 });
-    await sleep(1400);
+    const labQs = 'lab=1&skipSetup=1&batchFast=0&autoExport=0&mode=2v2&arena=dense-urban&map=citymap&brains=test_01';
 
-    const defState = await page.evaluate(() => {
-        const mv = window.AirArenaMultiView;
-        ['red', 'red2', 'blue', 'blue2'].forEach((id) => mv.open(id));
-        return {
-            cloudStats: window.AirArenaLayeredClouds.getStats(),
-            maxPanes: mv.maxAllowedPanes(),
-            openIds: mv.getOpenIds(),
-            hasCloudRoot: !!(typeof scene !== 'undefined' && scene.getObjectByName('LAYERED_CLOUDS_PROTOTYPE_ROOT'))
-        };
-    });
-    assert.strictEqual(defState.cloudStats.enabled, false, 'default URL must not enable clouds');
-    assert.strictEqual(defState.cloudStats.initialized, false, 'default URL must not allocate cloud meshes');
-    assert.strictEqual(defState.hasCloudRoot, false, 'default URL scene must have no cloud group');
-    assert.strictEqual(defState.maxPanes, 4, 'default URL must allow 4 split panes');
-    assert.strictEqual(defState.openIds.length, 4, 'default URL must open 4 split panes');
-
-    // B. Cloud prototype URL (?v=cloud1 -> clouds ON + single-viewport lock + seat switching intact)
-    await page.goto(`${BASE_URL}/?lab=1&skipSetup=1&batchFast=0&autoExport=0&mode=2v2&arena=dense-urban&map=citymap&brains=test_01&v=cloud1`, {
+    // A. Default game URL (clouds ON + single-viewport lock + seat switching intact)
+    await page.goto(`${BASE_URL}/?${labQs}&v=panecam6`, {
         waitUntil: 'domcontentloaded'
     });
     await page.waitForFunction(() => !!(window.AirArenaLayeredClouds && window.AirArenaMultiView && window.GameContext), { timeout: 90000 });
@@ -121,9 +102,9 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
             shadowRadius: (typeof dirLight !== 'undefined' && dirLight && dirLight.shadow) ? dirLight.shadow.radius : 0
         };
     });
-    assert.strictEqual(cloudState.stats.enabled, true, '?v=cloud1 must enable clouds');
-    assert.strictEqual(cloudState.stats.initialized, true, '?v=cloud1 must initialize cloud meshes');
-    assert.strictEqual(cloudState.hasCloudRoot, true, '?v=cloud1 must attach LAYERED_CLOUDS_PROTOTYPE_ROOT');
+    assert.strictEqual(cloudState.stats.enabled, true, 'default URL must enable clouds');
+    assert.strictEqual(cloudState.stats.initialized, true, 'default URL must initialize cloud meshes');
+    assert.strictEqual(cloudState.hasCloudRoot, true, 'default URL must attach LAYERED_CLOUDS_PROTOTYPE_ROOT');
     assert.strictEqual(cloudState.hasHorizonApron, false, 'transparent CLOUD_HORIZON_APRON removed — horizon uses expanded ground only');
     assert(cloudState.horizonGroundExtent >= 3800, 'tactical ground must expand for seamless horizon mist');
     assert(cloudState.stats.horizonGroundExtent >= 3800, 'getStats() must report expanded horizon ground extent');
@@ -132,13 +113,36 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
         'sceneFog near/far should match softened floor/city fog settings');
     assert(cloudState.stats.drawCalls >= 10, 'cloud stack drawCalls expected >= 10');
     assert(cloudState.stats.patchedMaterialCount >= 10, 'world cloud-shadow receiver hook should patch city/ground materials');
-    assert.strictEqual(cloudState.maxPanes, 1, '?v=cloud1 default splitPolicy=off must cap panes to 1');
+    assert.strictEqual(cloudState.maxPanes, 1, 'default splitPolicy=off must cap panes to 1');
     assert.strictEqual(cloudState.afterOpenAll.length, 1, 'open() calls must stay capped to 1 pane');
     assert.strictEqual(cloudState.isSplit, false, 'isSplit() must remain false under splitPolicy=off');
     assert.deepStrictEqual(cloudState.toggled.ids, ['blue'], 'seat button must switch active single-pane focus to blue');
 
-    // C. Optional degraded split override (?v=cloud1&cloudSplit=degrade -> 4 panes allowed)
-    await page.goto(`${BASE_URL}/?lab=1&skipSetup=1&batchFast=0&autoExport=0&mode=2v2&arena=dense-urban&map=citymap&brains=test_01&v=cloud1&cloudSplit=degrade`, {
+    // B. Explicit off (?clouds=0 -> split-screen 4 panes intact)
+    await page.goto(`${BASE_URL}/?${labQs}&v=panecam6&clouds=0`, {
+        waitUntil: 'domcontentloaded'
+    });
+    await page.waitForFunction(() => !!(window.AirArenaLayeredClouds && window.AirArenaMultiView && window.GameContext), { timeout: 90000 });
+    await sleep(1400);
+
+    const offState = await page.evaluate(() => {
+        const mv = window.AirArenaMultiView;
+        ['red', 'red2', 'blue', 'blue2'].forEach((id) => mv.open(id));
+        return {
+            cloudStats: window.AirArenaLayeredClouds.getStats(),
+            maxPanes: mv.maxAllowedPanes(),
+            openIds: mv.getOpenIds(),
+            hasCloudRoot: !!(typeof scene !== 'undefined' && scene.getObjectByName('LAYERED_CLOUDS_PROTOTYPE_ROOT'))
+        };
+    });
+    assert.strictEqual(offState.cloudStats.enabled, false, '?clouds=0 must disable clouds');
+    assert.strictEqual(offState.cloudStats.initialized, false, '?clouds=0 must not allocate cloud meshes');
+    assert.strictEqual(offState.hasCloudRoot, false, '?clouds=0 scene must have no cloud group');
+    assert.strictEqual(offState.maxPanes, 4, '?clouds=0 must allow 4 split panes');
+    assert.strictEqual(offState.openIds.length, 4, '?clouds=0 must open 4 split panes');
+
+    // C. Optional degraded split override (?cloudSplit=degrade -> 4 panes allowed)
+    await page.goto(`${BASE_URL}/?${labQs}&cloudSplit=degrade`, {
         waitUntil: 'domcontentloaded'
     });
     await page.waitForFunction(() => !!(window.AirArenaLayeredClouds && window.AirArenaMultiView && window.GameContext), { timeout: 90000 });
@@ -161,10 +165,10 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     assert.strictEqual(errors.length, 0, `unexpected page errors: ${JSON.stringify(errors)}`);
 
     console.log('PASS layered-clouds-smoke', JSON.stringify({
-        defaultOpenPanes: defState.openIds.length,
-        cloudDrawCalls: cloudState.stats.drawCalls,
+        defaultCloudDrawCalls: cloudState.stats.drawCalls,
         patchedMaterials: cloudState.stats.patchedMaterialCount,
         cloudSinglePaneFocus: cloudState.toggled.ids,
+        cloudsOffOpenPanes: offState.openIds.length,
         degradeOpenPanes: degradeState.openIds.length
     }));
     await browser.close();
