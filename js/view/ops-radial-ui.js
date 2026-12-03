@@ -639,11 +639,13 @@
         }
 
         syncGhostSteerMeta(t);
+        syncGhostHudRingScale();
         ensureGhostSteerTrack();
     }
 
     function sync3dOverlays(team) {
         syncGhostSteerHud(team);
+        syncGhostHudRingScale();
     }
 
     function syncHpRing(team) {
@@ -1000,6 +1002,39 @@
         };
     }
 
+    const OPS_RING_LAYOUT_PX = 600;
+
+    function opsRadialViewportScale() {
+        const margin = 16;
+        const w = Math.max(1, window.innerWidth - margin);
+        const h = Math.max(1, window.innerHeight - margin);
+        return Math.min(1, w / OPS_RING_LAYOUT_PX, h / OPS_RING_LAYOUT_PX);
+    }
+
+    function opsAnchorTransform() {
+        const sc = opsRadialViewportScale();
+        const scale = sc < 0.999 ? ` scale(${sc.toFixed(4)})` : '';
+        return `translate(-50%, -50%)${scale}`;
+    }
+
+    function syncGhostHudRingScale() {
+        const hud = $('ghost-steer-hud');
+        const ring = $('ops-radial-ring');
+        if (!hud || hud.hidden) return;
+        const base = 120;
+        let size = base;
+        if (OpsRadial.open && ring) {
+            const rect = ring.getBoundingClientRect();
+            if (rect.width > 0) {
+                size = Math.max(72, Math.min(base, rect.width * 0.2));
+            }
+        }
+        hud.style.width = `${size}px`;
+        hud.style.height = `${size}px`;
+        hud.style.marginLeft = `${-size * 0.5}px`;
+        hud.style.marginTop = `${-size * 0.5}px`;
+    }
+
     function layoutAnchor(team) {
         const anchor = $('ops-radial-anchor');
         if (!anchor) return;
@@ -1010,14 +1045,16 @@
         const scr = projectWorldToScreen(world);
         const ringEl = $('ops-radial-ring');
         const ringRect = ringEl ? ringEl.getBoundingClientRect() : null;
+        const layoutHalf = OPS_RING_LAYOUT_PX * 0.5 * opsRadialViewportScale();
         const half = (ringRect && ringRect.width > 0)
             ? ringRect.width * 0.5
-            : Math.min(300, window.innerWidth * 0.46);
+            : layoutHalf;
         if (!scr) {
             anchor.style.left = '50%';
             anchor.style.top = '55%';
             anchor.style.bottom = 'auto';
-            anchor.style.transform = 'translate(-50%, -50%)';
+            anchor.style.transform = opsAnchorTransform();
+            syncGhostHudRingScale();
             layoutWeaponDetailPanel();
             return;
         }
@@ -1030,7 +1067,8 @@
         anchor.style.left = `${x}px`;
         anchor.style.top = `${y}px`;
         anchor.style.bottom = 'auto';
-        anchor.style.transform = 'translate(-50%, -50%)';
+        anchor.style.transform = opsAnchorTransform();
+        syncGhostHudRingScale();
         layoutWeaponDetailPanel();
     }
 
