@@ -233,7 +233,12 @@ window.MapLoader = (function () {
             ctx.skyDomeHolder.mesh = null;
         }
 
-        if (S.mode === 'texture' && S.texture) {
+        const cloudsActive = !!(typeof window !== 'undefined'
+            && window.AirArenaLayeredClouds
+            && typeof window.AirArenaLayeredClouds.isEnabled === 'function'
+            && window.AirArenaLayeredClouds.isEnabled());
+
+        if (!cloudsActive && S.mode === 'texture' && S.texture) {
             const url = resolve(S.texture);
             const loader = new THREE.TextureLoader();
             loader.load(
@@ -265,6 +270,11 @@ window.MapLoader = (function () {
         }
 
         ctx.scene.fog = new THREE.Fog(S.fogColor, S.fogNear, S.fogFar);
+        if (typeof window !== 'undefined'
+            && window.AirArenaLayeredClouds
+            && typeof window.AirArenaLayeredClouds.onApplyEnvironment === 'function') {
+            window.AirArenaLayeredClouds.onApplyEnvironment(ctx, L);
+        }
     }
 
     function tintRoot(root, color) {
@@ -426,6 +436,11 @@ window.MapLoader = (function () {
         await Promise.all(glbJobs);
         scene.add(root);
         root.updateMatrixWorld(true);
+        if (typeof window !== 'undefined'
+            && window.AirArenaLayeredClouds
+            && typeof window.AirArenaLayeredClouds.onMapMeshBuilt === 'function') {
+            window.AirArenaLayeredClouds.onMapMeshBuilt(root, groundMesh);
+        }
         if (CONFIG.debug) {
             console.log(`[MapLoader] 載入地圖「${map.name}」objects=${map.objects.length} obstacles=${obstaclesOut.length}`);
         }
