@@ -247,8 +247,10 @@ let uiMatchSetupState = {
     spawnSeparation: 100,
     playerFaction: 'red',
     playMode: 'pve',
+    coopLayout: 'wing',
     challengeId: 'skirmish',
     lastPveChallengeId: 'skirmish',
+    lastCoopChallengeId: 'coop-2v2',
     seats: {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
         'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
@@ -303,9 +305,23 @@ function uiCatalogVisibleSeatDefs(mode, playMode, labCatalog) {
     const defs = uiMatchSeatDefs(mode);
     if (labCatalog) return defs;
     const pm = uiSanitizePlayMode(playMode);
-    if (pm !== 'pvp' && pm !== 'pve') return defs;
+    if (pm !== 'pvp' && pm !== 'pve' && pm !== 'coop') return defs;
+    if (pm === 'coop' && uiMatchSetupState.coopLayout === 'duo') {
+        return defs.filter((d) => d.id === 'red-1' || d.id === 'blue-1');
+    }
     const fac = uiMatchSetupState.playerFaction === 'blue' ? 'blue' : 'red';
     return defs.filter((d) => d.faction === fac);
+}
+
+function uiMirrorCoopDuoAiLoadout(seats) {
+    [['red-1', 'red-2'], ['blue-1', 'blue-2']].forEach(([srcId, dstId]) => {
+        const src = seats[srcId];
+        if (!src || !seats[dstId]) return;
+        seats[dstId].loadout = src.loadout;
+        seats[dstId].pylons = (src.pylons || []).slice();
+        seats[dstId].control = 'ai';
+        seats[dstId].aiModel = 'test_01';
+    });
 }
 
 function uiMirrorPveEnemyLoadout(seats, mode, playerFaction) {
@@ -342,14 +358,38 @@ function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, lab
                 seat.aiModel = def.id.endsWith('-2') ? 'test_01' : null;
             }
         }
+        if (pm === 'coop') {
+            const layout = uiMatchSetupState.coopLayout === 'duo' ? 'duo' : 'wing';
+            if (layout === 'wing') {
+                if (def.faction === fac) {
+                    seat.control = 'human';
+                    seat.aiModel = null;
+                }
+            } else if (def.id === 'red-1' || def.id === 'blue-1') {
+                seat.control = 'human';
+                seat.aiModel = null;
+            }
+        }
     });
     if (pm === 'pve') uiMirrorPveEnemyLoadout(seats, mode, playerFaction);
+    if (pm === 'coop') {
+        const layout = uiMatchSetupState.coopLayout === 'duo' ? 'duo' : 'wing';
+        if (layout === 'wing') {
+            uiMirrorPveEnemyLoadout(seats, mode, playerFaction);
+        } else {
+            uiMirrorCoopDuoAiLoadout(seats);
+        }
+    }
 }
 
 function uiSanitizePlayMode(mode) {
     const m = String(mode || '').toLowerCase();
-    if (m === 'pvp' || m === 'lab') return m;
+    if (m === 'pvp' || m === 'lab' || m === 'coop') return m;
     return 'pve';
+}
+
+function uiIsCoopCatalog() {
+    return uiSanitizePlayMode(uiMatchSetupState.playMode) === 'coop';
 }
 
 function uiIsLabCatalog() {
@@ -373,6 +413,8 @@ function uiApplyCatalogPlayMode() {
         btn.classList.toggle('is-active', on);
         btn.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    const queueBtn = document.getElementById('btn-match-queue');
+    if (queueBtn) queueBtn.disabled = mode === 'coop';
 }
 
 function uiSetCatalogPlayMode(next) {
@@ -381,9 +423,19 @@ function uiSetCatalogPlayMode(next) {
     if (prev === 'pve' && uiMatchSetupState.challengeId && uiMatchSetupState.challengeId !== 'lab') {
         uiMatchSetupState.lastPveChallengeId = uiMatchSetupState.challengeId;
     }
+    if (prev === 'coop' && uiMatchSetupState.challengeId) {
+        uiMatchSetupState.lastCoopChallengeId = uiMatchSetupState.challengeId;
+    }
     uiMatchSetupState.playMode = mode;
     if (mode === 'lab') {
         uiMatchSetupState.challengeId = 'lab';
+    } else if (mode === 'coop') {
+        uiMatchSetupState.mode = '2v2';
+        const keep = uiMatchSetupState.lastCoopChallengeId || 'coop-2v2';
+        uiMatchSetupState.challengeId = keep;
+        document.querySelectorAll('.match-mode-btn').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-mode') === '2v2');
+        });
     } else if (mode === 'pve') {
         const keep = uiMatchSetupState.lastPveChallengeId || uiMatchSetupState.challengeId;
         uiMatchSetupState.challengeId = (keep && keep !== 'lab') ? keep : 'skirmish';
@@ -393,7 +445,19 @@ function uiSetCatalogPlayMode(next) {
     uiApplyCatalogPlayMode();
     uiRefreshChallengeSelect();
     uiApplyCatalogChrome();
+    uiSyncCoopLayoutButtons();
     uiRenderMatchSeatList();
+}
+
+function uiSyncCoopLayoutButtons() {
+    const layout = uiMatchSetupState.coopLayout === 'duo' ? 'duo' : 'wing';
+    document.querySelectorAll('.match-coop-layout-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-coop-layout') === layout);
+    });
+    const hint = document.getElementById('match-coop-hint');
+    if (hint) {
+        hint.textContent = layout === 'duo' ? uiT('catalog.coopHintDuo') : uiT('catalog.coopHintWing');
+    }
 }
 
 function uiCatalogDisplayVersion() {
@@ -485,7 +549,9 @@ function uiRefreshChallengeSelect() {
         uiMatchSetupState.challengeId = select.value;
     }
     const hint = document.getElementById('match-challenge-hint');
-    const hintId = playMode === 'pve' ? (select.value || uiMatchSetupState.challengeId) : uiMatchSetupState.challengeId;
+    const hintId = (playMode === 'pve' || playMode === 'coop')
+        ? (select.value || uiMatchSetupState.challengeId)
+        : uiMatchSetupState.challengeId;
     const ch = AirArenaChallenges.get(hintId);
     if (hint && ch) {
         hint.textContent = uiT('challenge.' + ch.id + '.hint') || ch.hint || '';
@@ -583,7 +649,7 @@ function uiUpdateMapDeleteButton() {
 
 function uiReadMatchSetupFromDom() {
     const modeBtn = document.querySelector('.match-mode-btn.is-active');
-    const mode = (modeBtn && modeBtn.getAttribute('data-mode') === '2v2') ? '2v2' : '1v1';
+    let mode = (modeBtn && modeBtn.getAttribute('data-mode') === '2v2') ? '2v2' : '1v1';
     const mapSelect = document.getElementById('match-map-select');
     const mapId = (mapSelect && mapSelect.value) || (window.MapCatalog && window.MapCatalog.ORIGINAL_ID) || 'original';
     const altEl = document.getElementById('match-spawn-alt');
@@ -594,6 +660,12 @@ function uiReadMatchSetupFromDom() {
     const playMode = uiSanitizePlayMode((playBtn && playBtn.getAttribute('data-play-mode')) || uiMatchSetupState.playMode);
     const challengeEl = document.getElementById('match-challenge-select');
     let challengeId = (challengeEl && challengeEl.value) || uiMatchSetupState.challengeId || 'skirmish';
+    const coopLayoutBtn = document.querySelector('.match-coop-layout-btn.is-active');
+    const coopLayout = (coopLayoutBtn && coopLayoutBtn.getAttribute('data-coop-layout') === 'duo') ? 'duo' : 'wing';
+    if (playMode === 'coop') {
+        mode = '2v2';
+        challengeId = (challengeEl && challengeEl.value) || uiMatchSetupState.challengeId || 'coop-2v2';
+    }
     if (playMode === 'lab') challengeId = 'lab';
     else if (playMode === 'pvp') challengeId = 'skirmish';
     else if (challengeId === 'lab') challengeId = uiMatchSetupState.lastPveChallengeId || 'skirmish';
@@ -642,6 +714,7 @@ function uiReadMatchSetupFromDom() {
             })
         };
     });
+    uiMatchSetupState.coopLayout = coopLayout;
     uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, labCatalog);
     uiMatchSetupState = {
         mode,
@@ -650,10 +723,15 @@ function uiReadMatchSetupFromDom() {
         spawnSeparation,
         playerFaction,
         playMode,
+        coopLayout,
+        coop: playMode === 'coop',
         challengeId,
         lastPveChallengeId: playMode === 'pve' && challengeId !== 'lab'
             ? challengeId
             : (uiMatchSetupState.lastPveChallengeId || 'skirmish'),
+        lastCoopChallengeId: playMode === 'coop'
+            ? challengeId
+            : (uiMatchSetupState.lastCoopChallengeId || 'coop-2v2'),
         seats
     };
     if (typeof AirArenaChallenges === 'undefined' || !AirArenaChallenges.isLab || !AirArenaChallenges.isLab(challengeId)) {
@@ -741,6 +819,8 @@ function uiRenderMatchSeatList() {
             hint.textContent = mode === '2v2' ? uiT('catalog.hintPvp2v2') : uiT('catalog.hintPvp1v1');
         } else if (playMode === 'pve') {
             hint.textContent = mode === '2v2' ? uiT('catalog.hintPve2v2') : uiT('catalog.hintPve1v1');
+        } else if (playMode === 'coop') {
+            hint.textContent = uiT('catalog.hintCoop2v2');
         } else if (mode === '2v2') {
             hint.textContent = uiT('catalog.hint2v2');
         } else {
@@ -776,6 +856,14 @@ function uiBindMatchSetupOnce() {
         if (facBtn) {
             uiReadMatchSetupFromDom();
             uiApplyPlayerFaction(facBtn.getAttribute('data-faction'));
+            return;
+        }
+        const coopLayoutBtn = e.target.closest('.match-coop-layout-btn');
+        if (coopLayoutBtn) {
+            uiReadMatchSetupFromDom();
+            uiMatchSetupState.coopLayout = coopLayoutBtn.getAttribute('data-coop-layout') === 'duo' ? 'duo' : 'wing';
+            uiSyncCoopLayoutButtons();
+            uiRenderMatchSeatList();
             return;
         }
     });
@@ -938,12 +1026,19 @@ function uiPrepareNetplayDraft(draft) {
     const net = window.AirArenaNetplay;
     if (!net || !net.isActive || !net.isActive()) return draft;
     const cfg = (net.getMatchConfig && net.getMatchConfig()) || draft;
+    const coop = !!(draft.coop || (cfg && cfg.coop));
     const out = Object.assign({}, draft, {
-        mode: '1v1',
+        mode: coop ? '2v2' : '1v1',
         seats: Object.assign({}, draft.seats, cfg.seats || {})
     });
-    out.seats['red-1'] = Object.assign({}, out.seats['red-1'], { control: 'human', aiModel: null });
-    out.seats['blue-1'] = Object.assign({}, out.seats['blue-1'], { control: 'human', aiModel: null });
+    if (coop) {
+        out.coop = true;
+        out.coopLayout = draft.coopLayout || (cfg && cfg.coopLayout) || 'wing';
+        uiFinalizeCatalogSeatControls(out.seats, '2v2', 'coop', out.playerFaction, false);
+    } else {
+        out.seats['red-1'] = Object.assign({}, out.seats['red-1'], { control: 'human', aiModel: null });
+        out.seats['blue-1'] = Object.assign({}, out.seats['blue-1'], { control: 'human', aiModel: null });
+    }
     if (cfg.mapId) out.mapId = cfg.mapId;
     if (cfg.spawnAltitude != null) out.spawnAltitude = cfg.spawnAltitude;
     if (cfg.spawnSeparation != null) out.spawnSeparation = cfg.spawnSeparation;
@@ -982,6 +1077,8 @@ function uiBindNetplayControlsOnce() {
         }
         const cfgBtn = document.getElementById('btn-match-cloud-cfg');
         if (cfgBtn) cfgBtn.disabled = !cloud;
+        const queueBtn = document.getElementById('btn-match-queue');
+        if (queueBtn) queueBtn.disabled = uiIsCoopCatalog();
         if (cloud && window.AirArenaNetplay && AirArenaNetplay.isCloudConfigured
             && !AirArenaNetplay.isCloudConfigured()) {
             uiSetNetStatus('雲端模式：尚未設定 Supabase URL／anon key（按「雲端設定」）', 'error');
@@ -1074,13 +1171,7 @@ function uiBindNetplayControlsOnce() {
                 return;
             }
             const draft = uiReadMatchSetupFromDom();
-            const netCfg = (AirArenaNetplayProtocol && AirArenaNetplayProtocol.defaultNetMatchConfig)
-                ? Object.assign(AirArenaNetplayProtocol.defaultNetMatchConfig('red'), {
-                    mapId: draft.mapId,
-                    spawnAltitude: draft.spawnAltitude,
-                    spawnSeparation: draft.spawnSeparation
-                })
-                : draft;
+            const netCfg = Object.assign({}, draft);
             uiSetNetStatus(uiNetplayPreferCloud() ? '正在連線雲端房間…' : '正在連線房間伺服器…');
             hostBtn.disabled = true;
             const run = AirArenaNetplay.startHostRoomAsync
@@ -1281,6 +1372,7 @@ function uiShowMatchSetup() {
     uiApplyCatalogPlayMode();
     uiRefreshMapSelect();
     uiRefreshChallengeSelect();
+    uiSyncCoopLayoutButtons();
     uiSyncFactionButtons();
     uiSyncSpawnSelects(uiMatchSetupState.spawnAltitude, uiMatchSetupState.spawnSeparation);
     uiRenderMatchSeatList();

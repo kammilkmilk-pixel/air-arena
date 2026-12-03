@@ -241,14 +241,43 @@
             };
         }
 
+        function pairRemoteForCoop(cfg, local) {
+            if (!cfg || !cfg.coop) {
+                return local === 'red' ? 'blue' : 'red';
+            }
+            if (cfg.coopLayout === 'duo') {
+                return local === 'red' ? 'blue' : 'red';
+            }
+            const fac = cfg.playerFaction === 'blue' ? 'blue' : 'red';
+            if (fac === 'red') {
+                return local === 'red' ? 'red2' : 'red';
+            }
+            return local === 'blue' ? 'blue2' : 'blue';
+        }
+
         function synthesizeWelcome() {
             if (welcomeSent) return;
             welcomeSent = true;
+            const cfg = (opts && opts.matchConfig) || null;
+            let welcomeSeat = seatId;
+            let welcomeRemote = seatId === 'red' ? 'blue' : 'red';
+            if (cfg && cfg.coop) {
+                const layout = cfg.coopLayout === 'duo' ? 'duo' : 'wing';
+                if (layout === 'duo') {
+                    welcomeSeat = role === 'guest' ? 'blue' : 'red';
+                } else {
+                    const fac = cfg.playerFaction === 'blue' ? 'blue' : 'red';
+                    welcomeSeat = role === 'guest'
+                        ? (fac === 'red' ? 'red2' : 'blue2')
+                        : (fac === 'red' ? 'red' : 'blue');
+                }
+                welcomeRemote = pairRemoteForCoop(cfg, welcomeSeat);
+            }
             emit(envelope(MSG.WELCOME || 'welcome', {
                 room: roomCode,
                 role,
-                seatId,
-                remoteSeatId: seatId === 'red' ? 'blue' : 'red',
+                seatId: welcomeSeat,
+                remoteSeatId: welcomeRemote,
                 seatToken,
                 reconnectToken,
                 message: `雲端房間 ${roomCode}`,

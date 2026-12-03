@@ -33,6 +33,29 @@
     let pendingTurnLogs = [];
     let intentTimer = null;
     let statusText = '';
+
+    function applyCoopNetplaySeats(cfg, asRole) {
+        const r = asRole === 'guest' ? 'guest' : 'host';
+        if (!cfg || !cfg.coop) {
+            localSeatId = r === 'guest' ? 'blue' : 'red';
+            remoteSeatId = localSeatId === 'red' ? 'blue' : 'red';
+            return;
+        }
+        const layout = cfg.coopLayout === 'duo' ? 'duo' : 'wing';
+        if (layout === 'duo') {
+            localSeatId = r === 'guest' ? 'blue' : 'red';
+            remoteSeatId = localSeatId === 'red' ? 'blue' : 'red';
+            return;
+        }
+        const fac = cfg.playerFaction === 'blue' ? 'blue' : 'red';
+        if (r === 'guest') {
+            localSeatId = fac === 'red' ? 'red2' : 'blue2';
+            remoteSeatId = fac === 'red' ? 'red' : 'blue';
+        } else {
+            localSeatId = fac === 'red' ? 'red' : 'blue';
+            remoteSeatId = fac === 'red' ? 'red2' : 'blue2';
+        }
+    }
     let reconnectToken = null;
     let queueMode = null;
     let engaged = false;
@@ -228,6 +251,7 @@
             const pay = data.payload || {};
             matchConfig = pay.matchConfig || pay.config || null;
             matchSeed = pay.matchSeed != null ? pay.matchSeed : pay.seed;
+            if (matchConfig) applyCoopNetplaySeats(matchConfig, role);
             if (p && p.applyMatchSeed) p.applyMatchSeed(matchSeed);
             setStatus('已收到開局設定 — 可 ENGAGE', { matchConfig, matchSeed });
             if (typeof window !== 'undefined') {
@@ -554,11 +578,15 @@
         const p = Proto();
         role = o.role || roleFromUrl() || 'host';
         room = o.room || roomFromUrl();
-        localSeatId = o.seatId || seatFromUrl() || (role === 'guest' ? 'blue' : 'red');
-        remoteSeatId = localSeatId === 'red' ? 'blue' : 'red';
         matchConfig = o.matchConfig || (p && p.defaultNetMatchConfig
-            ? p.defaultNetMatchConfig(localSeatId === 'blue' ? 'blue' : 'red')
+            ? p.defaultNetMatchConfig((o.seatId || seatFromUrl() || (role === 'guest' ? 'blue' : 'red')) === 'blue' ? 'blue' : 'red')
             : null);
+        applyCoopNetplaySeats(matchConfig || {}, role);
+        const explicitSeat = o.seatId || seatFromUrl();
+        if (explicitSeat && !(matchConfig && matchConfig.coop)) {
+            localSeatId = explicitSeat;
+            remoteSeatId = localSeatId === 'red' ? 'blue' : 'red';
+        }
         matchSeed = o.matchSeed != null ? o.matchSeed : (p && p.makeMatchSeed ? p.makeMatchSeed() : 1);
         seatToken = o.seatToken || (p && p.makeSeatToken ? p.makeSeatToken() : null);
         reconnectToken = o.reconnectToken || null;

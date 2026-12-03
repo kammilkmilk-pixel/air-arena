@@ -23,23 +23,23 @@ function testMarkup() {
     assert.ok(versionAt > titleAt, 'version sits under 目錄');
     assert.ok(playAt > versionAt, 'PVP/PVE/測試 tabs sit under version');
     assert.ok(challengeAt > playAt, 'challenge section sits after mode tabs');
-    assert.ok(/data-play-mode="pvp"/.test(html) && /data-play-mode="pve"/.test(html) && /data-play-mode="lab"/.test(html),
-        'three play-mode tabs');
+    assert.ok(/data-play-mode="pvp"/.test(html) && /data-play-mode="pve"/.test(html)
+        && /data-play-mode="coop"/.test(html) && /data-play-mode="lab"/.test(html),
+        'four play-mode tabs');
     assert.ok(/data-i18n="catalog.playModePvp"/.test(html) && />PVP</.test(html), 'PVP label');
     assert.ok(/data-i18n="catalog.playModePve"/.test(html) && />PVE</.test(html), 'PVE label');
     assert.ok(/data-i18n="catalog.playModeLab"/.test(html) && />測試</.test(html), '測試 label');
     assert.ok(/data-catalog-modes="pve"/.test(html) && /id="catalog-challenge-section"/.test(html),
         'challenge list is PVE-only');
-    assert.ok(/id="catalog-net-block"[^>]*data-catalog-modes="pvp"/.test(html)
-        || /data-catalog-modes="pvp"[\s\S]*id="catalog-net-block"/.test(html)
-        || /id="catalog-net-block"[\s\S]*data-catalog-modes="pvp"/.test(html),
-        'netplay block is PVP-only');
+    assert.ok(/id="catalog-net-block"[^>]*data-catalog-modes="[^"]*pvp[^"]*coop/.test(html)
+        || /data-catalog-modes="pvp coop"/.test(html),
+        'netplay block is PVP + coop');
     assert.ok(/id="btn-match-host"/.test(html) && /id="btn-match-engage"/.test(html),
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
-    assert.ok(/js\/view\/ui\.js\?v=cat1/.test(html), 'ui cache-bust cat1');
-    assert.ok(/js\/core\/match-challenges\.js\?v=modes1/.test(html), 'challenges cache-bust modes1');
+    assert.ok(/js\/view\/ui\.js\?v=cat2/.test(html), 'ui cache-bust cat2');
+    assert.ok(/js\/core\/match-challenges\.js\?v=modes2/.test(html), 'challenges cache-bust modes2');
 }
 
 function testLocale() {
@@ -74,6 +74,8 @@ function testChallenges() {
     const lab = ch.listForPlayMode('lab').map((c) => c.id);
     const pvp = ch.listForPlayMode('pvp').map((c) => c.id);
     assert.deepStrictEqual(pve, ['skirmish', 'city-1v1', 'city-2v2', 'survive-t80']);
+    const coop = ch.listForPlayMode('coop').map((c) => c.id);
+    assert.deepStrictEqual(coop, ['coop-2v2']);
     assert.deepStrictEqual(lab, ['lab']);
     assert.deepStrictEqual(pvp, []);
     assert.ok(ch.list().some((c) => c.id === 'lab'), '測試 challenge is not dropped from the catalog');
@@ -86,11 +88,13 @@ function testUiAndCss() {
     assert.ok(/function uiApplyCatalogPlayMode/.test(ui), 'play-mode chrome apply exists');
     assert.ok(/function uiCatalogVisibleSeatDefs/.test(ui), 'PVP/PVE seat filter exists');
     assert.ok(/function uiMirrorPveEnemyLoadout/.test(ui), 'PVE enemy loadout mirror exists');
+    assert.ok(/function uiIsCoopCatalog/.test(ui), 'co-op catalog helper exists');
     assert.ok(/listForPlayMode/.test(ui), 'challenge select filters by play mode');
     assert.ok(/uiShowBootSplash\(\)/.test(ui), 'boot splash still gates 目錄');
     assert.ok(/CONFIG\.getDisplayVersion/.test(ui), 'version still from CONFIG');
     assert.ok(/#startup-screen\[data-play-mode="pvp"\]/.test(css), 'CSS hides non-PVP items');
     assert.ok(/#startup-screen\[data-play-mode="pve"\]/.test(css), 'CSS hides non-PVE items');
+    assert.ok(/#startup-screen\[data-play-mode="coop"\]/.test(css), 'CSS hides non-coop items');
     assert.ok(/#startup-screen\[data-play-mode="lab"\]/.test(css), 'CSS hides non-測試 items');
     assert.ok(/\.catalog-play-mode-btn/.test(css), 'mode tab CSS');
 }
@@ -124,9 +128,9 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=cat1/.test(html.body), 'live ui cache-bust cat1');
+    assert.ok(/js\/view\/ui\.js\?v=cat2/.test(html.body), 'live ui cache-bust cat2');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=cat1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=cat2');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
 

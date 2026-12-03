@@ -205,12 +205,36 @@ window.GameContext = {
     },
 
     getHostileIds(teamId) {
+        const cfg = this.getMatchConfig ? this.getMatchConfig() : null;
+        if (cfg && cfg.coop && cfg.coopLayout === 'duo') {
+            const humanIds = ['red', 'blue'];
+            const aiIds = ['red2', 'blue2'];
+            if (humanIds.includes(teamId)) {
+                return this.getLivingTeamIds().filter((id) => aiIds.includes(id));
+            }
+            if (aiIds.includes(teamId)) {
+                return this.getLivingTeamIds().filter((id) => humanIds.includes(id));
+            }
+            return [];
+        }
         const faction = this.getFaction(teamId);
         if (!faction) return [];
         return this.getLivingTeamIds().filter((id) => this.getFaction(id) && this.getFaction(id) !== faction);
     },
 
     getAllyIds(teamId) {
+        const cfg = this.getMatchConfig ? this.getMatchConfig() : null;
+        if (cfg && cfg.coop && cfg.coopLayout === 'duo') {
+            const humanIds = ['red', 'blue'];
+            if (humanIds.includes(teamId)) {
+                return this.getLivingTeamIds().filter((id) => id !== teamId && humanIds.includes(id));
+            }
+            const aiIds = ['red2', 'blue2'];
+            if (aiIds.includes(teamId)) {
+                return this.getLivingTeamIds().filter((id) => id !== teamId && aiIds.includes(id));
+            }
+            return [];
+        }
         const faction = this.getFaction(teamId);
         if (!faction) return [];
         return this.getLivingTeamIds().filter((id) => id !== teamId && this.getFaction(id) === faction);
@@ -323,6 +347,8 @@ window.GameContext = {
             config && config.spawnSeparation != null ? config.spawnSeparation : base.spawnSeparation
         );
         base.playerFaction = (config && config.playerFaction === 'blue') ? 'blue' : 'red';
+        base.coop = !!(config && config.coop);
+        base.coopLayout = (config && config.coopLayout === 'duo') ? 'duo' : 'wing';
         base.challengeId = (config && config.challengeId) ? String(config.challengeId) : 'skirmish';
         if (config && config.mapId) base.mapId = config.mapId;
         base.spawnFormation = (config && config.spawnFormation === 'cross') ? 'cross' : 'pair';

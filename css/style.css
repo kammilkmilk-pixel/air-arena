@@ -735,6 +735,7 @@ html.startup-lock body {
 }
 #startup-screen[data-play-mode="pvp"] [data-catalog-modes]:not([data-catalog-modes~="pvp"]),
 #startup-screen[data-play-mode="pve"] [data-catalog-modes]:not([data-catalog-modes~="pve"]),
+#startup-screen[data-play-mode="coop"] [data-catalog-modes]:not([data-catalog-modes~="coop"]),
 #startup-screen[data-play-mode="lab"] [data-catalog-modes]:not([data-catalog-modes~="lab"]) {
     display: none !important;
 }

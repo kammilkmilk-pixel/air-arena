@@ -49,9 +49,10 @@
                     <div class="catalog-play-mode-row" id="catalog-play-mode" role="tablist" data-i18n-aria="catalog.playModeAria" aria-label="對戰類型">
                         <button type="button" class="catalog-play-mode-btn" data-play-mode="pvp" data-i18n="catalog.playModePvp" role="tab" aria-selected="false">PVP</button>
                         <button type="button" class="catalog-play-mode-btn is-active" data-play-mode="pve" data-i18n="catalog.playModePve" role="tab" aria-selected="true">PVE</button>
+                        <button type="button" class="catalog-play-mode-btn" data-play-mode="coop" data-i18n="catalog.playModeCoop" role="tab" aria-selected="false">協作</button>
                         <button type="button" class="catalog-play-mode-btn" data-play-mode="lab" data-i18n="catalog.playModeLab" role="tab" aria-selected="false">測試</button>
                     </div>
-                    <div class="match-setup-section" data-catalog-modes="pve" id="catalog-challenge-section">
+                    <div class="match-setup-section" data-catalog-modes="pve coop" id="catalog-challenge-section">
                         <div class="match-setup-label" data-i18n="catalog.challengeLabel">目錄 · 挑戰</div>
                         <select id="match-challenge-select" data-i18n-aria="catalog.challengeAria" aria-label="挑戰"></select>
                         <div id="match-challenge-hint" class="match-setup-hint">自由交戰：自選地圖與模式。挑戰會帶入建議地圖／人數（勝負條件尚未強制裁判）。</div>
@@ -62,7 +63,15 @@
                             <button type="button" class="match-mode-btn is-active" data-mode="1v1">1 vs 1</button>
                             <button type="button" class="match-mode-btn" data-mode="2v2">2 vs 2</button>
                         </div>
-                        <div class="match-faction-row" data-catalog-modes="pvp pve" role="group" data-i18n-aria="catalog.factionAria" aria-label="本機陣營">
+                        <div class="match-setup-section" data-catalog-modes="coop" id="catalog-coop-layout-section">
+                            <div class="match-setup-label" data-i18n="catalog.coopLayoutLabel">協作陣型</div>
+                            <div class="match-mode-row" role="group" data-i18n-aria="catalog.coopLayoutAria" aria-label="協作陣型">
+                                <button type="button" class="match-coop-layout-btn is-active" data-coop-layout="wing" data-i18n="catalog.coopLayoutWing">同隊雙機</button>
+                                <button type="button" class="match-coop-layout-btn" data-coop-layout="duo" data-i18n="catalog.coopLayoutDuo">紅藍各一</button>
+                            </div>
+                            <div id="match-coop-hint" class="match-setup-hint" data-i18n="catalog.coopHintWing">2v2 固定：兩位玩家對 AI。同隊雙機＝紅紅或藍藍；連線房主帶隊長、訪客帶翼機。</div>
+                        </div>
+                        <div class="match-faction-row" data-catalog-modes="pvp pve coop" role="group" data-i18n-aria="catalog.factionAria" aria-label="本機陣營">
                             <span class="match-setup-label" style="margin:0;" data-i18n="catalog.faction">本機陣營</span>
                             <button type="button" class="match-faction-btn is-active" data-faction="red" data-i18n="catalog.factionRed">紅</button>
                             <button type="button" class="match-faction-btn" data-faction="blue" data-i18n="catalog.factionBlue">藍</button>
@@ -112,7 +121,7 @@
             </div>
         </div>
         <div id="startup-setup-footer" hidden>
-            <div id="catalog-net-block" data-catalog-modes="pvp">
+            <div id="catalog-net-block" data-catalog-modes="pvp coop">
                 <div class="match-net-row">
                     <button type="button" id="btn-match-host" class="match-map-btn" data-i18n="catalog.netHost" data-i18n-title="catalog.hostTitle" title="建立私人房間">建立房間</button>
                     <button type="button" id="btn-match-join" class="match-map-btn" data-i18n="catalog.netJoin" data-i18n-title="catalog.joinTitle" title="用下方邀請碼加入">加入</button>
@@ -697,7 +706,7 @@
     <script src="js/core/context.js"></script>
     <script src="js/core/pilot-roster.js"></script>
     <script src="js/core/radio-cues.js"></script>
-    <script src="js/core/match-challenges.js?v=modes1"></script>
+    <script src="js/core/match-challenges.js?v=modes2"></script>
     <script src="js/core/turn-log-serialize.js?v=msmoke2"></script>
     <script src="js/core/netplay-protocol.js?v=rkt3"></script>
     <script src="js/core/supabase-config.js"></script>
@@ -747,7 +756,7 @@
     <script src="js/view/replay-hud.js?v=rhud1"></script>
     <script src="js/view/ops-radial-ui.js?v=wr1"></script>
     <script src="js/view/theater-clearance.js?v=clear6"></script>
-    <script src="js/view/ui.js?v=cat1"></script>
+    <script src="js/view/ui.js?v=cat2"></script>
     <script src="js/view/hover-help.js?v=help2"></script>
     <script src="js/core/batch-ai-run.js"></script>
     <script src="js/game.js?v=visual1-hitrad2-wakebake1-panecam6-cloud1"></script>

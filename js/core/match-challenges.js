@@ -48,6 +48,15 @@
             mode: '2v2',
             win: 'survive-turns',
             surviveTurns: 80
+        },
+        {
+            id: 'coop-2v2',
+            name: '協作 2v2',
+            hint: '兩位玩家同陣或紅藍各一，對抗 AI 敵隊（掛載鏡像）。需 2v2 與連線（或本機雙人 Ready）。',
+            mapId: 'citymap',
+            mode: '2v2',
+            win: 'faction-wipe',
+            coop: true
         }
     ];
 
@@ -81,7 +90,8 @@
         const items = list();
         const mode = String(playMode || '').toLowerCase();
         if (mode === 'lab') return items.filter((c) => c.lab);
-        if (mode === 'pve') return items.filter((c) => !c.lab);
+        if (mode === 'coop') return items.filter((c) => c.coop);
+        if (mode === 'pve') return items.filter((c) => !c.lab && !c.coop);
         return [];
     }
 
