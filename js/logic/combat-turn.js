@@ -357,7 +357,7 @@ function finishTurnSimultaneously() {
                 const turnNow = Number(GameContext.state.currentTurn || 1);
 
                 if (t.wreckPhase === 'falling') {
-                    if (groundBurst || turnNow >= (t.wreckBurstTurn || turnNow)) {
+                    if (groundBurst) {
                         GameContext.stateMachine.finalizeWreckBurst(id);
                     } else {
                         GameContext.stateMachine.markDestroyedFlightState(id);
@@ -372,9 +372,13 @@ function finishTurnSimultaneously() {
                     return;
                 }
 
-                // Combat soft kill: death-turn glide (smoke) + one extra WEGO fall turn, then debris burst.
+                // Combat soft kill: smoke trail until ground impact, then ground_explosion VFX (no mid-air vanish).
                 if (softKill) {
-                    GameContext.stateMachine.beginWreckFall(id, 1);
+                    if (groundBurst) {
+                        GameContext.stateMachine.finalizeWreckBurst(id);
+                    } else {
+                        GameContext.stateMachine.beginWreckFall(id, 0);
+                    }
                 } else {
                     t.wreckPhase = 'gone';
                     GameContext.stateMachine.markDestroyedFlightState(id);
@@ -576,7 +580,6 @@ function finishTurnSimultaneously() {
     }
     
     GameContext.stateMachine.advanceTurn();
-    const wreckFallPending = combatActiveIds().some((id) => teams[id] && teams[id].wreckPhase === 'falling');
     // Prefer living human seat + stick panel (planning event also re-asserts this).
     if (typeof window.uiForceHumanControlView === 'function') {
         window.uiForceHumanControlView();
@@ -588,10 +591,5 @@ function finishTurnSimultaneously() {
         selectTeam(nextControlTeam);
     }
     GameContext.state.phase = 'planning';
-    if (wreckFallPending) {
-        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'planning', turn: currentTurn, wreckFall: true } }));
-        scheduleWreckFallTurn(450);
-        return;
-    }
     window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'planning', turn: currentTurn } }));
 }

@@ -686,9 +686,25 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
 
         if (isFallingWreck && currentPos.y <= minH + 0.15) {
             if (!ctx.log.wreckGroundBurst) ctx.log.wreckGroundBurst = {};
+            const firstGround = !ctx.log.wreckGroundBurst[id];
             ctx.log.wreckGroundBurst[id] = true;
-            if (step % 8 === 0) {
-                ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: currentPos.clone(), rot: Math.random()*Math.PI*2, scale: 1.2, opacity: 0.5, drift: new THREE.Vector3(0, 0.01, 0) });
+            if (firstGround) {
+                const crashSeed = (typeof sparkSeedFrom === 'function')
+                    ? sparkSeedFrom(step, currentPos)
+                    : ((Math.random() * 0xffffffff) >>> 0);
+                ctx.log.vfxTriggers.push({
+                    type: 'ground_explosion',
+                    step: step,
+                    pos: currentPos.clone(),
+                    radius: 9.0,
+                    scale: 1.25,
+                    seed: crashSeed,
+                    surface: 'ground'
+                });
+                ctx.log.vfxTriggers.push(sparkBurstTrigger(step, currentPos, 48, 0.65, {
+                    fountain: true,
+                    wind: new THREE.Vector3(0, 0.35, 0)
+                }));
             }
             if (ctx.log.hpTrack[id]) ctx.log.hpTrack[id][step] = 0;
             return;
@@ -790,7 +806,29 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             let fwd = new THREE.Vector3(0,0,1).applyQuaternion(deadQuat);
             const soft = isFallingWreck || !!(ctx.log.softWreck && ctx.log.softWreck[id]);
             if (soft) {
-                if (step % 4 === 0 && deadPos.y > minH + 0.1) {
+                if (deadPos.y <= minH + 0.15) {
+                    if (!ctx.log.wreckGroundBurst) ctx.log.wreckGroundBurst = {};
+                    const firstGround = !ctx.log.wreckGroundBurst[id];
+                    ctx.log.wreckGroundBurst[id] = true;
+                    if (firstGround) {
+                        const crashSeed = (typeof sparkSeedFrom === 'function')
+                            ? sparkSeedFrom(step, deadPos)
+                            : ((Math.random() * 0xffffffff) >>> 0);
+                        ctx.log.vfxTriggers.push({
+                            type: 'ground_explosion',
+                            step: step,
+                            pos: deadPos.clone(),
+                            radius: 9.0,
+                            scale: 1.25,
+                            seed: crashSeed,
+                            surface: 'ground'
+                        });
+                        ctx.log.vfxTriggers.push(sparkBurstTrigger(step, deadPos, 48, 0.65, {
+                            fountain: true,
+                            wind: new THREE.Vector3(0, 0.35, 0)
+                        }));
+                    }
+                } else if (step % 4 === 0) {
                     ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: deadPos.clone(), rot: Math.random()*Math.PI*2, scale: 1.1, opacity: 0.4, drift: fwd.clone().multiplyScalar(-0.02) });
                 }
             } else if (step % 2 === 0 && deadPos.y > minH + 0.1) {

@@ -8,15 +8,17 @@ const assert = require('assert');
 const ROOT = path.resolve(__dirname, '..');
 const turnSrc = fs.readFileSync(path.join(ROOT, 'js/logic/combat-turn.js'), 'utf8');
 const wreckSrc = fs.readFileSync(path.join(ROOT, 'js/core/state-machine-wreck.js'), 'utf8');
+const resSrc = fs.readFileSync(path.join(ROOT, 'js/logic/combat-resolution.js'), 'utf8');
 
-assert.ok(/if \(softKill\) \{[\s\S]*beginWreckFall\(id, 1\)/.test(turnSrc),
-    'combat soft kills always schedule extra wreck-fall turn');
-assert.ok(!/softKill && !groundBurst/.test(turnSrc),
-    'groundBurst on death turn must not skip extra wreck fall');
-assert.ok(/wreckFallPending/.test(turnSrc) && /scheduleWreckFallTurn/.test(turnSrc),
-    'mid-match falling wreck auto-runs extra WEGO turn');
-assert.ok(/finalizeWreckBurst/.test(wreckSrc) && /spawnAircraftDebris/.test(wreckSrc),
-    'wreck burst spawns debris pool');
-assert.ok(/type: 'debris'/.test(wreckSrc), 'debris logged for ACMI replay');
+assert.ok(/if \(softKill\) \{[\s\S]*groundBurst/.test(turnSrc),
+    'soft kills branch on groundBurst for impact finalize');
+assert.ok(/beginWreckFall\(id, 0\)/.test(turnSrc),
+    'in-air soft wreck continues falling (no extra WEGO auto-turn)');
+assert.ok(!/wreckFallPending/.test(turnSrc),
+    'no automatic wreck-only WEGO between normal turns');
+assert.ok(/ground_explosion/.test(wreckSrc), 'finalize uses ground explosion not debris');
+assert.ok(!/spawnAircraftDebris/.test(wreckSrc), 'no mid-air aircraft debris shard burst');
+assert.ok(/wreckGroundBurst[\s\S]*ground_explosion/.test(resSrc),
+    'resolver fires ground explosion when soft wreck touches ground');
 
 console.log('wreck-fall-smoke: PASS');
