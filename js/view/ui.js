@@ -298,6 +298,54 @@ function uiMatchSeatDefs(mode) {
     ];
 }
 
+/** Catalog rows: Lab = all seats + AI brains; PVP/PVE = player faction loadout only. */
+function uiCatalogVisibleSeatDefs(mode, playMode, labCatalog) {
+    const defs = uiMatchSeatDefs(mode);
+    if (labCatalog) return defs;
+    const pm = uiSanitizePlayMode(playMode);
+    if (pm !== 'pvp' && pm !== 'pve') return defs;
+    const fac = uiMatchSetupState.playerFaction === 'blue' ? 'blue' : 'red';
+    return defs.filter((d) => d.faction === fac);
+}
+
+function uiMirrorPveEnemyLoadout(seats, mode, playerFaction) {
+    const fac = playerFaction === 'blue' ? 'blue' : 'red';
+    const opp = fac === 'blue' ? 'red' : 'blue';
+    const slots = mode === '2v2' ? [1, 2] : [1];
+    slots.forEach((n) => {
+        const srcId = `${fac}-${n}`;
+        const dstId = `${opp}-${n}`;
+        const src = seats[srcId];
+        if (!src || !seats[dstId]) return;
+        seats[dstId].loadout = src.loadout;
+        seats[dstId].pylons = (src.pylons || []).slice();
+        seats[dstId].control = 'ai';
+        seats[dstId].aiModel = 'test_01';
+    });
+}
+
+function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, labCatalog) {
+    const pm = uiSanitizePlayMode(playMode);
+    if (labCatalog) return;
+    const fac = playerFaction === 'blue' ? 'blue' : 'red';
+    uiMatchSeatDefs(mode).forEach((def) => {
+        const seat = seats[def.id];
+        if (!seat) return;
+        if (pm === 'pvp') {
+            seat.control = 'human';
+            seat.aiModel = null;
+            return;
+        }
+        if (pm === 'pve') {
+            if (def.faction === fac) {
+                seat.control = def.id.endsWith('-2') ? 'ai' : 'human';
+                seat.aiModel = def.id.endsWith('-2') ? 'test_01' : null;
+            }
+        }
+    });
+    if (pm === 'pve') uiMirrorPveEnemyLoadout(seats, mode, playerFaction);
+}
+
 function uiSanitizePlayMode(mode) {
     const m = String(mode || '').toLowerCase();
     if (m === 'pvp' || m === 'lab') return m;
@@ -458,7 +506,7 @@ function uiApplyPlayerFaction(faction) {
     const lead = fac === 'blue' ? 'blue-1' : 'red-1';
     const other = fac === 'blue' ? 'red-1' : 'blue-1';
     const seats = uiMatchSetupState.seats;
-    if (seats[lead] && seats[other]) {
+    if (uiIsLabCatalog() && seats[lead] && seats[other]) {
         if (seats[lead].control !== 'human' && seats[other].control === 'human') {
             const tmp = { control: seats[lead].control, aiModel: seats[lead].aiModel };
             seats[lead].control = 'human';
@@ -466,6 +514,14 @@ function uiApplyPlayerFaction(faction) {
             seats[other].control = tmp.control === 'human' ? 'ai' : tmp.control;
             seats[other].aiModel = tmp.aiModel || 'test_01';
         }
+    } else if (!uiIsLabCatalog()) {
+        uiFinalizeCatalogSeatControls(
+            seats,
+            uiMatchSetupState.mode,
+            uiMatchSetupState.playMode,
+            fac,
+            false
+        );
     }
     uiSyncFactionButtons();
     uiAssignCatalogPilotsIfNeeded();
@@ -549,27 +605,36 @@ function uiReadMatchSetupFromDom() {
         'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
         'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' }
     };
+    const labCatalog = playMode === 'lab' || (typeof AirArenaChallenges !== 'undefined'
+        && AirArenaChallenges.isLab && AirArenaChallenges.isLab(challengeId));
+    const visibleDefs = uiCatalogVisibleSeatDefs(mode, playMode, labCatalog);
+    const visibleIds = {};
+    visibleDefs.forEach((d) => { visibleIds[d.id] = true; });
     uiMatchSeatDefs(mode).forEach((def) => {
+        const prev = uiMatchSetupState.seats[def.id] || {};
+        if (!visibleIds[def.id]) {
+            seats[def.id] = Object.assign({}, seats[def.id], prev);
+            return;
+        }
         const controlEl = document.getElementById(`match-control-${def.id}`);
         const loadoutEl = document.getElementById(`match-loadout-${def.id}`);
-        const parsed = (window.AirArenaAIRegistry && window.AirArenaAIRegistry.normalizeControlValue)
+        const parsed = (labCatalog && window.AirArenaAIRegistry && window.AirArenaAIRegistry.normalizeControlValue)
             ? window.AirArenaAIRegistry.normalizeControlValue(controlEl && controlEl.value)
             : {
                 control: (controlEl && controlEl.value === 'ai') ? 'ai' : 'human',
                 aiModel: (controlEl && controlEl.value === 'ai') ? 'test_01' : null
             };
-        const prev = uiMatchSetupState.seats[def.id] || {};
         seats[def.id] = {
             control: parsed.control,
             aiModel: parsed.aiModel,
-            loadout: (loadoutEl && loadoutEl.value) || 'standard',
+            loadout: (loadoutEl && loadoutEl.value) || prev.loadout || 'standard',
             pilotId: (function () {
                 const pel = document.getElementById(`match-pilot-${def.id}`);
                 return (pel && pel.value) || prev.pilotId || 'random';
             }()),
             pylons: [1, 2, 3, 4].map((n) => {
                 const el = document.getElementById(`match-pylon-${def.id}-${n}`);
-                const raw = el ? el.value : 'fox2';
+                const raw = el ? el.value : (prev.pylons && prev.pylons[n - 1]) || 'fox2';
                 if (raw === 'fox1' || raw === 'fox2' || raw === 'bomb' || raw === 'rocket' || raw === 'empty') {
                     return raw;
                 }
@@ -577,6 +642,7 @@ function uiReadMatchSetupFromDom() {
             })
         };
     });
+    uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, labCatalog);
     uiMatchSetupState = {
         mode,
         mapId,
@@ -603,8 +669,10 @@ function uiRenderMatchSeatList() {
     const list = document.getElementById('match-seat-list');
     if (!list) return;
     const mode = uiMatchSetupState.mode;
-    const defs = uiMatchSeatDefs(mode);
     const lab = uiIsLabCatalog();
+    const playMode = uiSanitizePlayMode(uiMatchSetupState.playMode);
+    const defs = uiCatalogVisibleSeatDefs(mode, playMode, lab);
+    const showControlSelect = lab;
     list.innerHTML = defs.map((def) => {
         const seat = uiMatchSetupState.seats[def.id] || {
             control: 'ai',
@@ -624,7 +692,7 @@ function uiRenderMatchSeatList() {
         const playerAiValue = (controlValue === 'human') ? 'test_01' : controlValue;
         const humanLabel = uiT('seat.human');
         const aiLabel = uiT('seat.ai');
-        const controlSelect = lab
+        const controlSelect = showControlSelect
             ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
                     <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
                     <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
@@ -632,10 +700,7 @@ function uiRenderMatchSeatList() {
                     <option value="Rei_01"${controlValue === 'Rei_01' ? ' selected' : ''}>Rei_01</option>
                     <option value="test_01"${controlValue === 'test_01' ? ' selected' : ''}>test_01</option>
                 </select>`
-            : `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
-                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
-                    <option value="${playerAiValue}"${controlValue !== 'human' ? ' selected' : ''}>${aiLabel}</option>
-                </select>`;
+            : '';
         const pilotSelect = '';
         const pylonSelects = [0, 1, 2, 3].map((i) => {
             const raw = pylons[i];
@@ -672,6 +737,10 @@ function uiRenderMatchSeatList() {
         hint.classList.remove('is-hidden');
         if (lab) {
             hint.textContent = mode === '2v2' ? uiT('catalog.hintLab2v2') : uiT('catalog.hintLab1v1');
+        } else if (playMode === 'pvp') {
+            hint.textContent = mode === '2v2' ? uiT('catalog.hintPvp2v2') : uiT('catalog.hintPvp1v1');
+        } else if (playMode === 'pve') {
+            hint.textContent = mode === '2v2' ? uiT('catalog.hintPve2v2') : uiT('catalog.hintPve1v1');
         } else if (mode === '2v2') {
             hint.textContent = uiT('catalog.hint2v2');
         } else {

@@ -38,7 +38,7 @@ function testMarkup() {
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
-    assert.ok(/js\/view\/ui\.js\?v=wr2/.test(html), 'ui cache-bust wr2');
+    assert.ok(/js\/view\/ui\.js\?v=cat1/.test(html), 'ui cache-bust cat1');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes1/.test(html), 'challenges cache-bust modes1');
 }
 
@@ -55,6 +55,8 @@ function testLocale() {
     assert.strictEqual(locale.t('catalog.playModePvp'), 'PVP');
     assert.strictEqual(locale.t('catalog.playModePve'), 'PVE');
     assert.strictEqual(locale.t('catalog.playModeLab'), '測試');
+    assert.ok(locale.t('catalog.hintPve1v1').length > 8, 'PVE catalog hint zh');
+    assert.ok(locale.t('catalog.hintPvp1v1').length > 8, 'PVP catalog hint zh');
     locale.set('en');
     assert.strictEqual(locale.t('catalog.playModePvp'), 'PVP');
     assert.strictEqual(locale.t('catalog.playModePve'), 'PVE');
@@ -82,6 +84,8 @@ function testUiAndCss() {
     const css = read('css/style.css');
     assert.ok(/function uiSetCatalogPlayMode/.test(ui), 'mode switcher exists');
     assert.ok(/function uiApplyCatalogPlayMode/.test(ui), 'play-mode chrome apply exists');
+    assert.ok(/function uiCatalogVisibleSeatDefs/.test(ui), 'PVP/PVE seat filter exists');
+    assert.ok(/function uiMirrorPveEnemyLoadout/.test(ui), 'PVE enemy loadout mirror exists');
     assert.ok(/listForPlayMode/.test(ui), 'challenge select filters by play mode');
     assert.ok(/uiShowBootSplash\(\)/.test(ui), 'boot splash still gates 目錄');
     assert.ok(/CONFIG\.getDisplayVersion/.test(ui), 'version still from CONFIG');
@@ -120,9 +124,9 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=wr2/.test(html.body), 'live ui cache-bust wr2');
+    assert.ok(/js\/view\/ui\.js\?v=cat1/.test(html.body), 'live ui cache-bust cat1');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=wr2');
+    const ui = await httpGet(base + '/js/view/ui.js?v=cat1');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
 
