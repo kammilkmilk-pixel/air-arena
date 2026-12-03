@@ -114,6 +114,9 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
             toggled,
             isSplit: mv.isSplit(),
             hasCloudRoot: !!(typeof scene !== 'undefined' && scene.getObjectByName('LAYERED_CLOUDS_PROTOTYPE_ROOT')),
+            horizonGroundExtent: (typeof ground !== 'undefined' && ground && ground.geometry && ground.geometry.parameters)
+                ? Math.max(ground.geometry.parameters.width || 0, ground.geometry.parameters.height || 0)
+                : 0,
             hasHorizonApron: !!(typeof scene !== 'undefined' && scene.getObjectByName('CLOUD_HORIZON_APRON')),
             shadowRadius: (typeof dirLight !== 'undefined' && dirLight && dirLight.shadow) ? dirLight.shadow.radius : 0
         };
@@ -121,7 +124,9 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
     assert.strictEqual(cloudState.stats.enabled, true, '?v=cloud1 must enable clouds');
     assert.strictEqual(cloudState.stats.initialized, true, '?v=cloud1 must initialize cloud meshes');
     assert.strictEqual(cloudState.hasCloudRoot, true, '?v=cloud1 must attach LAYERED_CLOUDS_PROTOTYPE_ROOT');
-    assert.strictEqual(cloudState.hasHorizonApron, true, '?v=cloud1 must attach seamless CLOUD_HORIZON_APRON');
+    assert.strictEqual(cloudState.hasHorizonApron, false, 'transparent CLOUD_HORIZON_APRON removed — horizon uses expanded ground only');
+    assert(cloudState.horizonGroundExtent >= 3800, 'tactical ground must expand for seamless horizon mist');
+    assert(cloudState.stats.horizonGroundExtent >= 3800, 'getStats() must report expanded horizon ground extent');
     assert(cloudState.shadowRadius >= 8, 'dirLight PCFSoftShadowMap radius should be softened >= 8');
     assert(cloudState.stats.sceneFog && cloudState.stats.sceneFog.near === 160 && cloudState.stats.sceneFog.far === 760,
         'sceneFog near/far should match softened floor/city fog settings');

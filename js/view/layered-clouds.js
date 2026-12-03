@@ -24,6 +24,8 @@
         near: 160,
         far: 760
     });
+    // Single expanded tactical ground (no overlapping transparent horizon apron — avoids z-fight / sort pop on yaw).
+    const CLOUD_HORIZON_GROUND_EXTENT = 4000;
 
     const QUALITY_PRESETS = Object.freeze({
         low: {
@@ -342,35 +344,6 @@
         '    float mieCore = pow(sunDot, 32.0) * 0.26;',
         '    col += vec3(1.0, 0.97, 0.91) * (mieWide + mieCore);',
         '    gl_FragColor = vec4(col, 1.0);',
-        '}'
-    ].join('\n');
-
-    // Seamless outer horizon apron extending from the ground square out to 2200m so floor edges melt invisibly
-    const APRON_VERT = [
-        'varying vec3 vWorldPos;',
-        'void main() {',
-        '    vec4 wp = modelMatrix * vec4(position, 1.0);',
-        '    vWorldPos = wp.xyz;',
-        '    gl_Position = projectionMatrix * viewMatrix * wp;',
-        '}'
-    ].join('\n');
-
-    const APRON_FRAG = [
-        'precision highp float;',
-        'uniform vec2 uArenaCenter;',
-        'uniform vec3 uGroundColor;',
-        'uniform vec3 uHorizonColor;',
-        'varying vec3 vWorldPos;',
-        'void main() {',
-        '    vec2 d = vWorldPos.xz - uArenaCenter;',
-        '    float r = length(d);',
-        '    float innerFade = smoothstep(260.0, 460.0, r);',
-        '    float outerFade = 1.0 - smoothstep(1350.0, 2150.0, r);',
-        '    float a = innerFade * outerFade;',
-        '    if (a <= 0.004) discard;',
-        '    float mistT = smoothstep(290.0, 720.0, r);',
-        '    vec3 col = mix(uGroundColor, uHorizonColor, mistT);',
-        '    gl_FragColor = vec4(col, a);',
         '}'
     ].join('\n');
 
@@ -745,7 +718,6 @@
         battlefieldCenter: null,
         group: null,
         skyDome: null,
-        horizonApronMesh: null,
         groundShadowMesh: null,
         seaCushionMesh: null,
         canopySlices: [],
@@ -790,6 +762,26 @@
         tex.generateMipmaps = true;
         tex.needsUpdate = true;
         return tex;
+    }
+
+    function expandHorizonGroundMesh(groundMesh) {
+        if (!groundMesh || typeof THREE === 'undefined') return false;
+        const p = groundMesh.geometry && groundMesh.geometry.parameters;
+        const curExtent = p ? Math.max(p.width || 0, p.height || 0) : 0;
+        if (curExtent >= CLOUD_HORIZON_GROUND_EXTENT - 1) {
+            groundMesh.frustumCulled = false;
+            groundMesh.renderOrder = -45;
+            runtime.ground = groundMesh;
+            return true;
+        }
+        const prevGeo = groundMesh.geometry;
+        groundMesh.geometry = new THREE.PlaneGeometry(CLOUD_HORIZON_GROUND_EXTENT, CLOUD_HORIZON_GROUND_EXTENT);
+        if (prevGeo) prevGeo.dispose();
+        groundMesh.frustumCulled = false;
+        groundMesh.renderOrder = -45;
+        groundMesh.userData._airArenaCloudHorizonExpanded = true;
+        runtime.ground = groundMesh;
+        return true;
     }
 
     function ensureWorldShadowUniforms() {
@@ -854,11 +846,11 @@
                     '    vec3 coolCloudShadow = vec3(0.64, 0.74, 0.89);',
                     '    gl_FragColor.rgb *= mix(sunlitLift, coolCloudShadow, cShadow * 0.65);',
                     '    if (' + groundFlag + ' > 0.5) {',
-                    '        // Feather the 1000x1000m ground square smoothly into horizon mist well before its 500m hard edge!',
+                    '        // Gradual horizon mist on expanded ground — no hard 500m mesh silhouette or second transparent apron plane.',
                     '        vec2 dArena = vCloudWorldPos.xz - uCloudArenaCenter;',
                     '        float rDist = length(dArena);',
                     '        float boxDist = max(abs(dArena.x), abs(dArena.y));',
-                    '        float edgeMist = max(smoothstep(245.0, 468.0, rDist), smoothstep(265.0, 478.0, boxDist));',
+                    '        float edgeMist = max(smoothstep(280.0, 1580.0, rDist), smoothstep(300.0, 1680.0, boxDist));',
                     '        gl_FragColor.rgb = mix(gl_FragColor.rgb, uCloudHorizonCol, edgeMist);',
                     '    }',
                     '}',
@@ -1312,11 +1304,6 @@
         if (runtime.worldShadowUniforms) {
             runtime.worldShadowUniforms.uCloudArenaCenter.value.set(runtime.center.x, runtime.center.z);
         }
-        if (runtime.horizonApronMesh && runtime.ground && runtime.ground.material && runtime.ground.material.color) {
-            runtime.horizonApronMesh.material.uniforms.uGroundColor.value.copy(runtime.ground.material.color);
-            runtime.horizonApronMesh.material.uniforms.uArenaCenter.value.set(runtime.center.x, runtime.center.z);
-        }
-
         if (runtime.sunVisual) {
             const sDir = new THREE.Vector3(runtime.sunDir.x, runtime.sunDir.y, runtime.sunDir.z).normalize();
             const cVec = new THREE.Vector3(runtime.center.x, 0, runtime.center.z);
@@ -1389,31 +1376,8 @@
         runtime.skyDome.renderOrder = -100;
         runtime.group.add(runtime.skyDome);
 
-        // 1b. Seamless Horizon Mist Apron extending beyond the 1000x1000m ground plane
         const groundY = (runtime.ground && runtime.ground.position) ? runtime.ground.position.y : -0.02;
-        const initGroundCol = (runtime.ground && runtime.ground.material && runtime.ground.material.color)
-            ? runtime.ground.material.color.clone()
-            : new THREE.Color(0x4a5440);
-        const apronGeo = new THREE.PlaneGeometry(4400, 4400, 1, 1);
-        apronGeo.rotateX(-Math.PI / 2);
-        const apronMat = new THREE.ShaderMaterial({
-            vertexShader: APRON_VERT,
-            fragmentShader: APRON_FRAG,
-            uniforms: {
-                uArenaCenter: { value: new THREE.Vector2(runtime.center.x, runtime.center.z) },
-                uGroundColor: { value: initGroundCol },
-                uHorizonColor: { value: new THREE.Color(CLOUD_SCENE_FOG.colorHex) }
-            },
-            transparent: true,
-            depthWrite: false,
-            depthTest: true
-        });
-        runtime.horizonApronMesh = new THREE.Mesh(apronGeo, apronMat);
-        runtime.horizonApronMesh.name = 'CLOUD_HORIZON_APRON';
-        runtime.horizonApronMesh.position.set(runtime.center.x, groundY - 0.04, runtime.center.z);
-        runtime.horizonApronMesh.frustumCulled = false;
-        runtime.horizonApronMesh.renderOrder = -40;
-        runtime.group.add(runtime.horizonApronMesh);
+        expandHorizonGroundMesh(runtime.ground);
 
         // 2. Soft Projected Ground Cloud Shadow Receiver + World Material Cloud Shadow Hook
         const canopyBaseY = runtime.cfg.deckMode === 'low' ? 116 : 130;
@@ -1440,12 +1404,12 @@
                 depthWrite: false,
                 depthTest: true,
                 polygonOffset: true,
-                polygonOffsetFactor: -1,
-                polygonOffsetUnits: -2
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -4
             });
             runtime.groundShadowMesh = new THREE.Mesh(gShadowGeo, gShadowMat);
             runtime.groundShadowMesh.name = 'CLOUD_GROUND_SHADOW_RECEIVER';
-            runtime.groundShadowMesh.position.set(runtime.center.x, groundY + 0.015, runtime.center.z);
+            runtime.groundShadowMesh.position.set(runtime.center.x, groundY + 0.025, runtime.center.z);
             runtime.groundShadowMesh.frustumCulled = false;
             runtime.groundShadowMesh.renderOrder = -28;
             runtime.group.add(runtime.groundShadowMesh);
@@ -1685,11 +1649,9 @@
             syncSunUniforms();
             const gY = (runtime.ground && runtime.ground.position) ? runtime.ground.position.y : -0.02;
             if (runtime.groundShadowMesh) {
-                runtime.groundShadowMesh.position.set(runtime.center.x, gY + 0.015, runtime.center.z);
+                runtime.groundShadowMesh.position.set(runtime.center.x, gY + 0.025, runtime.center.z);
             }
-            if (runtime.horizonApronMesh) {
-                runtime.horizonApronMesh.position.set(runtime.center.x, gY - 0.04, runtime.center.z);
-            }
+            expandHorizonGroundMesh((ctx && ctx.ground) || runtime.ground);
             applyCloudAtmosphere((ctx && ctx.scene) || runtime.scene, ctx);
             patchWorldReceivers(null, (ctx && ctx.ground) || runtime.ground);
             if (typeof camera !== 'undefined' && camera) updateForCamera(camera, true);
@@ -1701,9 +1663,7 @@
         runtime.cfg = parseQueryConfig();
         if (!runtime.cfg.enabled) return false;
         ensureInitialized();
-        if (groundMesh && runtime.horizonApronMesh && groundMesh.material && groundMesh.material.color) {
-            runtime.horizonApronMesh.material.uniforms.uGroundColor.value.copy(groundMesh.material.color);
-        }
+        expandHorizonGroundMesh(groundMesh || runtime.ground);
         patchWorldReceivers(mapRoot, groundMesh || runtime.ground);
         return true;
     }
@@ -1751,7 +1711,6 @@
         if (!runtime.initialized) return null;
         const meshes = [
             runtime.skyDome,
-            runtime.horizonApronMesh,
             runtime.groundShadowMesh,
             runtime.seaCushionMesh,
             runtime.towerMesh,
@@ -1783,9 +1742,12 @@
     function getStats() {
         const c = parseQueryConfig();
         const fogObj = (runtime.scene && runtime.scene.fog) ? runtime.scene.fog : null;
+        const gParams = (runtime.ground && runtime.ground.geometry && runtime.ground.geometry.parameters)
+            ? runtime.ground.geometry.parameters
+            : null;
+        const horizonGroundExtent = gParams ? Math.max(gParams.width || 0, gParams.height || 0) : 0;
         const drawCalls = runtime.initialized
             ? (1
-                + (runtime.horizonApronMesh ? 1 : 0)
                 + (runtime.groundShadowMesh ? 1 : 0)
                 + (runtime.seaCushionMesh ? 1 : 0)
                 + runtime.canopySlices.length
@@ -1813,6 +1775,7 @@
                 near: fogObj.near,
                 far: fogObj.far
             } : null,
+            horizonGroundExtent,
             sunDir: { x: runtime.sunDir.x, y: runtime.sunDir.y, z: runtime.sunDir.z }
         };
     }
