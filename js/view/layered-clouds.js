@@ -1,6 +1,6 @@
 // ============================================================================
-// layered-clouds.js — B2 Layered Cumulus Clouds + Sun-Dir Fake Lighting +
-// Cool-Blue Recesses & Volumetric-Style Fake Shadows (Three.js r128 / WebGL1)
+// layered-clouds.js — B2 Soft Layered Cumulus Clouds + Sun-Dir Fake Lighting +
+// Cool-Blue Recesses & Soft Volumetric-Style Fake Shadows (Three.js r128)
 //
 // Gated behind URL query flags (`?v=cloud1` or `?clouds=1`, override off via
 // `?clouds=0`) so default Active Theater visual & split-screen behavior is 100%
@@ -16,6 +16,14 @@
     const NOISE_SIZE = 256;
     const CLOUD_FAR_PLANE = 2800;
     const DEFAULT_FAR_PLANE = 1000;
+
+    // Scene linear distance fog applied to terrain & city geometry when clouds are active
+    // (Cloud ShaderMaterials use fog:false and apply their own long-range aerial perspective).
+    const CLOUD_SCENE_FOG = Object.freeze({
+        colorHex: 0xbcd9f2,
+        near: 160,
+        far: 760
+    });
 
     const QUALITY_PRESETS = Object.freeze({
         low: {
@@ -42,7 +50,7 @@
             lobesPerSeaCluster: 10,
             overheadIslands: 16,
             lobesPerIsland: 10,
-            sunShafts: 10,
+            sunShafts: 9,
             groundShadow: true,
             worldMaterialShadow: true
         },
@@ -87,10 +95,6 @@
         if (qualityParam === 'low' || cloudsParam === 'low' || cloudsParam === 'b1') quality = 'low';
         else if (qualityParam === 'high' || cloudsParam === 'high') quality = 'high';
 
-        // Default split-screen policy while clouds are active:
-        // 'off' -> lock live dogfight to full-frame single viewport (seat buttons switch active focus)
-        // 'degrade' -> allow 2-4 split panes while thinning slices & distant lobes on secondary panes
-        // 'full' -> render full cloud stack in every pane (benchmark / comparison mode)
         let splitPolicy = 'off';
         if (splitParam === 'degrade' || splitParam === 'lod' || splitParam === 'half') {
             splitPolicy = 'degrade';
@@ -109,7 +113,7 @@
             quality,
             splitPolicy,
             deckMode,
-            windSpeed: Number.isFinite(windNum) ? windNum : 1.75
+            windSpeed: Number.isFinite(windNum) ? windNum : 1.55
         };
     }
 
@@ -156,16 +160,58 @@
 
     function periodicFbm(u, v, basePeriod, octaves, seed) {
         let sum = 0;
-        let amp = 0.54;
+        let amp = 0.56;
         let norm = 0;
         let period = basePeriod;
         for (let o = 0; o < octaves; o++) {
             sum += amp * periodicValueNoise(u, v, period, seed + o * 83);
             norm += amp;
-            amp *= 0.5;
+            amp *= 0.46;
             period *= 2;
         }
         return sum / Math.max(1e-6, norm);
+    }
+
+    // Separable 5-tap periodic Gaussian blur [1, 4, 6, 4, 1] / 16 so cloud noise is silky & blurry
+    function blurPeriodicChannel(bytes, S, ch, passes) {
+        const tmp = new Float32Array(S * S);
+        const cur = new Float32Array(S * S);
+        for (let i = 0; i < S * S; i++) cur[i] = bytes[i * 4 + ch];
+
+        const wrap = (k) => ((k % S) + S) % S;
+        for (let p = 0; p < passes; p++) {
+            for (let y = 0; y < S; y++) {
+                const row = y * S;
+                for (let x = 0; x < S; x++) {
+                    tmp[row + x] = (
+                        cur[row + wrap(x - 2)]
+                        + cur[row + wrap(x - 1)] * 4
+                        + cur[row + x] * 6
+                        + cur[row + wrap(x + 1)] * 4
+                        + cur[row + wrap(x + 2)]
+                    ) * 0.0625;
+                }
+            }
+            for (let y = 0; y < S; y++) {
+                const ym2 = wrap(y - 2) * S;
+                const ym1 = wrap(y - 1) * S;
+                const y0 = y * S;
+                const yp1 = wrap(y + 1) * S;
+                const yp2 = wrap(y + 2) * S;
+                for (let x = 0; x < S; x++) {
+                    cur[y0 + x] = (
+                        tmp[ym2 + x]
+                        + tmp[ym1 + x] * 4
+                        + tmp[y0 + x] * 6
+                        + tmp[yp1 + x] * 4
+                        + tmp[yp2 + x]
+                    ) * 0.0625;
+                }
+            }
+        }
+        for (let i = 0; i < S * S; i++) {
+            bytes[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(cur[i])));
+        }
     }
 
     function buildPeriodicCloudNoiseData(size) {
@@ -175,26 +221,26 @@
             const v = y / S;
             for (let x = 0; x < S; x++) {
                 const u = x / S;
-                const warpX = (periodicFbm(u, v, 3, 3, 19) - 0.5) * 0.065;
-                const warpY = (periodicFbm(u, v, 3, 3, 61) - 0.5) * 0.065;
+                const warpX = (periodicFbm(u, v, 3, 2, 19) - 0.5) * 0.055;
+                const warpY = (periodicFbm(u, v, 3, 2, 61) - 0.5) * 0.055;
                 const uw = u + warpX;
                 const vw = v + warpY;
 
-                // R: Full-range [0..1] contrast-stretched cumulus weather map (distinct cloud islands vs clear sky!)
-                const rawWeather = periodicFbm(uw, vw, 3, 4, 37);
-                const chR = smoothstepJs(0.34, 0.66, rawWeather);
+                // R: Full-range [0..1] soft macro weather map (controls cloud islands & soft ground shadows)
+                const rawWeather = periodicFbm(uw, vw, 3, 3, 37);
+                const chR = smoothstepJs(0.33, 0.67, rawWeather);
 
-                // G: Pure multi-octave isotropic FBM cumulus billows (zero hexagonal/cellular Voronoi facets!)
-                const rawMacro = periodicFbm(uw, vw, 5, 4, 149);
-                const chG = smoothstepJs(0.30, 0.70, rawMacro);
+                // G: Low-frequency blurry cumulus pillows (3 soft octaves, zero crisp high-freq speckle)
+                const rawMacro = periodicFbm(uw, vw, 4, 3, 149);
+                const chG = smoothstepJs(0.28, 0.72, rawMacro);
 
-                // B: Medium fluffy cumulus detail FBM
-                const rawMed = periodicFbm(u + warpY * 0.5, v - warpX * 0.5, 10, 4, 281);
-                const chB = smoothstepJs(0.29, 0.71, rawMed);
+                // B: Soft medium vapour swells
+                const rawMed = periodicFbm(u + warpY * 0.4, v - warpX * 0.4, 7, 3, 281);
+                const chB = smoothstepJs(0.26, 0.74, rawMed);
 
-                // A: Fine soft wispy FBM for feathered cloud edges
-                const rawFine = periodicFbm(u, v, 18, 4, 409);
-                const chA = smoothstepJs(0.28, 0.72, rawFine);
+                // A: Soft misty edge halo FBM
+                const rawFine = periodicFbm(u, v, 11, 2, 409);
+                const chA = smoothstepJs(0.24, 0.76, rawFine);
 
                 const idx = (y * S + x) * 4;
                 data[idx] = Math.round(chR * 255);
@@ -203,6 +249,11 @@
                 data[idx + 3] = Math.round(chA * 255);
             }
         }
+        // Apply periodic Gaussian low-pass blur so clouds & shadows have dreamy, blurry vapour gradients
+        blurPeriodicChannel(data, S, 0, 1);
+        blurPeriodicChannel(data, S, 1, 2);
+        blurPeriodicChannel(data, S, 2, 2);
+        blurPeriodicChannel(data, S, 3, 2);
         return data;
     }
 
@@ -234,13 +285,13 @@
                 const py = dy - ly * along;
                 const pz = dz - lz * along;
                 const perp = Math.hypot(px, py, pz);
-                const reach = rb * 0.92 + ra * 0.38;
+                const reach = rb * 0.94 + ra * 0.40;
                 if (perp >= reach) continue;
                 const overlap = 1.0 - (perp / Math.max(1e-3, reach));
-                const distAtten = 1.0 / (1.0 + along / Math.max(10.0, rb * 1.9));
-                occ += overlap * overlap * distAtten * 0.64;
+                const distAtten = 1.0 / (1.0 + along / Math.max(10.0, rb * 2.0));
+                occ += overlap * overlap * distAtten * 0.56;
             }
-            a.selfOcc = Math.max(0, Math.min(0.84, occ));
+            a.selfOcc = Math.max(0, Math.min(0.78, occ));
             const cx = a.x - a.bankCx;
             const cy = a.y - a.bankCy;
             const cz = a.z - a.bankCz;
@@ -275,21 +326,51 @@
         '    float y = dir.y;',
         '    vec3 col;',
         '    if (y >= 0.0) {',
-        '        float tLow = smoothstep(0.0, 0.22, y);',
-        '        float tHigh = smoothstep(0.16, 0.72, y);',
+        '        float tLow = smoothstep(0.0, 0.26, y);',
+        '        float tHigh = smoothstep(0.18, 0.74, y);',
         '        col = mix(uHorizonColor, uMidSkyColor, tLow);',
         '        col = mix(col, uZenithColor, tHigh);',
-        '        float horizonGlow = pow(1.0 - clamp(y, 0.0, 1.0), 7.0);',
-        '        col = mix(col, uHorizonColor * 1.03, horizonGlow * 0.36);',
+        '        float horizonGlow = pow(1.0 - clamp(y, 0.0, 1.0), 5.5);',
+        '        col = mix(col, uHorizonColor * 1.02, horizonGlow * 0.44);',
         '    } else {',
+        '        // Keep lower hemisphere soft pale atmospheric haze so beyond-floor horizon never shows a hard dark seam',
         '        float down = clamp(-y, 0.0, 1.0);',
-        '        col = mix(uHorizonColor, uAbyssColor, smoothstep(0.0, 0.22, down));',
+        '        col = mix(uHorizonColor, uAbyssColor, smoothstep(0.04, 0.48, down));',
         '    }',
         '    float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);',
-        '    float mieWide = pow(sunDot, 5.0) * 0.11;',
-        '    float mieCore = pow(sunDot, 42.0) * 0.30;',
-        '    col += vec3(1.0, 0.97, 0.90) * (mieWide + mieCore);',
+        '    float mieWide = pow(sunDot, 4.2) * 0.12;',
+        '    float mieCore = pow(sunDot, 32.0) * 0.26;',
+        '    col += vec3(1.0, 0.97, 0.91) * (mieWide + mieCore);',
         '    gl_FragColor = vec4(col, 1.0);',
+        '}'
+    ].join('\n');
+
+    // Seamless outer horizon apron extending from the ground square out to 2200m so floor edges melt invisibly
+    const APRON_VERT = [
+        'varying vec3 vWorldPos;',
+        'void main() {',
+        '    vec4 wp = modelMatrix * vec4(position, 1.0);',
+        '    vWorldPos = wp.xyz;',
+        '    gl_Position = projectionMatrix * viewMatrix * wp;',
+        '}'
+    ].join('\n');
+
+    const APRON_FRAG = [
+        'precision highp float;',
+        'uniform vec2 uArenaCenter;',
+        'uniform vec3 uGroundColor;',
+        'uniform vec3 uHorizonColor;',
+        'varying vec3 vWorldPos;',
+        'void main() {',
+        '    vec2 d = vWorldPos.xz - uArenaCenter;',
+        '    float r = length(d);',
+        '    float innerFade = smoothstep(260.0, 460.0, r);',
+        '    float outerFade = 1.0 - smoothstep(1350.0, 2150.0, r);',
+        '    float a = innerFade * outerFade;',
+        '    if (a <= 0.004) discard;',
+        '    float mistT = smoothstep(290.0, 720.0, r);',
+        '    vec3 col = mix(uGroundColor, uHorizonColor, mistT);',
+        '    gl_FragColor = vec4(col, a);',
         '}'
     ].join('\n');
 
@@ -302,6 +383,7 @@
         '}'
     ].join('\n');
 
+    // Soft, blurry B2 multi-slice vapour deck shader
     const SLAB_FRAG = [
         'precision highp float;',
         'uniform sampler2D uNoiseTex;',
@@ -311,7 +393,7 @@
         'uniform vec2 uWindOffset;',
         'uniform float uSliceFrac;',
         'uniform float uSliceAlpha;',
-        'uniform float uDeckKind;', // 0 = sparse upper cumulus bases, 1 = outer aerial cloud-sea, 2 = sea shadow floor
+        'uniform float uDeckKind;', // 0 = sparse upper cumulus veil, 1 = outer aerial cloud-sea, 2 = sea mist cushion
         'uniform vec3 uSunlitColor;',
         'uniform vec3 uMidBlueColor;',
         'uniform vec3 uDeepBlueColor;',
@@ -319,35 +401,37 @@
         'varying vec3 vWorldPos;',
         '',
         'float sampleIslandDensity(vec2 xz, float hFrac, float kind, out vec2 gradOut) {',
-        '    float macroScale = (kind < 0.5) ? 0.00220 : 0.00165;',
-        '    float detailScale = (kind < 0.5) ? 0.00560 : 0.00440;',
+        '    float macroScale = (kind < 0.5) ? 0.00190 : 0.00145;',
+        '    float detailScale = (kind < 0.5) ? 0.00410 : 0.00330;',
         '    vec2 uvM = xz * macroScale + uWindOffset * ((kind < 0.5) ? 1.0 : 0.68);',
-        '    vec2 uvD = xz * detailScale - uWindOffset * 0.25 + vec2(0.19, 0.43);',
+        '    vec2 uvD = xz * detailScale - uWindOffset * 0.22 + vec2(0.19, 0.43);',
         '    vec4 nM = texture2D(uNoiseTex, uvM);',
         '    vec4 nD = texture2D(uNoiseTex, uvD);',
-        '    vec4 nDx = texture2D(uNoiseTex, uvM + vec2(0.015, 0.0));',
-        '    vec4 nDz = texture2D(uNoiseTex, uvM + vec2(0.0, 0.015));',
-        '    float puff = nM.g * 0.62 + nD.b * 0.38;',
-        '    float px = nDx.g * 0.62 + nD.b * 0.38;',
-        '    float pz = nDz.g * 0.62 + nD.b * 0.38;',
-        '    gradOut = vec2(px - puff, pz - puff) * 9.5;',
+        '    vec4 nDx = texture2D(uNoiseTex, uvM + vec2(0.022, 0.0));',
+        '    vec4 nDz = texture2D(uNoiseTex, uvM + vec2(0.0, 0.022));',
+        '    float puff = nM.g * 0.68 + nD.b * 0.32;',
+        '    float px = nDx.g * 0.68 + nD.b * 0.32;',
+        '    float pz = nDz.g * 0.68 + nD.b * 0.32;',
+        '    gradOut = vec2(px - puff, pz - puff) * 3.4;',
         '',
         '    float rArena = length(xz - uArenaCenter);',
         '    float radialMask = 1.0;',
-        '    float covThresh = 0.56;',
+        '    float covThresh = 0.54;',
         '    if (kind < 0.5) {',
-        '        radialMask = smoothstep(45.0, 155.0, rArena) * (1.0 - smoothstep(420.0, 680.0, rArena));',
-        '        covThresh = 0.56;',
+        '        radialMask = smoothstep(55.0, 195.0, rArena) * (1.0 - smoothstep(390.0, 710.0, rArena));',
+        '        covThresh = 0.55;',
         '    } else {',
-        '        radialMask = smoothstep(320.0, 480.0, rArena) * (1.0 - smoothstep(1060.0, 1480.0, rArena));',
-        '        covThresh = 0.46;',
+        '        radialMask = smoothstep(300.0, 520.0, rArena) * (1.0 - smoothstep(1020.0, 1520.0, rArena));',
+        '        covThresh = 0.45;',
         '    }',
         '    if (radialMask <= 0.002) return 0.0;',
         '',
-        '    float island = smoothstep(covThresh - 0.16, covThresh + 0.20, nM.r * 0.70 + nM.g * 0.30);',
-        '    float vertProfile = smoothstep(0.0, 0.22, hFrac + 0.08) * (1.0 - pow(max(0.0, (hFrac - 0.28) / 0.72), 1.4) * 0.46);',
-        '    float sculpt = island * vertProfile * (0.50 + 0.64 * puff) - (1.0 - nD.a) * 0.18;',
-        '    return smoothstep(0.22, 0.62, sculpt) * radialMask;',
+        '    float island = smoothstep(covThresh - 0.24, covThresh + 0.26, nM.r * 0.72 + nM.g * 0.28);',
+        '    float vertProfile = smoothstep(0.0, 0.30, hFrac + 0.12) * (1.0 - pow(max(0.0, (hFrac - 0.25) / 0.75), 1.3) * 0.44);',
+        '    float sculpt = island * vertProfile * (0.48 + 0.60 * puff) - (1.0 - nD.a) * 0.12;',
+        '    // Wide smoothstep ramp produces soft, blurry vapour transitions instead of crisp island edges',
+        '    float d = smoothstep(0.10, 0.78, sculpt) * radialMask;',
+        '    return d * d * (3.0 - 2.0 * d);',
         '}',
         '',
         'void main() {',
@@ -358,60 +442,60 @@
         '    vec3 viewDir = viewVec / max(0.001, camDist);',
         '    vec3 sunDir = normalize(uSunDir);',
         '',
-        '    float minElev = (uDeckKind < 0.5) ? 0.20 : 0.13;',
-        '    float maxElev = (uDeckKind < 0.5) ? 0.42 : 0.30;',
+        '    float minElev = (uDeckKind < 0.5) ? 0.18 : 0.11;',
+        '    float maxElev = (uDeckKind < 0.5) ? 0.44 : 0.32;',
         '    float grazingFade = smoothstep(minElev, maxElev, abs(viewDir.y));',
         '    if (grazingFade <= 0.005) discard;',
         '',
         '    if (uDeckKind > 1.5) {',
-        '        float shelfMask = smoothstep(330.0, 500.0, rArena) * (1.0 - smoothstep(1040.0, 1460.0, rArena));',
+        '        float shelfMask = smoothstep(310.0, 540.0, rArena) * (1.0 - smoothstep(1020.0, 1500.0, rArena));',
         '        if (shelfMask <= 0.003) discard;',
         '        vec2 dummyG;',
         '        vec2 sunProj = sunDir.xz / max(0.35, sunDir.y);',
         '        float shSea = sampleIslandDensity(xz + sunProj * 28.0, 0.45, 1.0, dummyG);',
-        '        float a = clamp((0.18 + shSea * 0.48) * shelfMask * grazingFade, 0.0, 0.66);',
-        '        if (a < 0.008) discard;',
-        '        vec3 floorCol = mix(vec3(0.18, 0.44, 0.78), vec3(0.09, 0.25, 0.54), clamp(shSea * 1.3, 0.0, 1.0));',
-        '        floorCol = mix(floorCol, uHorizonColor, smoothstep(620.0, 1450.0, camDist) * 0.72);',
+        '        float a = clamp((0.16 + shSea * 0.34) * shelfMask * grazingFade, 0.0, 0.52);',
+        '        if (a < 0.006) discard;',
+        '        vec3 floorCol = mix(vec3(0.46, 0.68, 0.90), vec3(0.28, 0.48, 0.76), clamp(shSea * 1.1, 0.0, 1.0));',
+        '        floorCol = mix(floorCol, uHorizonColor, smoothstep(520.0, 1420.0, camDist) * 0.80);',
         '        gl_FragColor = vec4(floorCol, a);',
         '        return;',
         '    }',
         '',
-        '    vec2 rayPar = (viewDir.xz / max(0.32, abs(viewDir.y))) * 3.8;',
+        '    vec2 rayPar = (viewDir.xz / max(0.32, abs(viewDir.y))) * 4.5;',
         '    vec2 gradA;',
         '    vec2 gradB;',
-        '    float dA = sampleIslandDensity(xz - rayPar * 0.5, max(0.0, uSliceFrac - 0.05), uDeckKind, gradA);',
-        '    float dB = sampleIslandDensity(xz + rayPar * 0.5, min(1.0, uSliceFrac + 0.05), uDeckKind, gradB);',
-        '    float d0 = max(dA, dB * 0.90);',
-        '    if (d0 <= 0.008) discard;',
+        '    float dA = sampleIslandDensity(xz - rayPar * 0.5, max(0.0, uSliceFrac - 0.06), uDeckKind, gradA);',
+        '    float dB = sampleIslandDensity(xz + rayPar * 0.5, min(1.0, uSliceFrac + 0.06), uDeckKind, gradB);',
+        '    float d0 = mix(dA, dB, 0.45);',
+        '    if (d0 <= 0.006) discard;',
         '    vec2 grad = mix(gradA, gradB, 0.5);',
         '',
         '    vec2 sunStep = sunDir.xz / max(0.35, sunDir.y);',
         '    vec2 gTmp;',
-        '    float dSun1 = sampleIslandDensity(xz + sunStep * 18.0, min(1.0, uSliceFrac + 0.30), uDeckKind, gTmp);',
-        '    float dSun2 = sampleIslandDensity(xz + sunStep * 42.0, min(1.0, uSliceFrac + 0.62), uDeckKind, gTmp);',
+        '    float dSun1 = sampleIslandDensity(xz + sunStep * 20.0, min(1.0, uSliceFrac + 0.30), uDeckKind, gTmp);',
+        '    float dSun2 = sampleIslandDensity(xz + sunStep * 46.0, min(1.0, uSliceFrac + 0.62), uDeckKind, gTmp);',
         '',
-        '    vec3 puffNormal = normalize(vec3(-grad.x * 1.25, 0.44 + uSliceFrac * 0.64, -grad.y * 1.25));',
-        '    float ndotl = smoothstep(-0.40, 0.78, dot(puffNormal, sunDir));',
-        '    float tau = dSun1 * 1.40 + dSun2 * 0.90 + (1.0 - uSliceFrac) * 1.10 * d0;',
-        '    float trans = exp(-tau * 1.30);',
-        '    float lit = clamp(trans * (0.20 + 0.64 * ndotl) + uSliceFrac * 0.24 * ndotl, 0.0, 1.0);',
+        '    vec3 puffNormal = normalize(vec3(-grad.x, 0.52 + uSliceFrac * 0.58, -grad.y));',
+        '    float ndotl = smoothstep(-0.55, 0.82, dot(puffNormal, sunDir));',
+        '    float tau = dSun1 * 1.15 + dSun2 * 0.75 + (1.0 - uSliceFrac) * 0.92 * d0;',
+        '    float trans = exp(-tau * 1.15);',
+        '    float lit = clamp(trans * (0.24 + 0.60 * ndotl) + uSliceFrac * 0.22 * ndotl, 0.0, 1.0);',
         '',
-        '    vec3 col = mix(uDeepBlueColor, uMidBlueColor, smoothstep(0.02, 0.54, lit));',
-        '    col = mix(col, uSunlitColor, smoothstep(0.40, 0.88, lit));',
+        '    vec3 col = mix(uDeepBlueColor, uMidBlueColor, smoothstep(0.0, 0.62, lit));',
+        '    col = mix(col, uSunlitColor, smoothstep(0.34, 0.92, lit));',
         '',
         '    float cosTheta = max(0.0, dot(viewDir, sunDir));',
-        '    float silver = pow(cosTheta, 5.0) * (1.0 - d0 * 0.55) * 0.26;',
-        '    col += vec3(1.0, 0.99, 0.95) * silver;',
+        '    float silver = pow(cosTheta, 4.5) * (1.0 - d0 * 0.50) * 0.20;',
+        '    col += vec3(1.0, 0.99, 0.96) * silver;',
         '',
-        '    float distHaze = smoothstep(560.0, 1480.0, camDist);',
-        '    col = mix(col, uHorizonColor, distHaze * 0.68);',
+        '    float distHaze = smoothstep(500.0, 1460.0, camDist);',
+        '    col = mix(col, uHorizonColor, distHaze * 0.76);',
         '',
         '    float planeDistY = abs(vWorldPos.y - uCamPos.y);',
-        '    float sliceAntiCut = smoothstep(3.0, 14.0, planeDistY);',
-        '    float alpha = d0 * uSliceAlpha * grazingFade * sliceAntiCut * (1.0 - distHaze * 0.25);',
-        '    if (alpha <= 0.008) discard;',
-        '    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.86));',
+        '    float sliceAntiCut = smoothstep(4.0, 18.0, planeDistY);',
+        '    float alpha = d0 * uSliceAlpha * grazingFade * sliceAntiCut * (1.0 - distHaze * 0.30);',
+        '    if (alpha <= 0.006) discard;',
+        '    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.68));',
         '}'
     ].join('\n');
 
@@ -442,7 +526,8 @@
         '    vRightW = rightMix;',
         '    vUpW = upMix;',
         '    vec3 center = aOffset + vec3(uWindWorld.x, 0.0, uWindWorld.y);',
-        '    vec3 worldP = center + rightMix * (rCorner.x * aScaleRot.x) + upMix * (rCorner.y * aScaleRot.y);',
+        '    // Slightly wider quad envelope so wide Gaussian vapour blur never clips against quad edges',
+        '    vec3 worldP = center + rightMix * (rCorner.x * aScaleRot.x * 1.16) + upMix * (rCorner.y * aScaleRot.y * 1.16);',
         '    vWorldPos = worldP;',
         '    vShadeMeta = aShadeMeta;',
         '    vNoiseSeed = vec2(fract(aScaleRot.w * 0.3183099), fract(aScaleRot.w * 0.7548776));',
@@ -450,9 +535,9 @@
         '}'
     ].join('\n');
 
-    // Soft-Metaball 7-Puff Cumulus Impostor Shader:
-    // - Smooth probabilistic union `1 - prod(1 - w_i)` + wispy FBM rim feathering eliminates petal/circle cusps!
-    // - Smooth gradient light wrap from brilliant sunlit white crowns -> sky-cyan mid -> cool slate-blue crevices!
+    // Blurred Gaussian-Vapour 7-Puff Cumulus Impostor Shader:
+    // - Quintic-Gaussian radial falloff (`u^3 * quintic(u)`) + blurred low-octave FBM gives out-of-focus dreamy cloud rims!
+    // - Soft diffused shading & gentle cool-blue recesses without hard cel edges or busy grain!
     const TOWER_FRAG = [
         'precision highp float;',
         'uniform sampler2D uNoiseTex;',
@@ -470,21 +555,23 @@
         'varying vec4 vShadeMeta;',
         'varying vec2 vNoiseSeed;',
         '',
-        'void accumSoftPuff(vec2 p, vec2 c, float r, float wisp, inout float transProd, inout float bestW, inout float secondW, inout vec3 nSum, inout float wSum) {',
+        'void accumGaussianPuff(vec2 p, vec2 c, float r, float wisp, inout float transProd, inout float bestW, inout float secondW, inout vec3 nSum, inout float wSum) {',
         '    vec2 q = (p - c) / r;',
         '    float dist = length(q);',
-        '    // Smooth Gaussian-like puff falloff with wispy FBM edge erosion -> fluffy organic cloud rim!',
-        '    float w = 1.0 - smoothstep(0.32, 1.06, dist + wisp);',
-        '    if (w <= 0.002) return;',
-        '    transProd *= (1.0 - w * 0.78);',
+        '    // Wide Gaussian-like bell curve: dense core + broad blurry atmospheric mist halo!',
+        '    float u = clamp(1.0 - (dist + wisp * 0.62) / 1.24, 0.0, 1.0);',
+        '    if (u <= 0.002) return;',
+        '    float w = u * u * (3.0 - 2.0 * u);',
+        '    w *= u;',
+        '    transProd *= (1.0 - w * 0.66);',
         '    if (w > bestW) {',
         '        secondW = bestW;',
         '        bestW = w;',
         '    } else if (w > secondW) {',
         '        secondW = w;',
         '    }',
-        '    vec2 qClamped = q / max(1.0, dist * 1.02);',
-        '    float nz = sqrt(max(0.10, 1.0 - dot(qClamped, qClamped)));',
+        '    vec2 qClamped = q / max(1.0, dist * 1.05);',
+        '    float nz = sqrt(max(0.14, 1.0 - dot(qClamped, qClamped)));',
         '    float nw = w * w;',
         '    nSum += vec3(qClamped.x, qClamped.y, nz) * nw;',
         '    wSum += nw;',
@@ -492,21 +579,20 @@
         '',
         'void main() {',
         '    vec2 p = vUvQuad;',
-        '    float quadEdge = 1.0 - smoothstep(0.76, 0.99, max(abs(p.x), abs(p.y)));',
-        '    if (quadEdge <= 0.003) discard;',
+        '    float radialQuad = length(p);',
+        '    float quadEdge = 1.0 - smoothstep(0.66, 0.99, max(abs(p.x), abs(p.y)));',
+        '    quadEdge *= (1.0 - smoothstep(0.78, 1.18, radialQuad));',
+        '    if (quadEdge <= 0.002) discard;',
         '',
-        '    // Multi-scale soft FBM + rounded cumulus domes for wispy feathered rims',
-        '    vec2 uv1 = p * 0.32 + vNoiseSeed;',
-        '    vec2 uv2 = p * 0.72 + vNoiseSeed.yx * 1.7;',
-        '    vec2 uv3 = p * 1.45 - vNoiseSeed * 2.3;',
+        '    // Low-frequency blurred FBM vapour modulation (no sharp fine octaves)',
+        '    vec2 uv1 = p * 0.24 + vNoiseSeed;',
+        '    vec2 uv2 = p * 0.48 + vNoiseSeed.yx * 1.5;',
         '    vec4 n1 = texture2D(uNoiseTex, uv1);',
         '    vec4 n2 = texture2D(uNoiseTex, uv2);',
-        '    vec4 n3 = texture2D(uNoiseTex, uv3);',
-        '    vec4 n2x = texture2D(uNoiseTex, uv2 + vec2(0.025, 0.0));',
-        '    vec4 n2y = texture2D(uNoiseTex, uv2 + vec2(0.0, 0.025));',
+        '    vec4 n2x = texture2D(uNoiseTex, uv2 + vec2(0.035, 0.0));',
+        '    vec4 n2y = texture2D(uNoiseTex, uv2 + vec2(0.0, 0.035));',
         '',
-        '    // Soft wispy erosion (uses smooth FBM channels so silhouettes are fluffy, never sharp petals)',
-        '    float wisp = (0.50 - n1.g) * 0.22 + (0.50 - n2.a) * 0.16 + (0.50 - n3.a) * 0.09;',
+        '    float wisp = (0.50 - n1.g) * 0.24 + (0.50 - n2.b) * 0.14;',
         '',
         '    vec2 j = vNoiseSeed - vec2(0.5);',
         '    float transProd = 1.0;',
@@ -514,24 +600,25 @@
         '    float secondW = 0.0;',
         '    vec3 nSum = vec3(0.0);',
         '    float wSum = 0.0;',
-        '    accumSoftPuff(p, vec2(j.x * 0.10, -0.04 + j.y * 0.06), 0.54, wisp, transProd, bestW, secondW, nSum, wSum);',
-        '    accumSoftPuff(p, vec2(-0.32 + j.y * 0.08, -0.14 + j.x * 0.06), 0.43, wisp, transProd, bestW, secondW, nSum, wSum);',
-        '    accumSoftPuff(p, vec2( 0.32 - j.x * 0.08, -0.13 - j.y * 0.06), 0.43, wisp, transProd, bestW, secondW, nSum, wSum);',
-        '    accumSoftPuff(p, vec2(-0.21 - j.x * 0.07,  0.14 + j.y * 0.07), 0.41, wisp, transProd, bestW, secondW, nSum, wSum);',
-        '    accumSoftPuff(p, vec2( 0.21 + j.y * 0.07,  0.13 - j.x * 0.07), 0.40, wisp, transProd, bestW, secondW, nSum, wSum);',
-        '    accumSoftPuff(p, vec2(-0.07 + j.x * 0.09,  0.31 + j.y * 0.06), 0.36, wisp, transProd, bestW, secondW, nSum, wSum);',
-        '    accumSoftPuff(p, vec2( 0.10 - j.y * 0.08,  0.28 - j.x * 0.05), 0.33, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2(j.x * 0.09, -0.03 + j.y * 0.05), 0.58, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2(-0.30 + j.y * 0.07, -0.13 + j.x * 0.05), 0.47, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2( 0.30 - j.x * 0.07, -0.12 - j.y * 0.05), 0.47, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2(-0.20 - j.x * 0.06,  0.13 + j.y * 0.06), 0.45, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2( 0.20 + j.y * 0.06,  0.12 - j.x * 0.06), 0.44, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2(-0.07 + j.x * 0.08,  0.29 + j.y * 0.05), 0.40, wisp, transProd, bestW, secondW, nSum, wSum);',
+        '    accumGaussianPuff(p, vec2( 0.09 - j.y * 0.07,  0.26 - j.x * 0.05), 0.37, wisp, transProd, bestW, secondW, nSum, wSum);',
         '',
-        '    float density = clamp(1.0 - transProd, 0.0, 1.0);',
-        '    // Feathered wispy outer halo + dense cumulus core',
-        '    density = smoothstep(0.06, 0.72, density * (0.84 + 0.28 * n2.a));',
+        '    float rawDensity = clamp(1.0 - transProd, 0.0, 1.0);',
+        '    // Soft airbrushed vapour falloff: blurry feathered outer mist + plush core',
+        '    float density = smoothstep(0.02, 0.86, rawDensity * (0.86 + 0.22 * n2.a));',
+        '    density = pow(density, 1.28);',
         '    float hTower = vShadeMeta.z;',
-        '    if (hTower < 0.28) {',
-        '        float flatBase = smoothstep(-0.56, -0.08, p.y + (n1.a - 0.5) * 0.14);',
-        '        density *= mix(flatBase, 1.0, hTower / 0.28);',
+        '    if (hTower < 0.32) {',
+        '        float flatBase = smoothstep(-0.62, 0.02, p.y + (n1.a - 0.5) * 0.16);',
+        '        density *= mix(flatBase, 1.0, hTower / 0.32);',
         '    }',
         '    float alpha = density * quadEdge * vShadeMeta.w;',
-        '    if (alpha <= 0.010) discard;',
+        '    if (alpha <= 0.006) discard;',
         '',
         '    vec3 viewVec = vWorldPos - uCamPos;',
         '    float camDist = length(viewVec);',
@@ -539,43 +626,42 @@
         '    vec3 sunDir = normalize(uSunDir);',
         '',
         '    vec3 nLocal = (wSum > 0.0001) ? normalize(nSum / wSum) : vec3(0.0, 0.5, 0.86);',
-        '    float bumpX = (n2x.b - n2.b) * 1.35;',
-        '    float bumpY = (n2y.b - n2.b) * 1.35;',
-        '    nLocal.xy += vec2(-bumpX, -bumpY) * 0.36;',
+        '    // Subtle low-freq normal swell only (keeps interior shading velvety & blurry)',
+        '    float bumpX = (n2x.g - n2.g) * 0.55;',
+        '    float bumpY = (n2y.g - n2.g) * 0.55;',
+        '    nLocal.xy += vec2(-bumpX, -bumpY) * 0.26;',
         '    nLocal = normalize(nLocal);',
         '',
-        '    vec3 worldN = normalize(vRightW * nLocal.x + vUpW * (nLocal.y + 0.18) - viewDir * (nLocal.z * 0.36));',
+        '    vec3 worldN = normalize(vRightW * nLocal.x + vUpW * (nLocal.y + 0.20) - viewDir * (nLocal.z * 0.34));',
         '    float ndotl = dot(worldN, sunDir);',
         '',
-        '    // Smooth volumetric fold & crevice ambient occlusion',
-        '    float foldCrease = smoothstep(0.18, 0.68, secondW) * (1.0 - smoothstep(0.0, 0.42, abs(bestW - secondW)));',
-        '    float creviceAO = clamp(foldCrease * 0.62 + (0.52 - n2.b) * 0.28, 0.0, 0.66);',
+        '    float foldCrease = smoothstep(0.14, 0.72, secondW) * (1.0 - smoothstep(0.0, 0.52, abs(bestW - secondW)));',
+        '    float creviceAO = clamp(foldCrease * 0.42 + (0.50 - n2.b) * 0.18, 0.0, 0.48);',
         '',
-        '    // Wide, silky light wrap (no harsh cel-shaded band!)',
-        '    float puffDirect = smoothstep(-0.52, 0.76, ndotl);',
-        '    float clusterSide = smoothstep(-0.75, 0.78, vShadeMeta.x);',
-        '    float selfTrans = 1.0 - clamp(vShadeMeta.y * 0.72, 0.0, 0.64);',
-        '    float altLift = mix(0.48, 1.06, smoothstep(0.02, 0.74, hTower));',
+        '    // Broad, diffused gradient wrap from sunlit tops into soft sky-blue recesses',
+        '    float puffDirect = smoothstep(-0.68, 0.84, ndotl);',
+        '    float clusterSide = smoothstep(-0.82, 0.82, vShadeMeta.x);',
+        '    float selfTrans = 1.0 - clamp(vShadeMeta.y * 0.60, 0.0, 0.52);',
+        '    float altLift = mix(0.54, 1.05, smoothstep(0.0, 0.78, hTower));',
         '',
-        '    float lit = (puffDirect * 0.62 + clusterSide * 0.38) * selfTrans * altLift * (1.0 - creviceAO * 0.52);',
+        '    float lit = (puffDirect * 0.60 + clusterSide * 0.40) * selfTrans * altLift * (1.0 - creviceAO * 0.44);',
         '    lit = clamp(lit, 0.0, 1.0);',
         '',
-        '    vec3 col = mix(uDeepBlueColor, uMidBlueColor, smoothstep(0.02, 0.56, lit));',
-        '    col = mix(col, uSunlitColor, smoothstep(0.38, 0.86, lit));',
-        '    if (hTower < 0.24) {',
-        '        col = mix(uBaseHazeColor, col, smoothstep(0.0, 0.24, hTower) * 0.65 + 0.35);',
+        '    vec3 col = mix(uDeepBlueColor, uMidBlueColor, smoothstep(0.0, 0.64, lit));',
+        '    col = mix(col, uSunlitColor, smoothstep(0.32, 0.90, lit));',
+        '    if (hTower < 0.28) {',
+        '        col = mix(uBaseHazeColor, col, smoothstep(0.0, 0.28, hTower) * 0.68 + 0.32);',
         '    }',
         '',
-        '    // Beer-Powder translucent silver lining on wispy edges',
         '    float cosSun = max(0.0, dot(viewDir, sunDir));',
-        '    float thinRim = clamp(1.0 - density * 0.65, 0.16, 1.0);',
-        '    float silver = (pow(cosSun, 5.5) * 0.36 + pow(cosSun, 1.8) * 0.12) * thinRim;',
-        '    col = mix(col, uSunlitColor, clamp(silver, 0.0, 0.50));',
+        '    float thinRim = clamp(1.0 - density * 0.62, 0.20, 1.0);',
+        '    float silver = (pow(cosSun, 5.0) * 0.30 + pow(cosSun, 1.8) * 0.10) * thinRim;',
+        '    col = mix(col, uSunlitColor, clamp(silver, 0.0, 0.44));',
         '',
-        '    float distHaze = smoothstep(620.0, 1680.0, camDist);',
-        '    col = mix(col, uHorizonColor, distHaze * 0.66);',
-        '    alpha *= (1.0 - distHaze * 0.20);',
-        '    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.93));',
+        '    float distHaze = smoothstep(520.0, 1650.0, camDist);',
+        '    col = mix(col, uHorizonColor, distHaze * 0.74);',
+        '    alpha *= (1.0 - distHaze * 0.28);',
+        '    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.74));',
         '}'
     ].join('\n');
 
@@ -588,6 +674,7 @@
         '}'
     ].join('\n');
 
+    // Broad, blurry penumbra ground cloud-shadow cushion (no sharp blotch edges!)
     const GROUND_SHADOW_FRAG = [
         'precision highp float;',
         'uniform sampler2D uNoiseTex;',
@@ -599,17 +686,16 @@
         'void main() {',
         '    vec2 xz = vWorldPos.xz;',
         '    float rArena = length(xz - uArenaCenter);',
-        '    float arenaFade = 1.0 - smoothstep(340.0, 520.0, rArena);',
-        '    if (arenaFade <= 0.005) discard;',
+        '    float arenaFade = 1.0 - smoothstep(230.0, 445.0, rArena);',
+        '    if (arenaFade <= 0.004) discard;',
         '    vec3 sunDir = normalize(uSunDir);',
         '    vec2 projXZ = xz + (sunDir.xz / max(0.35, sunDir.y)) * uCanopyAlt;',
-        '    vec4 nM = texture2D(uNoiseTex, projXZ * 0.00480 + uWindOffset * 1.35);',
-        '    vec4 nD = texture2D(uNoiseTex, projXZ * 0.01050 - uWindOffset * 0.35 + vec2(0.19, 0.43));',
-        '    float cloudPatch = smoothstep(0.45, 0.64, nM.r * 0.65 + nM.g * 0.35 + (nD.b - 0.5) * 0.16);',
-        '    float alpha = cloudPatch * 0.62 * arenaFade;',
-        '    if (alpha <= 0.006) discard;',
-        '    // Cool sky-scattered volumetric cloud shadow pools drifting across ground',
-        '    gl_FragColor = vec4(0.04, 0.13, 0.30, alpha);',
+        '    vec4 nM = texture2D(uNoiseTex, projXZ * 0.00235 + uWindOffset * 1.1);',
+        '    // Very wide [0.28..0.78] smoothstep creates soft, diffused cloud-shadow penumbras',
+        '    float cloudPatch = smoothstep(0.28, 0.78, nM.r * 0.72 + nM.g * 0.28);',
+        '    float alpha = cloudPatch * 0.22 * arenaFade;',
+        '    if (alpha <= 0.004) discard;',
+        '    gl_FragColor = vec4(0.08, 0.19, 0.38, alpha);',
         '}'
     ].join('\n');
 
@@ -637,10 +723,11 @@
         '    vec3 vDir = normalize(vWorldPos - uCamPos);',
         '    float facing = abs(dot(vDir, vNormalW));',
         '    float sideFade = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265);',
-        '    float vertFade = smoothstep(0.0, 0.24, vUv.y) * (1.0 - smoothstep(0.65, 1.0, vUv.y));',
-        '    float sunScatter = 0.52 + 0.48 * max(0.0, dot(vDir, normalize(uSunDir)));',
-        '    float alpha = sideFade * sideFade * vertFade * smoothstep(0.08, 0.48, facing) * sunScatter * 0.115;',
-        '    if (alpha <= 0.003) discard;',
+        '    sideFade *= sideFade;',
+        '    float vertFade = smoothstep(0.0, 0.32, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y));',
+        '    float sunScatter = 0.50 + 0.50 * max(0.0, dot(vDir, normalize(uSunDir)));',
+        '    float alpha = sideFade * vertFade * smoothstep(0.06, 0.54, facing) * sunScatter * 0.075;',
+        '    if (alpha <= 0.002) discard;',
         '    gl_FragColor = vec4(0.95, 0.98, 1.0, alpha);',
         '}'
     ].join('\n');
@@ -658,6 +745,7 @@
         battlefieldCenter: null,
         group: null,
         skyDome: null,
+        horizonApronMesh: null,
         groundShadowMesh: null,
         seaCushionMesh: null,
         canopySlices: [],
@@ -684,11 +772,11 @@
 
     function sharedPaletteUniforms() {
         return {
-            uSunlitColor: { value: new THREE.Color(0xffffff) },
-            uMidBlueColor: { value: new THREE.Color(0x82ace2) },
-            uDeepBlueColor: { value: new THREE.Color(0x436da8) },
-            uBaseHazeColor: { value: new THREE.Color(0x648dc4) },
-            uHorizonColor: { value: new THREE.Color(0xbcdbf4) }
+            uSunlitColor: { value: new THREE.Color(0xfafcff) },
+            uMidBlueColor: { value: new THREE.Color(0x95bae8) },
+            uDeepBlueColor: { value: new THREE.Color(0x5b83b8) },
+            uBaseHazeColor: { value: new THREE.Color(0x7ca1d1) },
+            uHorizonColor: { value: new THREE.Color(CLOUD_SCENE_FOG.colorHex) }
         };
     }
 
@@ -711,24 +799,32 @@
             uCloudShadowTex: { value: runtime.noiseTex },
             uCloudSunDir: { value: new THREE.Vector3(runtime.sunDir.x, runtime.sunDir.y, runtime.sunDir.z).normalize() },
             uCloudWindOffset: { value: new THREE.Vector2(0, 0) },
+            uCloudArenaCenter: { value: new THREE.Vector2(runtime.center.x, runtime.center.z) },
+            uCloudHorizonCol: { value: new THREE.Color(CLOUD_SCENE_FOG.colorHex) },
             uCloudDeckAlt: { value: 142.0 }
         };
         return runtime.worldShadowUniforms;
     }
 
-    function patchMaterialWithCloudShadow(mat) {
+    // Soft world-space cloud penumbra + seamless radial/square floor-edge feathering!
+    function patchMaterialWithCloudShadow(mat, isGroundMat) {
         if (!mat || !mat.isMeshStandardMaterial || mat.userData._airArenaCloudShadowPatched) return false;
         const shared = ensureWorldShadowUniforms();
         if (!shared || !shared.uCloudShadowTex.value) return false;
 
         mat.userData._airArenaCloudShadowPatched = true;
+        const groundFlag = isGroundMat ? '1.0' : '0.0';
         const prevCompile = mat.onBeforeCompile;
-        mat.customProgramCacheKey = function () { return 'airarena-cloud1-worldshadow-v2'; };
+        mat.customProgramCacheKey = function () {
+            return isGroundMat ? 'airarena-cloud2-ground-soft' : 'airarena-cloud2-world-soft';
+        };
         mat.onBeforeCompile = function (shader, rendererRef) {
             if (typeof prevCompile === 'function') prevCompile.call(this, shader, rendererRef);
             shader.uniforms.uCloudShadowTex = shared.uCloudShadowTex;
             shader.uniforms.uCloudSunDir = shared.uCloudSunDir;
             shader.uniforms.uCloudWindOffset = shared.uCloudWindOffset;
+            shader.uniforms.uCloudArenaCenter = shared.uCloudArenaCenter;
+            shader.uniforms.uCloudHorizonCol = shared.uCloudHorizonCol;
             shader.uniforms.uCloudDeckAlt = shared.uCloudDeckAlt;
 
             shader.vertexShader = 'varying vec3 vCloudWorldPos;\n' + shader.vertexShader.replace(
@@ -740,6 +836,8 @@
                 'uniform sampler2D uCloudShadowTex;',
                 'uniform vec3 uCloudSunDir;',
                 'uniform vec2 uCloudWindOffset;',
+                'uniform vec2 uCloudArenaCenter;',
+                'uniform vec3 uCloudHorizonCol;',
                 'uniform float uCloudDeckAlt;',
                 'varying vec3 vCloudWorldPos;'
             ].join('\n') + '\n' + shader.fragmentShader.replace(
@@ -749,13 +847,20 @@
                     '    vec3 cSun = normalize(uCloudSunDir);',
                     '    float dy = max(8.0, uCloudDeckAlt - vCloudWorldPos.y);',
                     '    vec2 projXZ = vCloudWorldPos.xz + (cSun.xz / max(0.35, cSun.y)) * dy;',
-                    '    vec4 cnM = texture2D(uCloudShadowTex, projXZ * 0.00480 + uCloudWindOffset * 1.35);',
-                    '    vec4 cnD = texture2D(uCloudShadowTex, projXZ * 0.01050 - uCloudWindOffset * 0.35 + vec2(0.19, 0.43));',
-                    '    float cShadow = smoothstep(0.45, 0.64, cnM.r * 0.65 + cnM.g * 0.35 + (cnD.b - 0.5) * 0.16);',
-                    '    // Sunlit clearings blaze crisp warm-white; cloud-occluded blocks drop into cool sky-blue shadow!',
-                    '    vec3 sunlitLift = vec3(1.14, 1.10, 1.02);',
-                    '    vec3 coolCloudShadow = vec3(0.34, 0.50, 0.78);',
-                    '    gl_FragColor.rgb *= mix(sunlitLift, coolCloudShadow, cShadow * 0.94);',
+                    '    vec4 cnM = texture2D(uCloudShadowTex, projXZ * 0.00235 + uCloudWindOffset * 1.1);',
+                    '    // Wide [0.28..0.78] smoothstep produces broad, blurry, velvety cloud-shadow penumbras',
+                    '    float cShadow = smoothstep(0.28, 0.78, cnM.r * 0.72 + cnM.g * 0.28);',
+                    '    vec3 sunlitLift = vec3(1.05, 1.04, 1.00);',
+                    '    vec3 coolCloudShadow = vec3(0.64, 0.74, 0.89);',
+                    '    gl_FragColor.rgb *= mix(sunlitLift, coolCloudShadow, cShadow * 0.65);',
+                    '    if (' + groundFlag + ' > 0.5) {',
+                    '        // Feather the 1000x1000m ground square smoothly into horizon mist well before its 500m hard edge!',
+                    '        vec2 dArena = vCloudWorldPos.xz - uCloudArenaCenter;',
+                    '        float rDist = length(dArena);',
+                    '        float boxDist = max(abs(dArena.x), abs(dArena.y));',
+                    '        float edgeMist = max(smoothstep(245.0, 468.0, rDist), smoothstep(265.0, 478.0, boxDist));',
+                    '        gl_FragColor.rgb = mix(gl_FragColor.rgb, uCloudHorizonCol, edgeMist);',
+                    '    }',
                     '}',
                     '#include <dithering_fragment>'
                 ].join('\n')
@@ -769,23 +874,24 @@
     function patchWorldReceivers(rootObj, groundObj) {
         const preset = QUALITY_PRESETS[runtime.cfg.quality] || QUALITY_PRESETS.med;
         if (!runtime.cfg.enabled || !preset.worldMaterialShadow) return;
-        const visit = (obj) => {
+        const visit = (obj, forceGround) => {
             if (!obj || !obj.traverse) return;
             obj.traverse((child) => {
                 if (!child.isMesh || !child.material) return;
                 if (child.name && child.name.indexOf('CLOUD_') === 0) return;
+                const isGnd = !!(forceGround || child === runtime.ground || child.name === 'TACTICAL_GROUND_PLANE');
                 const mats = Array.isArray(child.material) ? child.material : [child.material];
                 for (let i = 0; i < mats.length; i++) {
-                    patchMaterialWithCloudShadow(mats[i]);
+                    patchMaterialWithCloudShadow(mats[i], isGnd);
                 }
             });
         };
-        if (groundObj) visit(groundObj);
-        if (rootObj) visit(rootObj);
+        if (groundObj) visit(groundObj, true);
+        if (rootObj) visit(rootObj, false);
         if (runtime.scene) {
             const authored = runtime.scene.getObjectByName('AUTHORED_MAP_MESH');
-            if (authored) visit(authored);
-            if (typeof cityRoot !== 'undefined' && cityRoot) visit(cityRoot);
+            if (authored) visit(authored, false);
+            if (typeof cityRoot !== 'undefined' && cityRoot) visit(cityRoot, false);
         }
     }
 
@@ -794,12 +900,12 @@
         const towerLobes = [];
         const crownLobes = [];
 
-        // A. Towering Cumulus Congestus Horizon & Perimeter Banks (visible even in level dogfight chase!)
+        // A. Soft Towering Cumulus Horizon & Perimeter Banks (larger, overlapping, lower alphaMul for blurry blend)
         const totalBanks = preset.towerBanks;
         for (let b = 0; b < totalBanks; b++) {
             const baseAng = (b / totalBanks) * Math.PI * 2 + (rng() - 0.5) * 0.26;
             const ringLayer = b % 3;
-            const dist = (ringLayer === 0 ? 330 : (ringLayer === 1 ? 560 : 860)) + rng() * 155;
+            const dist = (ringLayer === 0 ? 340 : (ringLayer === 1 ? 575 : 870)) + rng() * 155;
             const bx = center.x + Math.cos(baseAng) * dist;
             const bz = center.z + Math.sin(baseAng) * dist;
 
@@ -808,10 +914,10 @@
             const radX = Math.cos(baseAng);
             const radZ = Math.sin(baseAng);
 
-            const distScale = 0.88 + (dist / 800) * 0.62;
-            const bankHalfWidth = (108 + rng() * 82) * distScale;
-            const bankDepth = (56 + rng() * 44) * distScale;
-            const peakHeight = (145 + rng() * 130) * distScale;
+            const distScale = 0.94 + (dist / 780) * 0.64;
+            const bankHalfWidth = (116 + rng() * 86) * distScale;
+            const bankDepth = (62 + rng() * 46) * distScale;
+            const peakHeight = (148 + rng() * 132) * distScale;
             const baseY = (ringLayer === 0 ? 30 : 38) + rng() * 16;
             const nLobes = preset.lobesPerBank;
 
@@ -826,27 +932,27 @@
                 if (i < 5) {
                     latFrac = ((i / 4) * 2 - 1) * (0.76 + rng() * 0.22);
                     tierFrac = 0.05 + rng() * 0.14;
-                    rx = bankHalfWidth * (0.45 + rng() * 0.18);
-                    ry = rx * (0.58 + rng() * 0.14);
-                    alphaMul = 0.90;
+                    rx = bankHalfWidth * (0.50 + rng() * 0.18);
+                    ry = rx * (0.60 + rng() * 0.14);
+                    alphaMul = 0.62;
                 } else if (i < nLobes - 5) {
                     const midCount = Math.max(1, nLobes - 10);
                     const mIdx = i - 5;
                     const u = (mIdx + 0.5) / midCount;
                     tierFrac = 0.22 + rng() * 0.42;
-                    const maxLat = 1.0 - tierFrac * 0.52;
+                    const maxLat = 1.0 - tierFrac * 0.50;
                     latFrac = ((u * 2 - 1) + (rng() - 0.5) * 0.44) * maxLat;
-                    rx = bankHalfWidth * (0.39 + (1 - tierFrac * 0.30) * 0.18 * rng());
+                    rx = bankHalfWidth * (0.44 + (1 - tierFrac * 0.28) * 0.18 * rng());
                     ry = rx * (0.74 + rng() * 0.18);
-                    alphaMul = 0.92;
+                    alphaMul = 0.66;
                 } else {
                     const topIdx = i - (nLobes - 5);
                     const topT = topIdx / 5;
                     tierFrac = 0.60 + topT * 0.38 + rng() * 0.05;
                     latFrac = (rng() - 0.5) * (0.64 - topT * 0.34);
-                    rx = bankHalfWidth * (0.31 + (1 - topT * 0.24) * 0.16);
+                    rx = bankHalfWidth * (0.36 + (1 - topT * 0.22) * 0.16);
                     ry = rx * (0.82 + rng() * 0.16);
-                    alphaMul = 0.94;
+                    alphaMul = 0.68;
                 }
 
                 const lx = bx + tangX * (latFrac * bankHalfWidth) + radX * (depthFrac * bankDepth);
@@ -874,24 +980,24 @@
             }
         }
 
-        // B. Surrounding 3D Cloud-Sea Cumulus Clusters (r = 320..1220m, y = 24..94m)
+        // B. Surrounding Soft Cloud-Sea Vapour Clusters (r = 325..1240m, y = 24..94m)
         const seaClusters = preset.seaClusters;
         for (let s = 0; s < seaClusters; s++) {
             const sAng = (s / Math.max(1, seaClusters)) * Math.PI * 2 + (rng() - 0.5) * 0.36;
-            const sDist = 325 + (s % 3) * 240 + rng() * 205;
+            const sDist = 330 + (s % 3) * 240 + rng() * 205;
             const sx = center.x + Math.cos(sAng) * sDist;
             const sz = center.z + Math.sin(sAng) * sDist;
             const sBaseY = 24 + rng() * 14;
-            const sHeight = 44 + rng() * 48;
-            const sRadius = 64 + rng() * 44;
+            const sHeight = 46 + rng() * 48;
+            const sRadius = 70 + rng() * 46;
             const nSea = preset.lobesPerSeaCluster;
 
             for (let k = 0; k < nSea; k++) {
                 const hFrac = 0.10 + (k / Math.max(1, nSea - 1)) * 0.86;
                 const lAng = rng() * Math.PI * 2;
-                const spread = sRadius * (1.0 - hFrac * 0.45) * (0.18 + rng() * 0.72);
-                const rx = sRadius * (0.50 + (1.0 - hFrac * 0.30) * 0.24);
-                const ry = rx * (0.64 + hFrac * 0.22);
+                const spread = sRadius * (1.0 - hFrac * 0.44) * (0.18 + rng() * 0.72);
+                const rx = sRadius * (0.55 + (1.0 - hFrac * 0.28) * 0.24);
+                const ry = rx * (0.66 + hFrac * 0.20);
                 towerLobes.push({
                     bankId: 500 + s,
                     bankCx: sx,
@@ -906,14 +1012,14 @@
                     rot: (rng() - 0.5) * 0.30,
                     seed: (300 + s * 29 + k * 13 + rng() * 11),
                     hFrac,
-                    alphaMul: 0.90,
+                    alphaMul: 0.64,
                     selfOcc: 0,
                     sunSideBias: 0
                 });
             }
         }
 
-        // C. Overhead & Mid-Arena Broken 3D Cumulus Islands (y = 132..212m, above 108m hard combat ceiling)
+        // C. Overhead Broken Soft Cumulus Islands (y = 132..212m)
         const nIslands = preset.overheadIslands;
         for (let c = 0; c < nIslands; c++) {
             const cAng = (c / Math.max(1, nIslands)) * Math.PI * 2 + (rng() - 0.5) * 0.42;
@@ -921,16 +1027,16 @@
             const cx = center.x + Math.cos(cAng) * cDist;
             const cz = center.z + Math.sin(cAng) * cDist;
             const crownBaseY = (runtime.cfg.deckMode === 'low' ? 116 : 132) + rng() * 16;
-            const crownH = 46 + rng() * 38;
-            const crownW = 54 + rng() * 34;
+            const crownH = 48 + rng() * 38;
+            const crownW = 60 + rng() * 36;
             const nCrown = preset.lobesPerIsland;
 
             for (let j = 0; j < nCrown; j++) {
                 const hFrac = 0.08 + (j / Math.max(1, nCrown - 1)) * 0.88;
                 const lAng = rng() * Math.PI * 2;
-                const spread = crownW * (1.0 - hFrac * 0.46) * (0.16 + rng() * 0.68);
-                const rx = crownW * (0.50 + (1.0 - hFrac * 0.28) * 0.24);
-                const ry = rx * (0.64 + hFrac * 0.20);
+                const spread = crownW * (1.0 - hFrac * 0.44) * (0.16 + rng() * 0.68);
+                const rx = crownW * (0.55 + (1.0 - hFrac * 0.26) * 0.24);
+                const ry = rx * (0.66 + hFrac * 0.20);
                 crownLobes.push({
                     bankId: 1000 + c,
                     bankCx: cx,
@@ -945,7 +1051,7 @@
                     rot: (rng() - 0.5) * 0.30,
                     seed: (800 + c * 31 + j * 19 + rng() * 9),
                     hFrac,
-                    alphaMul: 0.90,
+                    alphaMul: 0.64,
                     selfOcc: 0,
                     sunSideBias: 0
                 });
@@ -1070,8 +1176,8 @@
         for (let i = 0; i < count; i++) {
             const ang = (i / Math.max(1, count)) * Math.PI * 2 + (rng() - 0.5) * 0.35;
             const dist = 65 + rng() * 215;
-            const w = 36 + rng() * 30;
-            const len = 140 + rng() * 36;
+            const w = 44 + rng() * 34;
+            const len = 145 + rng() * 38;
             const g = new THREE.PlaneGeometry(w, len, 1, 1);
             const rotY = new THREE.Quaternion().setFromAxisAngle(upAxis, ang + Math.PI * 0.5);
             const q = quat.clone().multiply(rotY);
@@ -1169,41 +1275,57 @@
         const s = sceneRef || runtime.scene;
         if (!s || !runtime.cfg.enabled) return;
         s.background = null;
-        s.fog = new THREE.Fog(0xb6d6f2, 270, 1520);
+        // Linear distance fog softens distant floor & outer city blocks (near=160, far=760)
+        // while cloud ShaderMaterials (fog:false) render cleanly out to 2800m.
+        s.fog = new THREE.Fog(CLOUD_SCENE_FOG.colorHex, CLOUD_SCENE_FOG.near, CLOUD_SCENE_FOG.far);
 
         const dLight = (ctx && ctx.dirLight) || (typeof dirLight !== 'undefined' ? dirLight : null);
         const hLight = (ctx && ctx.hemiLight) || (typeof hemiLight !== 'undefined' ? hemiLight : null);
         const aLight = (ctx && ctx.ambientLight) || (typeof ambientLight !== 'undefined' ? ambientLight : null);
         if (dLight) {
-            dLight.intensity = Math.max(Number(dLight.intensity) || 0.58, 0.96);
-            dLight.color.setHex(0xfff5e4);
-            if (dLight.shadow && dLight.shadow.camera) {
-                dLight.shadow.camera.left = -210;
-                dLight.shadow.camera.right = 210;
-                dLight.shadow.camera.top = 210;
-                dLight.shadow.camera.bottom = -210;
-                dLight.shadow.camera.far = 460;
-                dLight.shadow.camera.updateProjectionMatrix();
+            // Softer sun-to-sky ratio + wide PCFSoftShadowMap penumbra radius so building shadows are airy, never harsh
+            dLight.intensity = 0.68;
+            dLight.color.setHex(0xfff5e6);
+            if (dLight.shadow) {
+                dLight.shadow.radius = 9.0;
+                dLight.shadow.bias = -0.00025;
+                if (dLight.shadow.camera) {
+                    dLight.shadow.camera.left = -210;
+                    dLight.shadow.camera.right = 210;
+                    dLight.shadow.camera.top = 210;
+                    dLight.shadow.camera.bottom = -210;
+                    dLight.shadow.camera.far = 460;
+                    dLight.shadow.camera.updateProjectionMatrix();
+                }
             }
         }
         if (hLight) {
-            hLight.color.setHex(0x9ac5f4);
-            hLight.groundColor.setHex(0x4a5b70);
-            hLight.intensity = Math.max(Number(hLight.intensity) || 0.55, 0.78);
+            hLight.color.setHex(0xa8cef5);
+            hLight.groundColor.setHex(0x61706b);
+            hLight.intensity = 0.92;
         }
         if (aLight) {
-            aLight.color.setHex(0x9fb8d8);
-            aLight.intensity = 0.24;
+            aLight.color.setHex(0xb4cae2);
+            aLight.intensity = 0.38;
+        }
+
+        if (runtime.worldShadowUniforms) {
+            runtime.worldShadowUniforms.uCloudArenaCenter.value.set(runtime.center.x, runtime.center.z);
+        }
+        if (runtime.horizonApronMesh && runtime.ground && runtime.ground.material && runtime.ground.material.color) {
+            runtime.horizonApronMesh.material.uniforms.uGroundColor.value.copy(runtime.ground.material.color);
+            runtime.horizonApronMesh.material.uniforms.uArenaCenter.value.set(runtime.center.x, runtime.center.z);
         }
 
         if (runtime.sunVisual) {
             const sDir = new THREE.Vector3(runtime.sunDir.x, runtime.sunDir.y, runtime.sunDir.z).normalize();
             const cVec = new THREE.Vector3(runtime.center.x, 0, runtime.center.z);
             runtime.sunVisual.position.copy(cVec).add(sDir.multiplyScalar(1920));
-            runtime.sunVisual.scale.setScalar(4.2);
+            runtime.sunVisual.scale.setScalar(4.4);
             runtime.sunVisual.renderOrder = -90;
             if (runtime.sunVisual.material) {
                 runtime.sunVisual.material.depthWrite = false;
+                runtime.sunVisual.material.opacity = 0.62;
             }
         }
         if (typeof camera !== 'undefined' && camera && camera.far < CLOUD_FAR_PLANE) {
@@ -1243,17 +1365,17 @@
         runtime.group = new THREE.Group();
         runtime.group.name = 'LAYERED_CLOUDS_PROTOTYPE_ROOT';
 
-        // 1. Vibrant Cobalt-Cerulean Outdoor Sky Dome
+        // 1. Soft Cobalt-Azure -> Misty Horizon Sky Dome
         const skyGeo = new THREE.SphereGeometry(2250, 48, 28);
         const skyMat = new THREE.ShaderMaterial({
             vertexShader: SKY_VERT,
             fragmentShader: SKY_FRAG,
             uniforms: {
                 uSunDir: { value: new THREE.Vector3(runtime.sunDir.x, runtime.sunDir.y, runtime.sunDir.z).normalize() },
-                uZenithColor: { value: new THREE.Color(0x134ba0) },
-                uMidSkyColor: { value: new THREE.Color(0x3779ce) },
-                uHorizonColor: { value: new THREE.Color(0xbcdbf4) },
-                uAbyssColor: { value: new THREE.Color(0x1a4d96) }
+                uZenithColor: { value: new THREE.Color(0x1b56a8) },
+                uMidSkyColor: { value: new THREE.Color(0x4686d4) },
+                uHorizonColor: { value: new THREE.Color(CLOUD_SCENE_FOG.colorHex) },
+                uAbyssColor: { value: new THREE.Color(0x95bce3) }
             },
             side: THREE.BackSide,
             transparent: false,
@@ -1267,7 +1389,33 @@
         runtime.skyDome.renderOrder = -100;
         runtime.group.add(runtime.skyDome);
 
-        // 2. Projected Ground Cloud Shadow Receiver + World Material Cloud Shadow Hook
+        // 1b. Seamless Horizon Mist Apron extending beyond the 1000x1000m ground plane
+        const groundY = (runtime.ground && runtime.ground.position) ? runtime.ground.position.y : -0.02;
+        const initGroundCol = (runtime.ground && runtime.ground.material && runtime.ground.material.color)
+            ? runtime.ground.material.color.clone()
+            : new THREE.Color(0x4a5440);
+        const apronGeo = new THREE.PlaneGeometry(4400, 4400, 1, 1);
+        apronGeo.rotateX(-Math.PI / 2);
+        const apronMat = new THREE.ShaderMaterial({
+            vertexShader: APRON_VERT,
+            fragmentShader: APRON_FRAG,
+            uniforms: {
+                uArenaCenter: { value: new THREE.Vector2(runtime.center.x, runtime.center.z) },
+                uGroundColor: { value: initGroundCol },
+                uHorizonColor: { value: new THREE.Color(CLOUD_SCENE_FOG.colorHex) }
+            },
+            transparent: true,
+            depthWrite: false,
+            depthTest: true
+        });
+        runtime.horizonApronMesh = new THREE.Mesh(apronGeo, apronMat);
+        runtime.horizonApronMesh.name = 'CLOUD_HORIZON_APRON';
+        runtime.horizonApronMesh.position.set(runtime.center.x, groundY - 0.04, runtime.center.z);
+        runtime.horizonApronMesh.frustumCulled = false;
+        runtime.horizonApronMesh.renderOrder = -40;
+        runtime.group.add(runtime.horizonApronMesh);
+
+        // 2. Soft Projected Ground Cloud Shadow Receiver + World Material Cloud Shadow Hook
         const canopyBaseY = runtime.cfg.deckMode === 'low' ? 116 : 130;
         const canopyTopY = runtime.cfg.deckMode === 'low' ? 142 : 158;
         const canopyMidY = 0.5 * (canopyBaseY + canopyTopY);
@@ -1295,7 +1443,6 @@
                 polygonOffsetFactor: -1,
                 polygonOffsetUnits: -2
             });
-            const groundY = (runtime.ground && runtime.ground.position) ? runtime.ground.position.y : -0.02;
             runtime.groundShadowMesh = new THREE.Mesh(gShadowGeo, gShadowMat);
             runtime.groundShadowMesh.name = 'CLOUD_GROUND_SHADOW_RECEIVER';
             runtime.groundShadowMesh.position.set(runtime.center.x, groundY + 0.015, runtime.center.z);
@@ -1304,15 +1451,15 @@
             runtime.group.add(runtime.groundShadowMesh);
         }
 
-        // 3. Outer Cloud-Sea Cerulean Shadow Cushion + Multi-Slice Cumulus Carpet (r > 320m)
+        // 3. Soft Outer Cloud-Sea Mist Cushion + Multi-Slice Vapour Carpet
         runtime.seaCushionMesh = createHorizontalSlabMesh(
             16, 2950, 0.0, 1.0, 2.0, runtime.noiseTex, -25, 'CLOUD_SEA_SHADOW_CUSHION'
         );
         runtime.group.add(runtime.seaCushionMesh);
 
         const seaBaseY = 24;
-        const seaTopY = 48;
-        const seaAlphaPerSlice = Math.min(0.66, 2.05 / Math.max(2, preset.seaSlices));
+        const seaTopY = 50;
+        const seaAlphaPerSlice = Math.min(0.50, 1.65 / Math.max(2, preset.seaSlices));
         for (let i = 0; i < preset.seaSlices; i++) {
             const frac = preset.seaSlices <= 1 ? 0.5 : (i / (preset.seaSlices - 1));
             const y = seaBaseY + frac * (seaTopY - seaBaseY);
@@ -1324,7 +1471,7 @@
             runtime.group.add(m);
         }
 
-        // 4. Sculptural 3D Towering Cumulus Congestus Banks + Cloud-Sea Clusters (1 draw call)
+        // 4. Soft Gaussian-Vapour Towering Cumulus Banks + Cloud-Sea Clusters (1 draw call)
         const clusters = buildTowerClusterLobes(preset, runtime.center, runtime.sunDir);
         runtime.towerLobes = clusters.towerLobes;
         runtime.towerOrder = new Int32Array(runtime.towerLobes.length);
@@ -1334,8 +1481,8 @@
         );
         runtime.group.add(runtime.towerMesh);
 
-        // 5. Sparse Upper Cumulus Deck Slices (above combat ceiling, fades cleanly before horizon)
-        const canopyAlphaPerSlice = Math.min(0.62, 1.80 / Math.max(2, preset.canopySlices));
+        // 5. Soft Upper Cumulus Veil Slices (above combat ceiling)
+        const canopyAlphaPerSlice = Math.min(0.46, 1.48 / Math.max(2, preset.canopySlices));
         for (let i = 0; i < preset.canopySlices; i++) {
             const frac = preset.canopySlices <= 1 ? 0.5 : (i / (preset.canopySlices - 1));
             const y = canopyBaseY + frac * (canopyTopY - canopyBaseY);
@@ -1347,7 +1494,7 @@
             runtime.group.add(m);
         }
 
-        // 6. Overhead Broken 3D Cumulus Puff Islands (1 draw call)
+        // 6. Soft Overhead Cumulus Puff Islands (1 draw call)
         runtime.crownLobes = clusters.crownLobes;
         runtime.crownOrder = new Int32Array(runtime.crownLobes.length);
         runtime.crownDistSq = new Float32Array(runtime.crownLobes.length);
@@ -1356,7 +1503,7 @@
         );
         runtime.group.add(runtime.crownMesh);
 
-        // 7. Crepuscular Volumetric Sun-Shaft Veils beneath Cumulus Breaks
+        // 7. Soft Crepuscular Volumetric Sun-Shaft Veils
         runtime.shaftMesh = buildSunShaftMesh(preset.sunShafts, runtime.center, runtime.sunDir);
         if (runtime.shaftMesh) runtime.group.add(runtime.shaftMesh);
 
@@ -1477,8 +1624,8 @@
         runtime.windWorld.x = (wx % 960);
         runtime.windWorld.z = (wz % 960);
 
-        const uvWindX = elapsedSec * spd * 0.0013;
-        const uvWindZ = elapsedSec * spd * 0.00068;
+        const uvWindX = elapsedSec * spd * 0.0012;
+        const uvWindZ = elapsedSec * spd * 0.00062;
 
         const setWindUv = (mesh) => {
             if (mesh && mesh.material && mesh.material.uniforms && mesh.material.uniforms.uWindOffset) {
@@ -1536,12 +1683,12 @@
             computeClusterSelfOcclusion(runtime.towerLobes, runtime.sunDir);
             computeClusterSelfOcclusion(runtime.crownLobes, runtime.sunDir);
             syncSunUniforms();
-            if (runtime.ground && runtime.groundShadowMesh) {
-                runtime.groundShadowMesh.position.set(
-                    runtime.center.x,
-                    runtime.ground.position.y + 0.015,
-                    runtime.center.z
-                );
+            const gY = (runtime.ground && runtime.ground.position) ? runtime.ground.position.y : -0.02;
+            if (runtime.groundShadowMesh) {
+                runtime.groundShadowMesh.position.set(runtime.center.x, gY + 0.015, runtime.center.z);
+            }
+            if (runtime.horizonApronMesh) {
+                runtime.horizonApronMesh.position.set(runtime.center.x, gY - 0.04, runtime.center.z);
             }
             applyCloudAtmosphere((ctx && ctx.scene) || runtime.scene, ctx);
             patchWorldReceivers(null, (ctx && ctx.ground) || runtime.ground);
@@ -1554,6 +1701,9 @@
         runtime.cfg = parseQueryConfig();
         if (!runtime.cfg.enabled) return false;
         ensureInitialized();
+        if (groundMesh && runtime.horizonApronMesh && groundMesh.material && groundMesh.material.color) {
+            runtime.horizonApronMesh.material.uniforms.uGroundColor.value.copy(groundMesh.material.color);
+        }
         patchWorldReceivers(mapRoot, groundMesh || runtime.ground);
         return true;
     }
@@ -1601,6 +1751,7 @@
         if (!runtime.initialized) return null;
         const meshes = [
             runtime.skyDome,
+            runtime.horizonApronMesh,
             runtime.groundShadowMesh,
             runtime.seaCushionMesh,
             runtime.towerMesh,
@@ -1631,8 +1782,10 @@
 
     function getStats() {
         const c = parseQueryConfig();
+        const fogObj = (runtime.scene && runtime.scene.fog) ? runtime.scene.fog : null;
         const drawCalls = runtime.initialized
             ? (1
+                + (runtime.horizonApronMesh ? 1 : 0)
                 + (runtime.groundShadowMesh ? 1 : 0)
                 + (runtime.seaCushionMesh ? 1 : 0)
                 + runtime.canopySlices.length
@@ -1655,6 +1808,11 @@
             patchedMaterialCount: runtime.patchedMaterialCount,
             drawCalls,
             farPlane: (typeof camera !== 'undefined' && camera) ? camera.far : DEFAULT_FAR_PLANE,
+            sceneFog: fogObj ? {
+                colorHex: '0x' + fogObj.color.getHexString(),
+                near: fogObj.near,
+                far: fogObj.far
+            } : null,
             sunDir: { x: runtime.sunDir.x, y: runtime.sunDir.y, z: runtime.sunDir.z }
         };
     }
@@ -1663,6 +1821,7 @@
         parseQueryConfig,
         buildPeriodicCloudNoiseData,
         computeClusterSelfOcclusion,
+        CLOUD_SCENE_FOG,
         QUALITY_PRESETS,
         isEnabled,
         getSplitPolicy,

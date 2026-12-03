@@ -48,8 +48,8 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
         const diff = Math.abs(leftR - rightR);
         if (diff > maxWrapDiff) maxWrapDiff = diff;
     }
-    assert(minR < 32 && maxR > 220, `weather channel should span full [0..255] contrast, got [${minR}, ${maxR}]`);
-    assert(maxWrapDiff < 64, `periodic noise should wrap smoothly without hard seam, got maxWrapDiff=${maxWrapDiff}`);
+    assert(minR < 48 && maxR > 205, `weather channel should span wide contrast after blur, got [${minR}, ${maxR}]`);
+    assert(maxWrapDiff < 48, `periodic blurred noise should wrap smoothly without hard seam, got maxWrapDiff=${maxWrapDiff}`);
 
     const sunDir = { x: 0, y: 0.8, z: 0.6 };
     const testLobes = [
@@ -113,12 +113,18 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
             afterOpenAll,
             toggled,
             isSplit: mv.isSplit(),
-            hasCloudRoot: !!(typeof scene !== 'undefined' && scene.getObjectByName('LAYERED_CLOUDS_PROTOTYPE_ROOT'))
+            hasCloudRoot: !!(typeof scene !== 'undefined' && scene.getObjectByName('LAYERED_CLOUDS_PROTOTYPE_ROOT')),
+            hasHorizonApron: !!(typeof scene !== 'undefined' && scene.getObjectByName('CLOUD_HORIZON_APRON')),
+            shadowRadius: (typeof dirLight !== 'undefined' && dirLight && dirLight.shadow) ? dirLight.shadow.radius : 0
         };
     });
     assert.strictEqual(cloudState.stats.enabled, true, '?v=cloud1 must enable clouds');
     assert.strictEqual(cloudState.stats.initialized, true, '?v=cloud1 must initialize cloud meshes');
     assert.strictEqual(cloudState.hasCloudRoot, true, '?v=cloud1 must attach LAYERED_CLOUDS_PROTOTYPE_ROOT');
+    assert.strictEqual(cloudState.hasHorizonApron, true, '?v=cloud1 must attach seamless CLOUD_HORIZON_APRON');
+    assert(cloudState.shadowRadius >= 8, 'dirLight PCFSoftShadowMap radius should be softened >= 8');
+    assert(cloudState.stats.sceneFog && cloudState.stats.sceneFog.near === 160 && cloudState.stats.sceneFog.far === 760,
+        'sceneFog near/far should match softened floor/city fog settings');
     assert(cloudState.stats.drawCalls >= 10, 'cloud stack drawCalls expected >= 10');
     assert(cloudState.stats.patchedMaterialCount >= 10, 'world cloud-shadow receiver hook should patch city/ground materials');
     assert.strictEqual(cloudState.maxPanes, 1, '?v=cloud1 default splitPolicy=off must cap panes to 1');
