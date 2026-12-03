@@ -46,6 +46,22 @@ window.StateMachineWreckApi = {
         if (pos && typeof window.spawnAircraftDebris === 'function') {
             window.spawnAircraftDebris(pos, quat, t.colorMain);
         }
+        if (pos && typeof battleLog !== 'undefined' && battleLog.length) {
+            const log = battleLog[battleLog.length - 1];
+            if (log) {
+                if (!log.vfxTriggers) log.vfxTriggers = [];
+                const steps = (typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.stepsPerTurn)
+                    ? CONFIG.rules.stepsPerTurn
+                    : 100;
+                log.vfxTriggers.push({
+                    type: 'debris',
+                    step: Math.max(0, steps - 1),
+                    pos: pos.clone(),
+                    color: t.colorMain || '#555555',
+                    quat: quat ? quat.clone() : null
+                });
+            }
+        }
         if (t.wrapper) t.wrapper.visible = false;
         if (window.AirArenaMultiView) {
             if (typeof window.AirArenaMultiView.close === 'function') window.AirArenaMultiView.close(teamId);

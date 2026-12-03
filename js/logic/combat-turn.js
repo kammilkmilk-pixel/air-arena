@@ -372,15 +372,15 @@ function finishTurnSimultaneously() {
                     return;
                 }
 
-                // Fresh kill this turn.
-                if (softKill && !groundBurst) {
+                // Combat soft kill: death-turn glide (smoke) + one extra WEGO fall turn, then debris burst.
+                if (softKill) {
                     GameContext.stateMachine.beginWreckFall(id, 1);
                 } else {
                     t.wreckPhase = 'gone';
                     GameContext.stateMachine.markDestroyedFlightState(id);
                     if (t.wrapper) t.wrapper.visible = false;
-                    if (softKill && groundBurst && typeof window.spawnAircraftDebris === 'function' && t.wrapper) {
-                        window.spawnAircraftDebris(t.wrapper.position.clone(), t.wrapper.quaternion.clone(), t.colorMain);
+                    if (typeof window.spawnAircraftDebris === 'function' && finalPos) {
+                        window.spawnAircraftDebris(finalPos, finalQuat, t.colorMain);
                     }
                     if (window.AirArenaMultiView) {
                         if (typeof window.AirArenaMultiView.close === 'function') window.AirArenaMultiView.close(id);
@@ -576,6 +576,7 @@ function finishTurnSimultaneously() {
     }
     
     GameContext.stateMachine.advanceTurn();
+    const wreckFallPending = combatActiveIds().some((id) => teams[id] && teams[id].wreckPhase === 'falling');
     // Prefer living human seat + stick panel (planning event also re-asserts this).
     if (typeof window.uiForceHumanControlView === 'function') {
         window.uiForceHumanControlView();
@@ -587,5 +588,10 @@ function finishTurnSimultaneously() {
         selectTeam(nextControlTeam);
     }
     GameContext.state.phase = 'planning';
+    if (wreckFallPending) {
+        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'planning', turn: currentTurn, wreckFall: true } }));
+        scheduleWreckFallTurn(450);
+        return;
+    }
     window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'planning', turn: currentTurn } }));
 }
