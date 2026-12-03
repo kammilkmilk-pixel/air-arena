@@ -12,8 +12,16 @@
     const STRINGS = {
         zh: {
             'boot.enter': '進入',
+            'boot.subtitle': '戰術空域',
             'boot.langAria': '語言',
             'boot.qrAlt': 'QR 碼',
+            'hud.gunTooltip': '機砲準星，不是搖桿',
+            'sms.pylonPowering': '⚡ PYLON {id} 通電中',
+            'sms.pylonCut': '⚡ PYLON {id} 已斷電',
+            'sms.pylonArmed': '⚡ PYLON {id} 已通電（不可斷電）',
+            'help.pylonStates': '掛架。灰是待命，黃是通電中，綠是可以發射，暗掉表示已經打空。',
+            'help.pylonClick': '點這個掛架開始通電。橙色是通電中，再點可斷電。綠色已通電後不可斷電。',
+            'help.pylonRing': '這個掛架。橙色通電中再點可斷電；綠色已通電不可斷電。',
             'catalog.title': '目錄',
             'catalog.labTitle': 'MATCH SETUP',
             'catalog.playModeAria': '對戰類型',
@@ -99,8 +107,16 @@
         },
         en: {
             'boot.enter': 'ENTER',
+            'boot.subtitle': 'Tactical Airspace',
             'boot.langAria': 'Language',
             'boot.qrAlt': 'QR code',
+            'hud.gunTooltip': 'Gun reticle on the aim ring — not the flight stick.',
+            'sms.pylonPowering': '⚡ PYLON {id} powering',
+            'sms.pylonCut': '⚡ PYLON {id} power off',
+            'sms.pylonArmed': '⚡ PYLON {id} armed (cannot power off)',
+            'help.pylonStates': 'Pylon: grey standby, yellow powering, green ready to fire, dark empty.',
+            'help.pylonClick': 'Click to start power-up. Orange = powering (click again to cut). Green armed cannot be cut.',
+            'help.pylonRing': 'This pylon: orange powering can be cut; green armed cannot.',
             'catalog.title': 'CATALOG',
             'catalog.labTitle': 'MATCH SETUP',
             'catalog.playModeAria': 'Play type',
@@ -218,6 +234,15 @@
         return key;
     }
 
+    function tf(key, vars, lang) {
+        let s = t(key, lang);
+        if (!vars || typeof vars !== 'object') return s;
+        Object.keys(vars).forEach((k) => {
+            s = s.split('{' + k + '}').join(String(vars[k]));
+        });
+        return s;
+    }
+
     function applyDom(scope) {
         if (typeof document === 'undefined') return;
         document.documentElement.lang = current === 'en' ? 'en' : 'zh-Hant';
@@ -296,6 +321,7 @@
         get: get,
         set: set,
         t: t,
+        tf: tf,
         apply: apply,
         applyDom: applyDom,
         init: init,

@@ -69,13 +69,12 @@ function testRingOrderMatchesComputer() {
 
 function testCopy() {
     const ui = read('js/view/ui.js');
-    assert.ok(/PYLON \$\{pylonId\} 通電中/.test(ui), 'orange SMS is 通電中');
-    assert.ok(/PYLON \$\{pylonId\} 已斷電/.test(ui), 'orange second click SMS is 已斷電');
-    assert.ok(/nextState === 'armed'/.test(ui) && /已通電（不可斷電）/.test(ui),
-        '不可斷電 is only for armed/green');
+    assert.ok(/uiTf\('sms\.pylonPowering'/.test(ui), 'orange SMS via locale');
+    assert.ok(/uiTf\('sms\.pylonCut'/.test(ui), 'cut-power SMS via locale');
+    assert.ok(/uiTf\('sms\.pylonArmed'/.test(ui), 'armed SMS via locale');
     const help = read('js/view/hover-help.js');
-    assert.ok(/橙色是通電中，再點可斷電/.test(help), 'pylon hover: orange can cut');
-    assert.ok(/綠色已通電後不可斷電/.test(help), 'pylon hover: green cannot cut');
+    assert.ok(/help\.pylonClick/.test(help), 'pylon hover: locale pylonClick');
+    assert.ok(/help\.pylonRing/.test(help), 'pylon hover: locale pylonRing');
     assert.ok(!/而且不能中途斷電/.test(help), 'old lock-while-powering copy is gone');
 }
 

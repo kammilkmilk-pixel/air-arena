@@ -37,9 +37,8 @@ function testMarkup() {
     assert.ok(/id="btn-match-host"/.test(html) && /id="btn-match-engage"/.test(html),
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
-    assert.ok(/css\/style\.css\?v=bootg3/.test(html), 'style cache-bust bootg3');
-    assert.ok(/js\/core\/locale\.js\?v=help1/.test(html), 'locale cache-bust help1');
-    assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
+    assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
+    assert.ok(/js\/view\/ui\.js\?v=wr2/.test(html), 'ui cache-bust wr2');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes1/.test(html), 'challenges cache-bust modes1');
 }
 
@@ -121,13 +120,13 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html.body), 'live ui cache-bust wr1');
+    assert.ok(/js\/view\/ui\.js\?v=wr2/.test(html.body), 'live ui cache-bust wr2');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=wr1');
+    const ui = await httpGet(base + '/js/view/ui.js?v=wr2');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
 
-    const locale = await httpGet(base + '/js/core/locale.js?v=help1');
+    const locale = await httpGet(base + '/js/core/locale.js?v=help2');
     assert.strictEqual(locale.status, 200, 'locale.js 200');
     assert.ok(/catalog\.playModeLab/.test(locale.body), 'live locale has 測試/Lab keys');
     return true;

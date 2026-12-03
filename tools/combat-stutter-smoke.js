@@ -279,7 +279,7 @@ function readRel(rel) {
 const indexHtml = readRel('index.html');
 assert.ok(/js\/core\/obstacle-bvh\.js\?v=stut1/.test(indexHtml), 'index.html loads obstacle-bvh.js?v=stut1');
 assert.ok(/js\/view\/render\.js\?v=flare1-stut1/.test(indexHtml), 'index.html preserves flare1 prefix on render.js');
-assert.ok(/js\/view\/hud\.js\?v=gun1-stut1/.test(indexHtml), 'index.html preserves gun1 prefix on hud.js');
+assert.ok(/js\/view\/hud\.js\?v=gun2-stut1/.test(indexHtml), 'index.html preserves gun2 prefix on hud.js');
 assert.ok(
     indexHtml.indexOf('obstacle-bvh.js') < indexHtml.indexOf('map-loader.js'),
     'obstacle-bvh.js loads before map-loader.js'

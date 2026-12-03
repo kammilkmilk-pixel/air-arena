@@ -372,6 +372,17 @@ function uiT(key) {
     return key;
 }
 
+function uiTf(key, vars) {
+    if (window.AirArenaLocale && typeof AirArenaLocale.tf === 'function') {
+        return AirArenaLocale.tf(key, vars);
+    }
+    let s = uiT(key);
+    if (vars && typeof vars === 'object') {
+        Object.keys(vars).forEach((k) => { s = s.split('{' + k + '}').join(String(vars[k])); });
+    }
+    return s;
+}
+
 function uiApplyLocaleChrome() {
     if (window.AirArenaLocale && typeof AirArenaLocale.applyDom === 'function') {
         AirArenaLocale.applyDom();
@@ -3603,11 +3614,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     nextState === 'armed' ? '#ff9966' : '#aaa'
                 );
             } else if (nextState === 'powering' && prevState === 'standby') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 通電中`, "#ffbb00");
+                showSMSAlert(uiTf('sms.pylonPowering', { id: pylonId }), "#ffbb00");
             } else if (nextState === 'standby' && prevState === 'powering') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 已斷電`, "#aaa");
+                showSMSAlert(uiTf('sms.pylonCut', { id: pylonId }), "#aaa");
             } else if (nextState === 'armed') {
-                showSMSAlert(`⚡ PYLON ${pylonId} 已通電（不可斷電）`, "#00e676");
+                showSMSAlert(uiTf('sms.pylonArmed', { id: pylonId }), "#00e676");
             }
             updateDashboardUI(t); 
             uiRefreshPreview(t);

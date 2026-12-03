@@ -2679,7 +2679,15 @@ function ensurePylonCombatMeshes(p) {
 
         const mBody = missileMeshBase.clone();
         mBody.traverse(c => { if (c.isMesh) c.visible = true; });
-        mBody.scale.set(2.5, 2.5, 2.5);
+        const mslWt = (p && (p.weaponType || p.missileType)) || 'fox2';
+        if (typeof applyWeaponFlightVisualScale === 'function') {
+            applyWeaponFlightVisualScale(mBody, mslWt);
+        } else if (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.fox2) {
+            const u = Number(CONFIG.weapons.fox2.flightWorldUniformScale) || 2.5;
+            const s0 = mBody.scale.x;
+            if (s0 > 1e-9) mBody.scale.multiplyScalar(u / s0);
+            else mBody.scale.set(u, u, u);
+        }
         p.flyingMesh.add(mBody);
         // Nose = +Z; place plume at aft tip (min Z), not belly (−Y).
         const nozzleOffset = (typeof computeAftNozzleLocal === 'function')

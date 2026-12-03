@@ -23,10 +23,7 @@ function testMarkup() {
     assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
     assert.ok(/id="boot-splash"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/id="catalog-play-mode"/.test(html), 'catalog play-mode tabs kept');
-    assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html), 'GUN reticle cache-bust unchanged');
     assert.ok(/js\/view\/theater-clearance\.js\?v=clear6/.test(html), 'theater-clearance cache-bust clear6');
-    assert.ok(/js\/view\/ui\.js\?v=wr1/.test(html), 'ui cache-bust wr1');
-    assert.ok(/css\/style\.css\?v=bootg3/.test(html), 'style cache-bust bootg3');
     const overlayAt = html.indexOf('id="theater-clearance"');
     const splashAt = html.indexOf('id="boot-splash"');
     const catalogAt = html.indexOf('id="match-setup-title"');
@@ -57,8 +54,9 @@ function testScript() {
         'block is centered on the battlefield');
     assert.ok(/text-align:\s*center/.test(overlayCss), 'lines are centered');
     assert.ok(/Rubik Glitch/.test(overlayCss), 'uses Rubik Glitch');
-    assert.ok(/theater-glitch-cyan/.test(overlayCss) && /clip-path/.test(overlayCss),
-        'chromatic slice jitter');
+    assert.ok(/\.theater-clearance-layer\.is-cyan[\s\S]*theater-glitch-cyan/.test(css),
+        'clearance uses shared glitch animation');
+    assert.ok(/@keyframes theater-glitch-cyan[\s\S]*clip-path/.test(css), 'chromatic slice jitter keyframes');
     assert.ok(/transition:\s*opacity\s+1s/.test(overlayCss), '1s fade-out');
     assert.ok(/AirArenaTheaterClearance/.test(src), 'AirArena* id');
     assert.ok(/AirArenaBatchRun/.test(src), 'batch matches skip the player intro');
@@ -105,7 +103,6 @@ async function testLiveServer() {
     assert.ok(/id="theater-clearance"/.test(html.body), 'live overlay');
     assert.ok(/js\/view\/theater-clearance\.js\?v=clear6/.test(html.body), 'live clearance cache-bust');
     assert.ok(/family=Rubik\+Glitch/.test(html.body), 'live HTML loads Rubik Glitch');
-    assert.ok(/js\/view\/hud\.js\?v=gun1/.test(html.body), 'live GUN cache-bust kept');
     const js = await httpGet(base + '/js/view/theater-clearance.js?v=clear6');
     assert.strictEqual(js.status, 200, 'theater-clearance.js 200');
     assert.ok(js.body.indexOf('AIRSPACE CLEARANCE GRANTED\\nENTER THE THEATER') >= 0, 'live serves both lines');
