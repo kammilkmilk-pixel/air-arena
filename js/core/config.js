@@ -659,7 +659,7 @@ const CONFIG = {
             enabled: true,
             maxActiveBlasts: 8,
             maxCraters: 28,
-            collarCount: 20,
+            collarCount: 0,
             fireballLobes: 12,
             plumeCount: 18,
             clodCount: 26,
