@@ -20,9 +20,9 @@ function loadConfig() {
 
 function testSourceOfTruth(CONFIG) {
     const pkg = JSON.parse(read('package.json'));
-    assert.strictEqual(pkg.version, '3.1.0', 'package.json version is 3.1.0');
+    assert.strictEqual(pkg.version, '3.5.0', 'package.json version is 3.5.0');
     assert.strictEqual(CONFIG.version, pkg.version, 'CONFIG.version matches package.json');
-    assert.strictEqual(CONFIG.getDisplayVersion(), '3.1', 'catalog chrome is major.minor, no v-prefix');
+    assert.strictEqual(CONFIG.getDisplayVersion(), '3.5', 'catalog chrome is major.minor, no v-prefix');
     assert.strictEqual(CONFIG.getDisplayVersion({ version: '4.2.9-beta' }), '4.2');
 }
 
@@ -34,7 +34,7 @@ function testMarkupAndFill() {
     assert.ok(versionAt > titleAt, 'version sits after 目錄 title');
     const between = html.slice(titleAt, versionAt);
     assert.ok(!/match-setup-section/.test(between), 'version is directly under 目錄, before catalog sections');
-    assert.ok(/js\/core\/config\.js\?v=cat31/.test(html), 'config cache-bust cat31');
+    assert.ok(/js\/core\/config\.js\?v=cat35/.test(html), 'config cache-bust cat35');
 
     const uiSrc = read('js/view/ui.js');
     assert.ok(/function uiApplyCatalogVersion/.test(uiSrc), 'uiApplyCatalogVersion exists');
@@ -69,11 +69,11 @@ async function testLiveServer() {
     }
     assert.strictEqual(html.status, 200, 'index.html 200');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
-    assert.ok(/js\/core\/config\.js\?v=cat31/.test(html.body), 'live HTML cache-busts config');
+    assert.ok(/js\/core\/config\.js\?v=cat35/.test(html.body), 'live HTML cache-busts config');
 
-    const cfg = await httpGet(base + '/js/core/config.js?v=cat31');
+    const cfg = await httpGet(base + '/js/core/config.js?v=cat35');
     assert.strictEqual(cfg.status, 200, 'config.js 200');
-    assert.ok(/version:\s*'3\.1\.0'/.test(cfg.body), 'live config.js serves 3.1.0');
+    assert.ok(/version:\s*'3\.5\.0'/.test(cfg.body), 'live config.js serves 3.5.0');
     assert.ok(/getDisplayVersion/.test(cfg.body), 'live config.js serves getDisplayVersion');
 
     const ui = await httpGet(base + '/js/view/ui.js?v=cat3');

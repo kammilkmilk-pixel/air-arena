@@ -506,7 +506,7 @@ function uiCatalogDisplayVersion() {
         if (m) return m[1] + '.' + m[2];
         return String(CONFIG.version);
     }
-    return '3.1';
+    return '3.5';
 }
 
 function uiApplyCatalogVersion() {
