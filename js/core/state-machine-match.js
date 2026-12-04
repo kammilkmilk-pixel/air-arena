@@ -5,7 +5,7 @@
 function matchLoadoutFromPylonStores(pylons, fallback) {
     const base = (typeof fallback === 'string' && fallback) ? fallback : 'standard';
     if (!Array.isArray(pylons) || pylons.length < 4) return base;
-    const rocket = pylons[0] === 'rocket' || pylons[3] === 'rocket';
+    const rocket = pylons.some((w) => w === 'rocket');
     const bomb = pylons.some((w) => w === 'bomb');
     if (rocket && bomb) return 'strike';
     if (rocket) return 'fox2-rocket';
@@ -368,8 +368,6 @@ window.StateMachineMatchApi = {
             const seat = cfg.seats[seatId];
             const t = this.getTeamOrNull(teamId);
             if (!seat || !t || t.matchActive === false || !t.pylons) return;
-            const loadout = seat.loadout || t.matchLoadout || 'standard';
-            if (loadout !== 'fox2-rocket' && loadout !== 'strike') return;
             if (typeof AirArenaRocket === 'undefined' || !AirArenaRocket.teamRocketPylons) return;
             const pods = AirArenaRocket.teamRocketPylons(t);
             if (!pods.length) return;
@@ -387,8 +385,7 @@ window.StateMachineMatchApi = {
             }
             [['red-1', 'red'], ['red-2', 'red2'], ['blue-1', 'blue'], ['blue-2', 'blue2']].forEach(([sid, tid]) => {
                 const seat = cfg.seats[sid];
-                if (seat && seat.control === 'human') primeCatalogRocketStores(sid, tid);
-                else if (seat && seat.control === 'ai' && (seat.loadout === 'fox2-rocket' || seat.loadout === 'strike')) {
+                if (seat && (seat.control === 'human' || seat.control === 'ai')) {
                     primeCatalogRocketStores(sid, tid);
                 }
             });
@@ -417,8 +414,7 @@ window.StateMachineMatchApi = {
             }
             [['red-1', 'red'], ['blue-1', 'blue']].forEach(([sid, tid]) => {
                 const seat = cfg.seats[sid];
-                if (seat && seat.control === 'human') primeCatalogRocketStores(sid, tid);
-                else if (seat && seat.control === 'ai' && (seat.loadout === 'fox2-rocket' || seat.loadout === 'strike')) {
+                if (seat && (seat.control === 'human' || seat.control === 'ai')) {
                     primeCatalogRocketStores(sid, tid);
                 }
             });

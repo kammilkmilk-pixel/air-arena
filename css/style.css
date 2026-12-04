@@ -696,12 +696,6 @@ html.startup-lock body {
     opacity: 1;
 }
 .match-setup-section-seats { margin-bottom: 4px; }
-.match-crew-a2g-hint {
-    margin: 0 0 8px;
-    color: #9ad4dc;
-    font-size: 11px;
-    line-height: 1.45;
-}
 .match-setup-title {
     font-size: 15px; font-weight: bold; letter-spacing: 3px;
     color: #e6e6e6; margin-bottom: 4px; text-align: center;
@@ -908,33 +902,6 @@ html.startup-lock body {
 }
 #match-setup-panel.is-lab-catalog .match-seat-row {
     grid-template-columns: 72px minmax(96px, 1.15fr) 1.2fr;
-}
-.match-a2g-row {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 16px;
-    align-items: center;
-    padding: 6px 8px 4px;
-    margin-top: 2px;
-    font-size: 12px;
-    color: #ddd;
-    background: #181818;
-    border: 1px solid #333;
-    border-radius: 2px;
-}
-.match-a2g-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    user-select: none;
-}
-.match-a2g-toggle input {
-    width: 16px;
-    height: 16px;
-    accent-color: #00bcd4;
-    cursor: pointer;
 }
 .match-pylon-row {
     grid-column: 1 / -1;

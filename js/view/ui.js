@@ -489,7 +489,7 @@ function uiSyncCoopLayoutButtons() {
     }
 }
 
-const UI_CATALOG_UI_BUILD = 'cat4-a2g3';
+const UI_CATALOG_UI_BUILD = 'cat4-pylon1';
 
 function uiCatalogBuildLabel() {
     const panel = document.getElementById('match-setup-panel');
@@ -745,15 +745,6 @@ function uiReadMatchSetupFromDom() {
                 }
                 return 'fox2';
             });
-            const rocketEl = document.getElementById(`match-a2g-rocket-${def.id}`);
-            const bombEl = document.getElementById(`match-a2g-bomb-${def.id}`);
-            if (rocketEl || bombEl) {
-                pyl = uiPylonsWithA2gStores(
-                    pyl,
-                    !!(rocketEl && rocketEl.checked),
-                    !!(bombEl && bombEl.checked)
-                );
-            }
             const loadoutFromDom = (loadoutEl && loadoutEl.value) || prev.loadout || 'standard';
             return {
                 control: parsed.control,
@@ -796,55 +787,31 @@ function uiReadMatchSetupFromDom() {
     return uiMatchSetupState;
 }
 
-/** Whether seat pylons include multi-tube rocket nests (outer stations). */
-function uiSeatA2gRocketMounted(pylons) {
-    if (!Array.isArray(pylons)) return false;
-    return pylons[0] === 'rocket' || pylons[3] === 'rocket';
+function seatPylonsHaveRocket(pylons) {
+    return Array.isArray(pylons) && pylons.some((w) => w === 'rocket');
 }
 
-function uiSeatA2gBombMounted(pylons) {
-    if (!Array.isArray(pylons)) return false;
-    return pylons.some((w) => w === 'bomb');
-}
-
-/** Apply A2G rocket/bomb toggles; middle pylons stay FOX-2 unless already empty. */
-function uiPylonsWithA2gStores(pylons, rocketOn, bombOn) {
-    const base = (typeof sanitizePylonLoadout === 'function')
-        ? sanitizePylonLoadout(pylons)
-        : (Array.isArray(pylons) ? pylons.slice() : ['fox1', 'fox2', 'fox2', 'fox1']);
-    const mid = (i) => (base[i] === 'empty' ? 'empty' : 'fox2');
-    if (rocketOn && bombOn) {
-        return ['bomb', mid(1), mid(2), 'rocket'];
-    }
-    if (rocketOn) {
-        return ['rocket', mid(1), mid(2), 'rocket'];
-    }
-    if (bombOn) {
-        return ['bomb', mid(1), mid(2), base[3] === 'rocket' ? 'fox1' : (base[3] || 'fox1')];
-    }
-    return base.map((w, i) => {
-        if (w !== 'rocket' && w !== 'bomb') return w;
-        if (i === 0 || i === 3) return 'fox1';
-        return 'fox2';
-    });
+function seatPylonsHaveBomb(pylons) {
+    return Array.isArray(pylons) && pylons.some((w) => w === 'bomb');
 }
 
 function uiLoadoutPresetForPylons(pylons, fallback) {
     const base = (typeof fallback === 'string' && fallback) ? fallback : 'standard';
     if (!Array.isArray(pylons) || pylons.length < 4) return base;
-    const rocket = uiSeatA2gRocketMounted(pylons);
-    const bomb = uiSeatA2gBombMounted(pylons);
+    const rocket = seatPylonsHaveRocket(pylons);
+    const bomb = seatPylonsHaveBomb(pylons);
     if (rocket && bomb) return 'strike';
     if (rocket) return 'fox2-rocket';
     if (bomb) return 'strike';
     return base;
 }
 
-function uiSyncA2gLoadoutPreset(seatId, pylons) {
+function uiSyncLoadoutFromPylons(seatId, pylons) {
     const loadoutEl = document.getElementById(`match-loadout-${seatId}`);
     if (!loadoutEl) return;
-    const next = uiLoadoutPresetForPylons(pylons, loadoutEl.value);
-    loadoutEl.value = next;
+    const presetLoadouts = ['gun-priority', 'fox1-priority', 'fox2-priority'];
+    const fallback = presetLoadouts.includes(loadoutEl.value) ? 'standard' : loadoutEl.value;
+    loadoutEl.value = uiLoadoutPresetForPylons(pylons, fallback);
 }
 
 function uiApplyPylonValuesToDom(seatId, pylons) {
@@ -904,24 +871,11 @@ function uiRenderMatchSeatList() {
                 <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonBomb')}</option>
             </select>`;
         }).join('');
-        const a2gRocket = uiSeatA2gRocketMounted(pylons);
-        const a2gBomb = uiSeatA2gBombMounted(pylons);
-        const a2gRow = `<div class="match-a2g-row" role="group" aria-label="${uiT('catalog.a2gGroup')}">
-                <label class="match-a2g-toggle">
-                    <input type="checkbox" id="match-a2g-rocket-${def.id}"${a2gRocket ? ' checked' : ''}${def.live ? '' : ' disabled'}>
-                    <span>${uiT('catalog.a2gRocket')}</span>
-                </label>
-                <label class="match-a2g-toggle">
-                    <input type="checkbox" id="match-a2g-bomb-${def.id}"${a2gBomb ? ' checked' : ''}${def.live ? '' : ' disabled'}>
-                    <span>${uiT('catalog.a2gBomb')}</span>
-                </label>
-            </div>`;
         return `
             <div class="match-seat-row${disabled}${lab ? ' is-lab' : ''}" data-seat="${def.id}"${note}>
                 <div class="match-seat-name ${def.faction}">${def.label}</div>
                 ${pilotSelect}
                 ${controlSelect}
-                ${a2gRow}
                 <select id="match-loadout-${def.id}" aria-label="${def.label} loadout"${def.live ? '' : ' disabled'}>
                     <option value="standard"${seat.loadout === 'standard' ? ' selected' : ''}>${uiT('seat.loadoutStandard')}</option>
                     <option value="fox2-rocket"${seat.loadout === 'fox2-rocket' ? ' selected' : ''}>${uiT('seat.loadoutFox2Rocket')}</option>
@@ -1029,20 +983,7 @@ function uiBindMatchSetupOnce() {
             return;
         }
         if (!e.target.closest('#match-seat-list')) return;
-        if (e.target && (String(e.target.id || '').indexOf('match-a2g-rocket-') === 0
-            || String(e.target.id || '').indexOf('match-a2g-bomb-') === 0)) {
-            const seatId = String(e.target.id).replace(/^match-a2g-(rocket|bomb)-/, '');
-            const rocketEl = document.getElementById(`match-a2g-rocket-${seatId}`);
-            const bombEl = document.getElementById(`match-a2g-bomb-${seatId}`);
-            const prev = uiMatchSetupState.seats[seatId] || {};
-            const pyl = uiPylonsWithA2gStores(
-                prev.pylons,
-                !!(rocketEl && rocketEl.checked),
-                !!(bombEl && bombEl.checked)
-            );
-            uiApplyPylonValuesToDom(seatId, pyl);
-            uiSyncA2gLoadoutPreset(seatId, pyl);
-        } else if (e.target && String(e.target.id || '').indexOf('match-loadout-') === 0) {
+        if (e.target && String(e.target.id || '').indexOf('match-loadout-') === 0) {
             const seatId = String(e.target.id).replace('match-loadout-', '');
             const preset = e.target.value;
             const applyPylons = (types) => {
@@ -1053,15 +994,6 @@ function uiBindMatchSetupOnce() {
             };
             if (typeof pylonsForLoadout === 'function') {
                 applyPylons(pylonsForLoadout(preset));
-            }
-            const presetPyl = (typeof pylonsForLoadout === 'function')
-                ? pylonsForLoadout(preset)
-                : null;
-            if (presetPyl) {
-                const rEl = document.getElementById(`match-a2g-rocket-${seatId}`);
-                const bEl = document.getElementById(`match-a2g-bomb-${seatId}`);
-                if (rEl) rEl.checked = uiSeatA2gRocketMounted(presetPyl);
-                if (bEl) bEl.checked = uiSeatA2gBombMounted(presetPyl);
             } else if (preset === 'standard') {
                 applyPylons(['fox1', 'fox2', 'fox2', 'fox1']);
             } else if (preset === 'fox2-rocket') {
@@ -1088,10 +1020,7 @@ function uiBindMatchSetupOnce() {
                     const el = document.getElementById(`match-pylon-${seatId}-${n}`);
                     return el ? el.value : 'fox2';
                 });
-                const rEl = document.getElementById(`match-a2g-rocket-${seatId}`);
-                const bEl = document.getElementById(`match-a2g-bomb-${seatId}`);
-                if (rEl) rEl.checked = uiSeatA2gRocketMounted(pyl);
-                if (bEl) bEl.checked = uiSeatA2gBombMounted(pyl);
+                uiSyncLoadoutFromPylons(seatId, pyl);
             }
         }
         uiReadMatchSetupFromDom();
@@ -4871,8 +4800,10 @@ function uiToggleWeaponFireQueue(teamId = null) {
                 return p.state === 'armed' && (p.ammo || 0) > 0;
             });
             const allRocketPods = AirArenaRocket.teamRocketPylons(t);
-            const wantsRocketLoadout = t.matchLoadout === 'fox2-rocket' || t.matchLoadout === 'strike';
-            if (rocketPods.length > 0 || (wantsRocketLoadout && allRocketPods.length > 0)) {
+            const wantsRockets = allRocketPods.length > 0
+                || t.matchLoadout === 'fox2-rocket'
+                || t.matchLoadout === 'strike';
+            if (rocketPods.length > 0 || wantsRockets) {
                 if (t.weapon !== 'rocket') GameContext.stateMachine.setWeaponMode(currentTeam, 'rocket');
                 if (rocketPods.length <= 0 && AirArenaRocket.armRocketPylons) {
                     AirArenaRocket.armRocketPylons(t);
