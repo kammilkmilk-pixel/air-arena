@@ -2,8 +2,8 @@
 // launch-sfx-gain-envelope.js — shared gain curve for missile / rocket launch SFX
 // ============================================================================
 window.AirArenaLaunchSfxGainEnvelope = (function () {
-    const FADE_START_SEC = 3;
-    const FADE_END_SEC = 5.5;
+    const FADE_START_SEC = 2;
+    const FADE_END_SEC = 4;
     const ATTACK_SEC = 0.02;
 
     /**

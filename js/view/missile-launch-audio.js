@@ -62,8 +62,8 @@ window.AirArenaMissileLaunchAudio = (function () {
             } else {
                 g.gain.setValueAtTime(0.0001, t0);
                 g.gain.linearRampToValueAtTime(peak, t0 + 0.02);
-                const silentAt = Math.min(5.5, dur);
-                g.gain.setValueAtTime(peak, t0 + Math.min(3, dur));
+                const silentAt = Math.min(4, dur);
+                g.gain.setValueAtTime(peak, t0 + Math.min(2, dur));
                 g.gain.linearRampToValueAtTime(0.0001, t0 + silentAt);
             }
             src.connect(g);
