@@ -1683,12 +1683,15 @@ function renderCombatFrame(currentLog, animProgress) {
         ? CONFIG.getStepsPerTurn()
         : ((CONFIG && CONFIG.rules && Number(CONFIG.rules.stepsPerTurn)) || 100);
     let trackIdx = Math.min(stepsPerTurn, Math.floor(animProgress * stepsPerTurn));
+    const combatSfxMute = window.AirArenaCombatAudio
+        && typeof window.AirArenaCombatAudio.engagementOver === 'function'
+        && window.AirArenaCombatAudio.engagementOver();
 
-    if (typeof window !== 'undefined' && window.AirArenaWeaponHitExplosionAudio
+    if (!combatSfxMute && typeof window !== 'undefined' && window.AirArenaWeaponHitExplosionAudio
         && typeof window.AirArenaWeaponHitExplosionAudio.syncFrame === 'function') {
         window.AirArenaWeaponHitExplosionAudio.syncFrame(battleLog, turnIdx, trackIdx);
     }
-    if (typeof window !== 'undefined' && window.AirArenaWeaponLaunchAudioSync
+    if (!combatSfxMute && typeof window !== 'undefined' && window.AirArenaWeaponLaunchAudioSync
         && typeof window.AirArenaWeaponLaunchAudioSync.syncFrame === 'function') {
         window.AirArenaWeaponLaunchAudioSync.syncFrame(battleLog, turnIdx, trackIdx);
     }
@@ -1779,11 +1782,11 @@ function renderCombatFrame(currentLog, animProgress) {
     vfxToRender.forEach(({ trigger, ageFrames }) => {
         if (ageFrames < 0) return;
 
-        if (window.AirArenaGroundBombExplosionAudio
+        if (!combatSfxMute && window.AirArenaGroundBombExplosionAudio
             && typeof AirArenaGroundBombExplosionAudio.onVfxTrigger === 'function') {
             AirArenaGroundBombExplosionAudio.onVfxTrigger(trigger, ageFrames);
         }
-        if (window.AirArenaDistantExplosionAudio
+        if (!combatSfxMute && window.AirArenaDistantExplosionAudio
             && typeof AirArenaDistantExplosionAudio.onVfxTrigger === 'function') {
             AirArenaDistantExplosionAudio.onVfxTrigger(trigger, ageFrames);
         }
@@ -2140,7 +2143,8 @@ function renderCombatFrame(currentLog, animProgress) {
     if (typeof window !== 'undefined' && window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.renderCombatAutocannon === 'function') {
         window.AirArenaAutocannonVfx.renderCombatAutocannon(battleLog, turnIdx, animProgress, frameIds);
     }
-    if (typeof window !== 'undefined' && window.AirArenaMinigunAudio && typeof window.AirArenaMinigunAudio.updateCombat === 'function') {
+    if (!combatSfxMute && typeof window !== 'undefined' && window.AirArenaMinigunAudio
+        && typeof window.AirArenaMinigunAudio.updateCombat === 'function') {
         window.AirArenaMinigunAudio.updateCombat(battleLog, turnIdx, animProgress, frameIds);
     }
 

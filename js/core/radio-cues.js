@@ -185,10 +185,16 @@
         return !!(block && block.wasChaffArmed);
     }
 
+    const MULTI_STEP_LAUNCH_EVENTS = { fire_msl: 1, fire_fox1: 1, fire_rocket: 1 };
+
     function pushCue(cues, seen, cue) {
         if (!cue || EVENTS.indexOf(cue.event) < 0) return;
-        const key = `${cue.speakerSeatId}|${cue.event}`;
-        if (seen[key] != null && seen[key] <= cue.step) return;
+        const key = MULTI_STEP_LAUNCH_EVENTS[cue.event]
+            ? `${cue.speakerSeatId}|${cue.event}|${Math.max(0, Number(cue.step) || 0)}`
+            : `${cue.speakerSeatId}|${cue.event}`;
+        if (!MULTI_STEP_LAUNCH_EVENTS[cue.event]
+            && seen[key] != null && seen[key] <= cue.step) return;
+        if (MULTI_STEP_LAUNCH_EVENTS[cue.event] && seen[key]) return;
         const next = {
             step: Math.max(0, Number(cue.step) || 0),
             speakerSeatId: String(cue.speakerSeatId),
@@ -196,11 +202,11 @@
             event: cue.event,
             textKey: `radio.${cue.event}`
         };
-        if (seen[key] != null) {
+        if (!MULTI_STEP_LAUNCH_EVENTS[cue.event] && seen[key] != null) {
             const idx = cues.findIndex((c) => c.speakerSeatId === next.speakerSeatId && c.event === next.event);
             if (idx >= 0) cues.splice(idx, 1);
         }
-        seen[key] = next.step;
+        seen[key] = MULTI_STEP_LAUNCH_EVENTS[cue.event] ? 1 : next.step;
         cues.push(next);
     }
 

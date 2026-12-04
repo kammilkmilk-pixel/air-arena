@@ -13,4 +13,5 @@ assert.ok(!/function playLaunchSfx/.test(hud), 'launch SFX removed from radio ba
 assert.ok(/WeaponLaunchAudioSync\.syncFrame/.test(render), 'render syncs launch SFX to combat frame');
 assert.ok(/radioCues/.test(sync) && /AirArenaMissileLaunchAudio/.test(sync), 'launch sync uses per-turn radio cues');
 assert.ok(/AirArenaRocketLaunchAudio/.test(sync), 'rocket launch in sync module');
+assert.ok(/ti > st \+ 1/.test(sync), 'launch sync allows one-frame combat step slack');
 console.log('launch-sfx-radio-smoke: PASS');

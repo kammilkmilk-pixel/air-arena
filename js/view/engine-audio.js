@@ -123,6 +123,10 @@ window.AirArenaEngineAudio = (function () {
             if (lastActive) stop();
             return;
         }
+        if (GC.state && GC.state.phase === 'game_over') {
+            if (lastActive) stop();
+            return;
+        }
 
         const activeId = (GC.getActiveTeamId && GC.getActiveTeamId()) || 'red';
         const team = teams[activeId];

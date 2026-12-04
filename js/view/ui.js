@@ -4858,6 +4858,9 @@ function uiOnEnginePhaseChanged(e) {
         case 'game_over':
             uiClearAutoAIBattleTimer();
             uiHideComputingOverlay();
+            if (window.AirArenaCombatAudio && typeof window.AirArenaCombatAudio.stopAll === 'function') {
+                window.AirArenaCombatAudio.stopAll();
+            }
             if (window.AirArenaRadioHud && AirArenaRadioHud.hide) AirArenaRadioHud.hide();
             if (window.AirArenaMultiView && typeof window.AirArenaMultiView.collapseForHumanPlanning === 'function') {
                 window.AirArenaMultiView.collapseForHumanPlanning();

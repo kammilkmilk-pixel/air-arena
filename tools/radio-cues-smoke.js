@@ -67,7 +67,24 @@ assert(events.indexOf('red3:chaff_away') >= 0, 'expected chaff away');
 assert(events.indexOf('red3:flare_away') >= 0, 'expected flare away');
 assert(events.indexOf('blue:kill') >= 0, 'expected kill from blue');
 assert(events.indexOf('red:wingman_down') >= 0, 'expected wingman_down from living red');
-assert(RadioCues.EVENTS.length === 11, 'frozen event set size');
+const salvoTeam = {
+    red: {
+        id: 'red',
+        matchActive: true,
+        callsign: 'SAL',
+        chain: [{ fire: 'rocket' }],
+        activeRockets: [{ launchStep: 0 }, { launchStep: 12 }]
+    }
+};
+const salvoCues = RadioCues.buildFromTurn({}, { teams: salvoTeam, activeIds: ['red'] });
+const rocketSteps = salvoCues
+    .filter((c) => c.speakerSeatId === 'red' && c.event === 'fire_rocket')
+    .map((c) => c.step)
+    .sort((a, b) => a - b);
+assert(rocketSteps.length >= 2 && rocketSteps[0] === 0 && rocketSteps[1] === 12,
+    'staggered rocket launches keep one radio cue per step');
+
+assert(RadioCues.EVENTS.length === 12, 'frozen event set size');
 assert(RadioCues.formatCue({ event: 'illuminate', callsign: 'FOX' }) === 'FOX, Radar lock.', 'radar lock line');
 assert(RadioCues.formatCue({ event: 'fire_fox1', callsign: 'FOX' }) === 'FOX, Fox 1.', 'fox 1 line');
 assert(RadioCues.formatCue({ event: 'break_right', callsign: 'HAWK' }) === 'HAWK, Break right.', 'break right line');

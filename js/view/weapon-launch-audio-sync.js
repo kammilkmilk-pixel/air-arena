@@ -18,8 +18,8 @@ window.AirArenaWeaponLaunchAudioSync = (function () {
             const c = cues[i];
             if (!c || !LAUNCH_EVENTS[c.event]) continue;
             const st = Number(c.step) || 0;
-            if (st !== ti) continue;
-            const key = `${turnIdx}|${st}|${c.speakerSeatId}|${c.event}|${i}`;
+            if (ti < st || ti > st + 1) continue;
+            const key = `${turnIdx}|${st}|${c.speakerSeatId}|${c.event}`;
             if (played[key]) continue;
             played[key] = 1;
 
