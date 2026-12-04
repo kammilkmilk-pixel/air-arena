@@ -118,31 +118,12 @@ window.AirArenaRadioHud = (function () {
         return (team && team.pilotId) || 'rei';
     }
 
-    /** Weapon launch clips play even when 電台語音 is off (matches fire_rocket behavior). */
-    function playLaunchSfx(cue) {
-        if (!cue || !cue.event) return;
-        if (cue.event === 'fire_rocket') {
-            if (window.AirArenaRocketLaunchAudio && AirArenaRocketLaunchAudio.play) {
-                AirArenaRocketLaunchAudio.play();
-            }
-            return;
-        }
-        if (cue.event === 'fire_msl' || cue.event === 'fire_fox1') {
-            if (window.AirArenaMissileLaunchAudio && AirArenaMissileLaunchAudio.play) {
-                AirArenaMissileLaunchAudio.play();
-            } else if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
-                AirArenaAudio.beepSfx('missile');
-            }
-        }
-    }
-
     function fireVoice(cue) {
         if (!cue) return;
         const key = cueKey(cue);
         if (spokenKeys[key]) return;
         spokenKeys[key] = 1;
 
-        playLaunchSfx(cue);
         if (cue.event === 'fire_rocket') return;
 
         const text = formatLine(cue);

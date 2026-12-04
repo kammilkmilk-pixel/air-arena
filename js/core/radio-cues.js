@@ -115,6 +115,20 @@
         return { launch, type: type || 'fox2' };
     }
 
+    /** Each pending missile's launch combat frame (for radio + playback). */
+    function missileLaunchSteps(team) {
+        const out = [];
+        const list = (team && team.activeMissiles) || [];
+        list.forEach((m) => {
+            if (!m || m.exploded) return;
+            const ls = Number(m.launchStep);
+            if (!Number.isFinite(ls) || ls < 0) return;
+            out.push({ step: ls, type: m.missileType || 'fox2' });
+        });
+        out.sort((a, b) => a.step - b.step || String(a.type).localeCompare(String(b.type)));
+        return out;
+    }
+
     /** Launch combat frames for rockets fired this turn (salvo spacing). */
     function rocketLaunchSteps(team) {
         const steps = [];
@@ -221,12 +235,25 @@
                 pushCue(cues, seen, { step: 0, speakerSeatId: id, callsign: cs, event: 'fire_gun' });
             }
             if (fire === 'missile') {
-                pushCue(cues, seen, {
-                    step: launchInfo.launch,
-                    speakerSeatId: id,
-                    callsign: cs,
-                    event: fox1Shot ? 'fire_fox1' : 'fire_msl'
-                });
+                const mslSteps = missileLaunchSteps(t);
+                if (mslSteps.length) {
+                    mslSteps.forEach((shot) => {
+                        const fox1 = shot.type === 'fox1';
+                        pushCue(cues, seen, {
+                            step: shot.step,
+                            speakerSeatId: id,
+                            callsign: cs,
+                            event: fox1 ? 'fire_fox1' : 'fire_msl'
+                        });
+                    });
+                } else {
+                    pushCue(cues, seen, {
+                        step: launchInfo.launch,
+                        speakerSeatId: id,
+                        callsign: cs,
+                        event: fox1Shot ? 'fire_fox1' : 'fire_msl'
+                    });
+                }
             }
             if (fire === 'rocket') {
                 rocketLaunchSteps(t).forEach((step) => {
