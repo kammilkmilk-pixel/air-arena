@@ -39,8 +39,21 @@ window.AirArenaMinigunAudio = (function () {
         return loadPromise;
     }
 
-    function stop() {
+    function stop(ctx) {
         looping = false;
+        if (source && gainNode && ctx && gainNode.gain.setTargetAtTime) {
+            const now = ctx.currentTime;
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
+            gainNode.gain.setTargetAtTime(0.0001, now, 0.045);
+            const src = source;
+            source = null;
+            window.setTimeout(() => {
+                try { src.onended = null; src.stop(); } catch (e) { /* ignore */ }
+                try { src.disconnect(); } catch (e2) { /* ignore */ }
+            }, 90);
+            return;
+        }
         if (source) {
             try { source.onended = null; source.stop(); } catch (e) { /* ignore */ }
             try { source.disconnect(); } catch (e2) { /* ignore */ }
@@ -75,11 +88,20 @@ window.AirArenaMinigunAudio = (function () {
         g.gain.setTargetAtTime(target, ctx.currentTime, 0.04);
     }
 
+    function gunBurstEnd() {
+        const B = (typeof AirArenaGunBallistics !== 'undefined') ? AirArenaGunBallistics : null;
+        const n = B ? B.vfxConfig().roundsPerTurn : 33;
+        return B ? B.burstAnimEnd(n) : 0.99;
+    }
+
     function gunFiringThisFrame(battleLogRef, turnIdx, animProgress, activeIds) {
-        if (!Array.isArray(battleLogRef) || turnIdx < 0 || animProgress >= 0.985) return false;
+        if (!Array.isArray(battleLogRef) || turnIdx < 0) return false;
+        const ap = Number(animProgress) || 0;
+        const burstEnd = gunBurstEnd();
+        if (ap < 0 || ap > burstEnd) return false;
         const stepsPerTurn = (typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.stepsPerTurn)
             ? Number(CONFIG.rules.stepsPerTurn) : 100;
-        const trackIdx = Math.min(stepsPerTurn, Math.floor(animProgress * stepsPerTurn));
+        const trackIdx = Math.min(stepsPerTurn, Math.floor(ap * stepsPerTurn));
         const ids = Array.isArray(activeIds) ? activeIds : ['red', 'red2', 'blue', 'blue2'];
         const curLog = battleLogRef[turnIdx];
         if (!curLog) return false;
@@ -96,7 +118,7 @@ window.AirArenaMinigunAudio = (function () {
             if (entry.chain[0].fire !== 'gun') continue;
             if (!entry.pts || entry.pts.length < 2) continue;
             if (!team.wrapper || !team.wrapper.visible) continue;
-            if (animProgress < 0.985) return true;
+            return true;
         }
         return false;
     }
@@ -113,7 +135,7 @@ window.AirArenaMinigunAudio = (function () {
 
         const want = gunFiringThisFrame(battleLogRef, turnIdx, animProgress, activeIds);
         if (!want) {
-            if (looping) stop();
+            if (looping) stop(ctx);
             return;
         }
         looping = true;
@@ -121,7 +143,7 @@ window.AirArenaMinigunAudio = (function () {
         const run = () => {
             if (!looping) return;
             if (!gunFiringThisFrame(battleLogRef, turnIdx, animProgress, activeIds)) {
-                stop();
+                stop(ctx);
                 return;
             }
             if (!source) startLoop(ctx);
@@ -132,10 +154,10 @@ window.AirArenaMinigunAudio = (function () {
         };
 
         if (ctx.state === 'suspended' && ctx.resume) {
-            ctx.resume().then(() => loadBuffer(ctx).then(run).catch(() => stop())).catch(() => {});
+            ctx.resume().then(() => loadBuffer(ctx).then(run).catch(() => stop(ctx))).catch(() => {});
             return;
         }
-        loadBuffer(ctx).then(run).catch(() => stop());
+        loadBuffer(ctx).then(run).catch(() => stop(ctx));
     }
 
     return { updateCombat, stop };

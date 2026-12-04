@@ -230,6 +230,15 @@
         return (b / (n - 1)) * 0.96;
     }
 
+    /** End of gun burst in turn animProgress (last round + one shot interval for muzzle tail). */
+    function burstAnimEnd(roundsPerTurn) {
+        const n = Math.max(1, roundsPerTurn || 33);
+        if (n <= 1) return 0.06;
+        const last = roundSpawnTime(n - 1, n);
+        const interval = roundSpawnTime(1, n) - roundSpawnTime(0, n);
+        return Math.min(0.995, last + interval * 1.2);
+    }
+
     /**
      * World position of round `b` at turn-time `tNow` — same muzzle, spread, and
      * parabola as autocannon-vfx tracers. Returns elapsed dt, or null if not in flight.
@@ -304,6 +313,7 @@
         computeBulletVelocity,
         roundSpread,
         roundSpawnTime,
+        burstAnimEnd,
         evalRoundPoint,
         evalBallisticPoint,
         evalBallisticVel,

@@ -53,7 +53,14 @@ window.AirArenaMissileLaunchAudio = (function () {
             const src = ctx.createBufferSource();
             const g = ctx.createGain();
             src.buffer = buf;
-            g.gain.value = gainMul * masterSfxScale();
+            const peak = gainMul * masterSfxScale();
+            const dur = Math.max(0.05, Number(buf.duration) || 0.5);
+            const fadeOut = Math.min(0.18, Math.max(0.06, dur * 0.22));
+            const t0 = ctx.currentTime;
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.linearRampToValueAtTime(peak, t0 + 0.02);
+            g.gain.setValueAtTime(peak, t0 + Math.max(0.02, dur - fadeOut));
+            g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
             src.connect(g);
             g.connect(bus);
             src.start(0);
