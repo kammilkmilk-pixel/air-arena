@@ -24,5 +24,7 @@ assert.ok(/const soft = isFallingWreck[\s\S]*step % 2 === 0 && deadPos\.y > minH
     'soft wreck uses dense in-air trail from PR #43 era');
 assert.ok(!/step % 4 === 0[\s\S]*scale: 1\.1, opacity: 0\.4/.test(resSrc), 'no chaff-like light puff trail');
 assert.ok(!/pushWreckTrailBlackSmoke/.test(resSrc), 'no black-puff stand-in helper');
+assert.ok(/is1v1SkirmishMatch/.test(turnSrc) && /wreckPending && !is1v1SkirmishMatch\(\)/.test(turnSrc),
+    '1v1 skips wreck-fall filler turns before game_over');
 
 console.log('wreck-fall-smoke: PASS');

@@ -15,6 +15,23 @@ function clearWreckFallAutoTimer() {
     }
 }
 
+/** True for classic 1v1 (red vs blue only) — skip wreck-fall filler turns before game_over. */
+function is1v1SkirmishMatch() {
+    if (typeof GameContext === 'undefined' || typeof GameContext.getMatchConfig !== 'function') return false;
+    const cfg = GameContext.getMatchConfig();
+    if (!cfg || cfg.mode !== '1v1') return false;
+    const active = combatActiveIds();
+    if (active.length !== 2) return false;
+    let hasRed = false;
+    let hasBlue = false;
+    for (let i = 0; i < active.length; i++) {
+        const f = combatFactionOf(active[i]);
+        if (f === 'red') hasRed = true;
+        if (f === 'blue') hasBlue = true;
+    }
+    return hasRed && hasBlue;
+}
+
 function scheduleWreckFallTurn(delayMs = 450) {
     clearWreckFallAutoTimer();
     if (typeof window.uiClearAutoAIBattleTimer === 'function') {
@@ -543,8 +560,9 @@ function finishTurnSimultaneously() {
         if (!redElim && blueElim) winner = "RED TEAM 勝利";
         if (redElim && blueElim) winner = "DRAW (雙方同歸於盡)";
 
-        if (wreckPending) {
+        if (wreckPending && !is1v1SkirmishMatch()) {
             // Delay game-over until soft wrecks finish their fall + debris burst.
+            // 1v1 declares victory as soon as the last foe is eliminated (falling wreck OK).
             // Single auto-path only — do not also schedule the both-AI planner.
             GameContext.stateMachine.advanceTurn();
             if (typeof window.uiForceHumanControlView === 'function') {
