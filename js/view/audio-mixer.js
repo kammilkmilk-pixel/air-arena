@@ -360,10 +360,21 @@ window.AirArenaAudio = (function () {
         window.addEventListener('keydown', go, { once: true, capture: true });
     }
 
+    function getContext() {
+        return ensure();
+    }
+
+    function getSfxGain() {
+        ensure();
+        return sfxGain;
+    }
+
     if (typeof window !== 'undefined') bindUnlockOnce();
 
     return {
         unlock,
+        getContext,
+        getSfxGain,
         setVolume,
         stopVoice,
         speakTts,

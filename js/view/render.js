@@ -2122,6 +2122,9 @@ function renderCombatFrame(currentLog, animProgress) {
     if (typeof window !== 'undefined' && window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.renderCombatAutocannon === 'function') {
         window.AirArenaAutocannonVfx.renderCombatAutocannon(battleLog, turnIdx, animProgress, frameIds);
     }
+    if (typeof window !== 'undefined' && window.AirArenaMinigunAudio && typeof window.AirArenaMinigunAudio.updateCombat === 'function') {
+        window.AirArenaMinigunAudio.updateCombat(battleLog, turnIdx, animProgress, frameIds);
+    }
 
     if (typeof AirArenaBomb !== 'undefined' && typeof AirArenaBomb.applyBombVisuals === 'function') {
         AirArenaBomb.applyBombVisuals(trackIdx, currentLog);
