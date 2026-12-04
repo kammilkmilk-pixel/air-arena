@@ -1,6 +1,18 @@
 // ============================================================================
 // state-machine-match.js - Match Setup / seat activation API mixin
 // ============================================================================
+
+function matchLoadoutFromPylonStores(pylons, fallback) {
+    const base = (typeof fallback === 'string' && fallback) ? fallback : 'standard';
+    if (!Array.isArray(pylons) || pylons.length < 4) return base;
+    const rocket = pylons[0] === 'rocket' || pylons[3] === 'rocket';
+    const bomb = pylons.some((w) => w === 'bomb');
+    if (rocket && bomb) return 'strike';
+    if (rocket) return 'fox2-rocket';
+    if (bomb) return 'strike';
+    return base;
+}
+
 window.StateMachineMatchApi = {
     /**
      * Place teams by altitude + red/blue centerline separation (Z).
@@ -310,6 +322,9 @@ window.StateMachineMatchApi = {
                         : ['fox1', 'fox2', 'fox2', 'fox1'];
                 }
             }
+            if (seat.loadout !== 'gun-priority' && seat.loadout !== 'fox1-priority' && seat.loadout !== 'fox2-priority') {
+                seat.loadout = matchLoadoutFromPylonStores(pylons, seat.loadout);
+            }
             t.pendingPylonLoadout = (typeof sanitizePylonLoadout === 'function')
                 ? sanitizePylonLoadout(pylons)
                 : (Array.isArray(pylons) ? pylons.slice(0, 4) : ['fox1', 'fox2', 'fox2', 'fox1']);
@@ -349,12 +364,34 @@ window.StateMachineMatchApi = {
         applySeat('red-1', 'red');
         applySeat('blue-1', 'blue');
 
+        const primeCatalogRocketStores = (seatId, teamId) => {
+            const seat = cfg.seats[seatId];
+            const t = this.getTeamOrNull(teamId);
+            if (!seat || !t || t.matchActive === false || !t.pylons) return;
+            const loadout = seat.loadout || t.matchLoadout || 'standard';
+            if (loadout !== 'fox2-rocket' && loadout !== 'strike') return;
+            if (typeof AirArenaRocket === 'undefined' || !AirArenaRocket.teamRocketPylons) return;
+            const pods = AirArenaRocket.teamRocketPylons(t);
+            if (!pods.length) return;
+            this.forceWeaponMode(teamId, 'rocket');
+            if (typeof AirArenaRocket.armRocketPylons === 'function') {
+                AirArenaRocket.armRocketPylons(t);
+            }
+        };
+
         if (is2v2) {
             applySeat('red-2', 'red2');
             applySeat('blue-2', 'blue2');
             if (typeof tryAttachAllPylons === 'function') {
                 try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
             }
+            [['red-1', 'red'], ['red-2', 'red2'], ['blue-1', 'blue'], ['blue-2', 'blue2']].forEach(([sid, tid]) => {
+                const seat = cfg.seats[sid];
+                if (seat && seat.control === 'human') primeCatalogRocketStores(sid, tid);
+                else if (seat && seat.control === 'ai' && (seat.loadout === 'fox2-rocket' || seat.loadout === 'strike')) {
+                    primeCatalogRocketStores(sid, tid);
+                }
+            });
             if (faceOnEnable) {
                 ['red', 'red2', 'blue', 'blue2'].forEach((id) => {
                     const t = this.getTeamOrNull(id);
@@ -378,6 +415,13 @@ window.StateMachineMatchApi = {
             if (typeof tryAttachAllPylons === 'function') {
                 try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
             }
+            [['red-1', 'red'], ['blue-1', 'blue']].forEach(([sid, tid]) => {
+                const seat = cfg.seats[sid];
+                if (seat && seat.control === 'human') primeCatalogRocketStores(sid, tid);
+                else if (seat && seat.control === 'ai' && (seat.loadout === 'fox2-rocket' || seat.loadout === 'strike')) {
+                    primeCatalogRocketStores(sid, tid);
+                }
+            });
         }
 
         GameContext.state.matchReady = true;

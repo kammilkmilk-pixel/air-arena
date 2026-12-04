@@ -38,8 +38,8 @@ function testMarkup() {
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/js\/core\/locale\.js\?v=cat4-a2g2/.test(html), 'locale cache-bust cat4-a2g2');
-    assert.ok(/js\/view\/ui\.js\?v=cat4-a2g2/.test(html), 'ui cache-bust cat4-a2g2');
-    assert.ok(/data-catalog-build="cat4-a2g2"/.test(html), 'catalog build marker');
+    assert.ok(/js\/view\/ui\.js\?v=cat4-a2g3/.test(html), 'ui cache-bust cat4-a2g3');
+    assert.ok(/data-catalog-build="cat4-a2g3"/.test(html), 'catalog build marker');
     assert.ok(/id="match-crew-a2g-hint"/.test(html), 'crew A2G hint');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes2/.test(html), 'challenges cache-bust modes2');
 }
@@ -145,10 +145,10 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=cat4-a2g2/.test(html.body), 'live ui cache-bust cat4-a2g2');
-    assert.ok(/data-catalog-build="cat4-a2g2"/.test(html.body), 'live catalog build marker');
+    assert.ok(/js\/view\/ui\.js\?v=cat4-a2g3/.test(html.body), 'live ui cache-bust cat4-a2g3');
+    assert.ok(/data-catalog-build="cat4-a2g3"/.test(html.body), 'live catalog build marker');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=cat4-a2g2');
+    const ui = await httpGet(base + '/js/view/ui.js?v=cat4-a2g3');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
     assert.ok(/match-a2g-rocket-/.test(ui.body), 'live ui has A2G rocket toggles');
