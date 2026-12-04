@@ -15,7 +15,7 @@ assert.ok(/radioCues/.test(sync) && /AirArenaMissileLaunchAudio/.test(sync), 'la
 assert.ok(/AirArenaRocketLaunchAudio/.test(sync), 'rocket launch in sync module');
 assert.ok(/AirArenaFlareDispenseAudio/.test(sync) && /flare_away/.test(sync), 'flare dispense in sync module');
 assert.ok(/AirArenaChaffDispenseAudio/.test(sync) && /chaff_away/.test(sync), 'chaff dispense in sync module');
-assert.ok(/ti > sfxStep \+ 1/.test(sync), 'launch sync allows one-frame combat step slack');
+assert.ok(/ti > st \+ 1/.test(sync), 'launch sync allows one-frame combat step slack');
 assert.ok(/CHAFF_DISPENSE_LEAD_SEC = 1\.4/.test(sync) && /armChaffDispenseForTurn/.test(sync),
     'chaff dispense uses wall-clock lead before cloud step');
 console.log('launch-sfx-radio-smoke: PASS');
