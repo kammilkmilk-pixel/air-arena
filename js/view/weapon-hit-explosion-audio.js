@@ -8,6 +8,8 @@
 window.AirArenaWeaponHitExplosionAudio = (function () {
     const SELF_HIT_URL = 'assets/audio/weapon-hit-explosion.wav?v=hit1';
     const ENEMY_HIT_URL = 'assets/audio/enemy-aircraft-hit.wav?v=hit1';
+    const SELF_HIT_GAIN = 0.58;
+    const ENEMY_HIT_GAIN = 1.05;
     const SELF_HIT_LEAD_SEC = 0.3;
     const ASSUMED_FPS = 60;
 
@@ -144,13 +146,13 @@ window.AirArenaWeaponHitExplosionAudio = (function () {
         if (isSelfAircraftHit(t, camId)
             && age <= -lead && age > -lead - 2 && !playedSelfEarly[key]) {
             playedSelfEarly[key] = 1;
-            playBuffer(ctx, bus, 'self', SELF_HIT_URL, 0.58);
+            playBuffer(ctx, bus, 'self', SELF_HIT_URL, SELF_HIT_GAIN);
         }
 
         if (isEnemyAircraftHit(t, camId)
             && age >= 0 && age <= 1 && !playedEnemyImpact[key]) {
             playedEnemyImpact[key] = 1;
-            playBuffer(ctx, bus, 'enemy', ENEMY_HIT_URL, 0.62);
+            playBuffer(ctx, bus, 'enemy', ENEMY_HIT_URL, ENEMY_HIT_GAIN);
         }
     }
 
