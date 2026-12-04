@@ -37,3 +37,14 @@ enemy-aircraft-hit.wav
   Freesound sound 881127 — "explreal_air-explosion-medium-distance-03_kvv-audio_free" by kvv_audio
   https://freesound.org/people/kvv_audio/sounds/881127/
   (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+flare-dispense.wav
+  Freesound sound 387166 — "machine_gun" by rdaly95
+  https://freesound.org/people/rdaly95/sounds/387166/
+  (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+chaff-dispense.wav
+  Freesound sound 404434 — "bottle_rocket_3" by duesenbert
+  https://freesound.org/people/duesenbert/sounds/404434/
+  Playback uses seconds 5–9 of the source file only.
+  (Uploaded copy did not include license text; see the Freesound page for terms.)

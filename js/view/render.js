@@ -2892,6 +2892,14 @@ function warmupCombatVfxAndShaders() {
             && typeof window.AirArenaRocketLaunchAudio.warmup === 'function') {
             window.AirArenaRocketLaunchAudio.warmup();
         }
+        if (window.AirArenaFlareDispenseAudio
+            && typeof window.AirArenaFlareDispenseAudio.warmup === 'function') {
+            window.AirArenaFlareDispenseAudio.warmup();
+        }
+        if (window.AirArenaChaffDispenseAudio
+            && typeof window.AirArenaChaffDispenseAudio.warmup === 'function') {
+            window.AirArenaChaffDispenseAudio.warmup();
+        }
     } catch (e) {
         if (CONFIG && CONFIG.debug) console.warn('[Warmup] VFX pool warmup error:', e);
     }

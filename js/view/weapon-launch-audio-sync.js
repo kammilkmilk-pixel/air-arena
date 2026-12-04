@@ -4,7 +4,13 @@
 window.AirArenaWeaponLaunchAudioSync = (function () {
     const played = Object.create(null);
 
-    const LAUNCH_EVENTS = { fire_msl: 1, fire_fox1: 1, fire_rocket: 1 };
+    const LAUNCH_EVENTS = {
+        fire_msl: 1,
+        fire_fox1: 1,
+        fire_rocket: 1,
+        flare_away: 1,
+        chaff_away: 1
+    };
 
     function syncFrame(battleLogRef, turnIdx, trackIdx) {
         if (!Array.isArray(battleLogRef) || turnIdx < 0) return;
@@ -26,6 +32,18 @@ window.AirArenaWeaponLaunchAudioSync = (function () {
             if (c.event === 'fire_rocket') {
                 if (window.AirArenaRocketLaunchAudio && window.AirArenaRocketLaunchAudio.play) {
                     window.AirArenaRocketLaunchAudio.play();
+                }
+                continue;
+            }
+            if (c.event === 'flare_away') {
+                if (window.AirArenaFlareDispenseAudio && window.AirArenaFlareDispenseAudio.play) {
+                    window.AirArenaFlareDispenseAudio.play();
+                }
+                continue;
+            }
+            if (c.event === 'chaff_away') {
+                if (window.AirArenaChaffDispenseAudio && window.AirArenaChaffDispenseAudio.play) {
+                    window.AirArenaChaffDispenseAudio.play();
                 }
                 continue;
             }
