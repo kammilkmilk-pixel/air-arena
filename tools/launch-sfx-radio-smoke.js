@@ -11,6 +11,6 @@ const render = fs.readFileSync(path.join(__dirname, '..', 'js/view/render.js'), 
 
 assert.ok(!/function playLaunchSfx/.test(hud), 'launch SFX removed from radio batch');
 assert.ok(/WeaponLaunchAudioSync\.syncFrame/.test(render), 'render syncs launch SFX to combat frame');
-assert.ok(/firstTrackStep/.test(sync) && /AirArenaMissileLaunchAudio/.test(sync), 'launch sync reads tracks');
+assert.ok(/radioCues/.test(sync) && /AirArenaMissileLaunchAudio/.test(sync), 'launch sync uses per-turn radio cues');
 assert.ok(/AirArenaRocketLaunchAudio/.test(sync), 'rocket launch in sync module');
 console.log('launch-sfx-radio-smoke: PASS');

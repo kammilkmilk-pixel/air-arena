@@ -9,7 +9,8 @@ window.AirArenaMinigunAudio = (function () {
     let loadPromise = null;
     let source = null;
     let gainNode = null;
-    let looping = false;
+    let armed = false;
+    let lastGainTarget = -1;
 
     function masterSfxScale() {
         const audio = window.AirArenaAudio;
@@ -39,27 +40,36 @@ window.AirArenaMinigunAudio = (function () {
         return loadPromise;
     }
 
-    function stop(ctx) {
-        looping = false;
-        if (source && gainNode && ctx && gainNode.gain.setTargetAtTime) {
-            const now = ctx.currentTime;
-            gainNode.gain.cancelScheduledValues(now);
-            gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now);
-            gainNode.gain.setTargetAtTime(0.0001, now, 0.045);
-            const src = source;
-            source = null;
-            window.setTimeout(() => {
-                try { src.onended = null; src.stop(); } catch (e) { /* ignore */ }
-                try { src.disconnect(); } catch (e2) { /* ignore */ }
-            }, 90);
-            return;
-        }
+    function stopSourceNow() {
         if (source) {
-            try { source.onended = null; source.stop(); } catch (e) { /* ignore */ }
+            try { source.onended = null; source.stop(0); } catch (e) { /* ignore */ }
             try { source.disconnect(); } catch (e2) { /* ignore */ }
             source = null;
         }
+        armed = false;
+        lastGainTarget = -1;
         if (gainNode) gainNode.gain.value = 0.0001;
+    }
+
+    function stop(ctx) {
+        if (gainNode && ctx && gainNode.gain.cancelScheduledValues) {
+            const now = ctx.currentTime;
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+            gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.04);
+            if (source) {
+                const src = source;
+                source = null;
+                armed = false;
+                lastGainTarget = -1;
+                window.setTimeout(() => {
+                    try { src.onended = null; src.stop(); } catch (e) { /* ignore */ }
+                    try { src.disconnect(); } catch (e2) { /* ignore */ }
+                }, 50);
+            }
+            return;
+        }
+        stopSourceNow();
     }
 
     function ensureGain(ctx) {
@@ -82,10 +92,19 @@ window.AirArenaMinigunAudio = (function () {
         source.buffer = buffer;
         source.loop = true;
         source.connect(g);
-        source.onended = () => { source = null; };
-        source.start(0);
+        const srcRef = source;
+        source.onended = () => {
+            if (source === srcRef) source = null;
+            armed = false;
+        };
         const target = 0.38 * masterSfxScale();
-        g.gain.setTargetAtTime(target, ctx.currentTime, 0.04);
+        const now = ctx.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(target, now + 0.03);
+        source.start(0);
+        armed = true;
+        lastGainTarget = target;
     }
 
     function gunBurstEnd() {
@@ -127,7 +146,7 @@ window.AirArenaMinigunAudio = (function () {
     function updateCombat(battleLogRef, turnIdx, animProgress, activeIds) {
         const audio = window.AirArenaAudio;
         if (!audio || typeof audio.unlock !== 'function') {
-            stop();
+            stopSourceNow();
             return;
         }
         const ctx = audio.unlock();
@@ -135,29 +154,30 @@ window.AirArenaMinigunAudio = (function () {
 
         const want = gunFiringThisFrame(battleLogRef, turnIdx, animProgress, activeIds);
         if (!want) {
-            if (looping) stop(ctx);
+            if (armed || source) stop(ctx);
             return;
         }
-        looping = true;
 
-        const run = () => {
-            if (!looping) return;
-            if (!gunFiringThisFrame(battleLogRef, turnIdx, animProgress, activeIds)) {
-                stop(ctx);
-                return;
+        if (armed && source) {
+            const target = 0.38 * masterSfxScale();
+            if (Math.abs(target - lastGainTarget) > 0.02 && gainNode) {
+                const now = ctx.currentTime;
+                gainNode.gain.cancelScheduledValues(now);
+                gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+                gainNode.gain.linearRampToValueAtTime(target, now + 0.08);
+                lastGainTarget = target;
             }
-            if (!source) startLoop(ctx);
-            else if (gainNode) {
-                const target = 0.38 * masterSfxScale();
-                gainNode.gain.setTargetAtTime(target, ctx.currentTime, 0.05);
-            }
-        };
-
-        if (ctx.state === 'suspended' && ctx.resume) {
-            ctx.resume().then(() => loadBuffer(ctx).then(run).catch(() => stop(ctx))).catch(() => {});
             return;
         }
-        loadBuffer(ctx).then(run).catch(() => stop(ctx));
+
+        if (buffer) {
+            startLoop(ctx);
+            return;
+        }
+        if (loadPromise) return;
+        loadBuffer(ctx).then(() => {
+            if (gunFiringThisFrame(battleLogRef, turnIdx, animProgress, activeIds)) startLoop(ctx);
+        }).catch(() => stopSourceNow());
     }
 
     return { updateCombat, stop };
