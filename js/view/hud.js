@@ -748,28 +748,24 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
     }
 
     /**
-     * Map screen drag to body-frame stick so inverted / banked flight stays
-     * "drag toward where you want the nose on screen" (not reversed).
+     * Screen drag → joy with the same yaw sign as the cockpit stick
+     * (updateJoystickPosition: screen-right is +joyX, screen-up is +joyY;
+     * yaw is -(joyX * maxYaw)).
+     * Chase-behind keeps the body-frame X negation. After faceOpponent /
+     * setPostTurnPose the camera is often head-on or side-on: that negation,
+     * and the old side-on fallback joyX = -dx, flip the on-aircraft ring.
      * dx: screen-right, dy: screen-down (DOM).
+     * camRight / camUp / camFwd are world axes; pass nulls to use the cockpit sign.
      */
-    function mapScreenDragToJoy(dx, dy, mag, team) {
+    function mapScreenDragAxes(dx, dy, mag, quat, camRight, camUp, camFwd) {
         const dist = Math.hypot(dx, dy);
         if (!(dist > 0.001) || !(mag > 0)) return { joyX: 0, joyY: 0 };
 
-        const cam = (typeof camera !== 'undefined') ? camera : null;
-        const quat = team && team.wrapper
-            ? (team.wrapper.userData.logicalQuat || team.wrapper.quaternion)
-            : null;
-        if (!cam || !quat || typeof THREE === 'undefined') {
-            // Match cockpit stick: screen-right = +joyX was reversed for nose-on-screen
-            // after camera/body remap; keep Y, flip X.
-            return { joyX: (-dx / dist) * mag, joyY: (-dy / dist) * mag };
+        const cockpitX = (dx / dist) * mag;
+        const cockpitY = (-dy / dist) * mag;
+        if (!quat || !camRight || !camUp || !camFwd || typeof THREE === 'undefined') {
+            return { joyX: cockpitX, joyY: cockpitY };
         }
-
-        const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).normalize();
-        const camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).normalize();
-        const camFwd = new THREE.Vector3();
-        cam.getWorldDirection(camFwd);
 
         const desired = camRight.clone().multiplyScalar(dx).add(camUp.clone().multiplyScalar(-dy));
         if (desired.lengthSq() < 1e-10) return { joyX: 0, joyY: 0 };
@@ -777,28 +773,47 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
 
         const bodyRight = new THREE.Vector3(1, 0, 0).applyQuaternion(quat);
         const bodyUp = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
+        const bodyFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
 
         // Project body axes onto the camera plane so screen sense matches.
         // In steep top-down cameras bodyUp aligns with camFwd, so fall back to bodyFwd.
         const rightScreen = bodyRight.clone().addScaledVector(camFwd, -bodyRight.dot(camFwd));
         let upScreen = bodyUp.clone().addScaledVector(camFwd, -bodyUp.dot(camFwd));
         if (upScreen.lengthSq() < 0.04) {
-            const bodyFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
             const fwdScreen = bodyFwd.clone().addScaledVector(camFwd, -bodyFwd.dot(camFwd));
             if (fwdScreen.lengthSq() > upScreen.lengthSq()) upScreen = fwdScreen;
         }
+        // Side-on: body right is parallel to the view. Match the cockpit stick.
         if (rightScreen.lengthSq() < 1e-8 || upScreen.lengthSq() < 1e-8) {
-            return { joyX: (-dx / dist) * mag, joyY: (-dy / dist) * mag };
+            return { joyX: cockpitX, joyY: cockpitY };
         }
         rightScreen.normalize();
         upScreen.normalize();
 
-        let jx = desired.dot(rightScreen);
-        let jy = desired.dot(upScreen);
+        const jx = desired.dot(rightScreen);
+        const jy = desired.dot(upScreen);
         const len = Math.hypot(jx, jy);
         if (len < 1e-6) return { joyX: 0, joyY: 0 };
-        // Negate X so drag-right moves nose right on screen (Y already correct).
-        return { joyX: (-jx / len) * mag, joyY: (jy / len) * mag };
+        // behind > 0: camera looks with the nose (chase). Keep the X negation.
+        // behind < 0: camera looks against the nose (head-on). Negating X flips yaw.
+        const behind = camFwd.dot(bodyFwd);
+        const xFlip = behind >= 0 ? -1 : 1;
+        return { joyX: (xFlip * jx / len) * mag, joyY: (jy / len) * mag };
+    }
+
+    function mapScreenDragToJoy(dx, dy, mag, team) {
+        const quat = team && team.wrapper
+            ? (team.wrapper.userData.logicalQuat || team.wrapper.quaternion)
+            : null;
+        const cam = (typeof camera !== 'undefined') ? camera : null;
+        if (!cam || !quat || typeof THREE === 'undefined' || !cam.matrixWorld || !cam.getWorldDirection) {
+            return mapScreenDragAxes(dx, dy, mag, null, null, null, null);
+        }
+        const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+        const camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).normalize();
+        const camFwd = new THREE.Vector3();
+        cam.getWorldDirection(camFwd);
+        return mapScreenDragAxes(dx, dy, mag, quat, camRight, camUp, camFwd);
     }
 
     function clampJoyVector(joyX, joyY) {
@@ -891,6 +906,7 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
         getRadii: getDragRadii,
         mapDistToJoyMag,
         mapScreenDragToJoy,
+        mapScreenDragAxes,
         clampJoyVector,
         teamUsesSurfaceAimLink,
         syncCockpitJoy: syncJoystickHandle,
