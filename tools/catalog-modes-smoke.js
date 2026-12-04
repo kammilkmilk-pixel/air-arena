@@ -38,7 +38,7 @@ function testMarkup() {
         'host + ENGAGE still exist');
     assert.ok(/id="boot-qr"/.test(html) && /id="btn-boot-enter"/.test(html), 'boot splash kept');
     assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
-    assert.ok(/js\/view\/ui\.js\?v=cat3/.test(html), 'ui cache-bust cat3');
+    assert.ok(/js\/view\/ui\.js\?v=cat4/.test(html), 'ui cache-bust cat4');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes2/.test(html), 'challenges cache-bust modes2');
 }
 
@@ -112,6 +112,8 @@ function testUiAndCss() {
     assert.ok(/#startup-screen\[data-play-mode="coop"\]/.test(css), 'CSS hides non-coop items');
     assert.ok(/#startup-screen\[data-play-mode="lab"\]/.test(css), 'CSS hides non-測試 items');
     assert.ok(/\.catalog-play-mode-btn/.test(css), 'mode tab CSS');
+    assert.ok(/showControlSelect = lab \|\| playMode === 'pve'/.test(ui), 'PVE catalog shows human/AI control');
+    assert.ok(/value="ai"\$\{pveControlValue === 'ai'/.test(ui), 'PVE control select uses human/AI options');
 }
 
 function httpGet(url) {
@@ -143,9 +145,9 @@ async function testLiveServer() {
     assert.ok(/id="catalog-play-mode"/.test(html.body), 'live HTML has play-mode tabs');
     assert.ok(/id="match-setup-version"/.test(html.body), 'live HTML has version slot');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live HTML still has Enter');
-    assert.ok(/js\/view\/ui\.js\?v=cat3/.test(html.body), 'live ui cache-bust cat3');
+    assert.ok(/js\/view\/ui\.js\?v=cat4/.test(html.body), 'live ui cache-bust cat4');
 
-    const ui = await httpGet(base + '/js/view/ui.js?v=cat3');
+    const ui = await httpGet(base + '/js/view/ui.js?v=cat4');
     assert.strictEqual(ui.status, 200, 'ui.js 200');
     assert.ok(/uiSetCatalogPlayMode/.test(ui.body), 'live ui serves mode switcher');
 
