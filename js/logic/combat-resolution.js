@@ -328,6 +328,7 @@ function resolveGunsForStep(step, ratio, ctx) {
                                 normal: towardShooter,
                                 wind: wakeWind,
                                 surface: 'aircraft',
+                                victimId: enemy.id,
                                 seed
                             });
                         }
