@@ -1218,6 +1218,13 @@ function animate() {
         }
     });
 
+    if (window.AirArenaEngineAudio && typeof window.AirArenaEngineAudio.tick === 'function') {
+        window.AirArenaEngineAudio.tick({
+            replayLog: replayExhaustLog,
+            replayStep: replayExhaustStep
+        });
+    }
+
     if (typeof updateSpatialHelpers === 'function') updateSpatialHelpers();
     if (typeof updateDynamicHUD === 'function') updateDynamicHUD();
     if (typeof window.updateCombatAirspaceVfx === 'function') window.updateCombatAirspaceVfx();

@@ -362,6 +362,15 @@ window.AirArenaAudio = (function () {
 
     if (typeof window !== 'undefined') bindUnlockOnce();
 
+    function getContext() {
+        return ensure();
+    }
+
+    function getSfxGain() {
+        ensure();
+        return sfxGain;
+    }
+
     return {
         unlock,
         setVolume,
@@ -372,6 +381,8 @@ window.AirArenaAudio = (function () {
         beepSfx,
         playMusic,
         stopMusic,
+        getContext,
+        getSfxGain,
         volumes,
         isUnlocked() { return unlocked; }
     };
