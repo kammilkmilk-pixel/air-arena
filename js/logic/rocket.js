@@ -496,16 +496,18 @@
             try {
                 const eps = 1 / Math.max(8, stepsPerTurn);
                 const r0 = ratio;
-                const r1 = Math.min(1, ratio + eps);
+                const ra = (r0 + eps <= 1) ? r0 : Math.max(0, r0 - eps);
+                const rb = (r0 + eps <= 1) ? (r0 + eps) : r0;
                 const p0 = getPosAt(r0, team.pathPoints, team.pathQuats);
-                const p1 = getPosAt(r1, team.pathPoints, team.pathQuats);
-                if (p0 && typeof p0.clone === 'function' && p1) {
+                const pa = (ra === r0) ? p0 : getPosAt(ra, team.pathPoints, team.pathQuats);
+                const pb = (rb === r0) ? p0 : getPosAt(rb, team.pathPoints, team.pathQuats);
+                if (p0 && typeof p0.clone === 'function' && pa && pb) {
                     pos = p0.clone();
                     quat = (team.pathQuats && typeof getQuatAt === 'function')
                         ? getQuatAt(r0, team.pathQuats)
                         : cloneQuat(wrapQuatOf(team));
-                    const acVel = new THREE.Vector3().subVectors(p1, p0)
-                        .multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
+                    const acVel = new THREE.Vector3().subVectors(pb, pa)
+                        .multiplyScalar(1 / Math.max(1e-6, (rb - ra) || eps));
                     const aimQuat = cloneQuat(quat);
                     if (disp.yaw) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
                     if (disp.pitch) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));

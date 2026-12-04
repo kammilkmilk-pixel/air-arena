@@ -304,18 +304,19 @@ const CONFIG = {
             podFlameOffsetY: -0.02,
             model: {
                 /**
-                 * Pylon-local nudge (aircraft axes, no clamp):
+                 * ATAroocket.glb shares fox_two.glb's axis map (long axis along raw +Z,
+                 * rotated +90° about X to point nose forward along +Z).
                  *   offsetX = left / right   (−X left, +X right)
                  *   offsetY = up / down      (−Y lower / hang)
                  *   offsetZ = aft / forward  (−Z toward tail, +Z toward nose)
                  * Station itself is CONFIG.aircrafts.mig21.pylons[i].position.
                  * Hard-refresh after edits (?storesPreview=1).
                  */
-                scale: 0.18,
+                scale: 0.3,
                 offsetX: 0,
-                offsetY: -0.08,
-                offsetZ: 0.02,
-                rotX: 0,
+                offsetY: -0.06,
+                offsetZ: 0,
+                rotX: Math.PI / 2,
                 rotY: 0,
                 rotZ: 0,
                 tint: 0x9aa3ad,
@@ -333,6 +334,8 @@ const CONFIG = {
             aiEnabled: true,
             dualRole: false,
             damage: 80,
+            /** Combat frame along planned turn path when bomb separates (0..stepsPerTurn-1). */
+            releaseStep: 75,
             /** Ballistic (game units ≈ m; step = 1/stepsPerTurn of a turn). */
             releaseSpeedScale: 1.0,
             /** Horizontal drag (vertical mostly gravity). Lower = longer glide. */

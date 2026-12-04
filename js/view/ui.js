@@ -489,7 +489,7 @@ function uiSyncCoopLayoutButtons() {
     }
 }
 
-const UI_CATALOG_UI_BUILD = 'cat4-pylon1';
+const UI_CATALOG_UI_BUILD = 'cat4-pylon2';
 
 function uiCatalogBuildLabel() {
     const panel = document.getElementById('match-setup-panel');
@@ -803,6 +803,13 @@ function uiLoadoutPresetForPylons(pylons, fallback) {
     if (rocket && bomb) return 'strike';
     if (rocket) return 'fox2-rocket';
     if (bomb) return 'strike';
+    if (pylons.every((w) => w === 'empty')) return 'gun-priority';
+    if (pylons.every((w) => w === 'fox1')) return 'fox1-priority';
+    if (pylons.every((w) => w === 'fox2')) return 'fox2-priority';
+    if (base === 'fox2-rocket' || base === 'strike'
+        || base === 'gun-priority' || base === 'fox1-priority' || base === 'fox2-priority') {
+        return 'standard';
+    }
     return base;
 }
 
@@ -4788,36 +4795,17 @@ function uiToggleWeaponFireQueue(teamId = null) {
         }
     } else {
         const isFoxPylon = (item) => {
-            if (!item) return false;
+            if (!item || item.state === 'empty') return false;
             const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(item) : item.weaponType;
             return wt !== 'bomb' && wt !== 'rocket';
         };
         const armedCount = t.pylons ? t.pylons.filter((item) => item.state === 'armed' && isFoxPylon(item)).length : 0;
-        const poweringCount = t.pylons ? t.pylons.filter((item) => item.state === 'powering').length : 0;
-        if (armedCount <= 0 && typeof AirArenaRocket !== 'undefined') {
-            const rocketPods = AirArenaRocket.teamRocketPylons(t).filter((p) => {
-                AirArenaRocket.ensurePodAmmo(p);
-                return p.state === 'armed' && (p.ammo || 0) > 0;
-            });
-            const allRocketPods = AirArenaRocket.teamRocketPylons(t);
-            const wantsRockets = allRocketPods.length > 0
-                || t.matchLoadout === 'fox2-rocket'
-                || t.matchLoadout === 'strike';
-            if (rocketPods.length > 0 || wantsRockets) {
-                if (t.weapon !== 'rocket') GameContext.stateMachine.setWeaponMode(currentTeam, 'rocket');
-                if (rocketPods.length <= 0 && AirArenaRocket.armRocketPylons) {
-                    AirArenaRocket.armRocketPylons(t);
-                }
-                const armedNow = AirArenaRocket.teamRocketPylons(t).filter((p) => p.state === 'armed' && AirArenaRocket.ensurePodAmmo(p) > 0);
-                if (armedNow.length > 0) {
-                    return uiToggleWeaponFireQueue(currentTeam);
-                }
-            }
-        }
+        const poweringCount = t.pylons ? t.pylons.filter((item) => item.state === 'powering' && isFoxPylon(item)).length : 0;
+        const foxTotal = t.pylons ? t.pylons.filter((item) => isFoxPylon(item)).length : 0;
         if (armedCount > 0) {
             const wasQueued = t.wpnQueued && t.queuedAction === 'missile';
             const liveType = typeof pylonWeaponType === 'function'
-                ? pylonWeaponType(t.pylons.find((p) => p.state === 'armed' && p.weaponType !== 'bomb' && p.weaponType !== 'rocket'))
+                ? pylonWeaponType(t.pylons.find((p) => p.state === 'armed' && isFoxPylon(p)))
                 : 'fox2';
             const ok = GameContext.stateMachine.toggleMissileQueue(currentTeam);
             if (!wasQueued && !ok) {
@@ -4844,8 +4832,27 @@ function uiToggleWeaponFireQueue(teamId = null) {
         } else if (poweringCount > 0) {
             showSMSAlert('🛑 尋標頭開機中！', '#ffbb00');
         } else {
+            const armedRockets = (typeof AirArenaRocket !== 'undefined')
+                ? AirArenaRocket.teamRocketPylons(t).filter((p) => p.state === 'armed' && AirArenaRocket.ensurePodAmmo(p) > 0)
+                : [];
+            const armedBombs = (typeof AirArenaBomb !== 'undefined')
+                ? AirArenaBomb.teamBombPylons(t).filter((p) => p.state === 'armed')
+                : [];
+            if (armedRockets.length > 0) {
+                GameContext.stateMachine.setWeaponMode(currentTeam, 'rocket');
+                return uiToggleWeaponFireQueue(currentTeam);
+            }
+            if (armedBombs.length > 0) {
+                GameContext.stateMachine.setWeaponMode(currentTeam, 'bomb');
+                return uiToggleWeaponFireQueue(currentTeam);
+            }
+            const hasA2g = (typeof AirArenaRocket !== 'undefined' && AirArenaRocket.teamRocketPylons(t).length > 0)
+                || (typeof AirArenaBomb !== 'undefined' && AirArenaBomb.teamBombPylons(t).length > 0);
             GameContext.stateMachine.clearQueuedAction(currentTeam);
-            showSMSAlert('🛑 無掛架就緒', '#ff0055');
+            showSMSAlert(
+                (foxTotal === 0 && hasA2g) ? '🛑 請點掛架武裝火箭／炸彈' : '🛑 無掛架就緒',
+                '#ff0055'
+            );
         }
     }
     updateDashboardUI(t);

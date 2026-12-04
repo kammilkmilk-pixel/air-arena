@@ -158,6 +158,19 @@
         return { points, impact, steps, hitGround };
     }
 
+    function bombReleaseStep(cfg) {
+        const c = cfg || bombConfig();
+        const spt = ballisticKnobs({}).stepsPerTurn;
+        const raw = c.releaseStep != null ? Number(c.releaseStep) : 75;
+        if (!Number.isFinite(raw)) return Math.min(75, Math.max(0, spt - 1));
+        return Math.max(0, Math.min(Math.max(0, spt - 1), Math.round(raw)));
+    }
+
+    function bombReleaseRatio(cfg) {
+        const spt = ballisticKnobs({}).stepsPerTurn;
+        return bombReleaseStep(cfg) / Math.max(1, spt);
+    }
+
     function activeBombPylon(team) {
         const pylons = teamBombPylons(team);
         if (!pylons.length) return null;
@@ -165,7 +178,7 @@
         return armed[0] || pylons[0];
     }
 
-    /** CCIP impact from the current planned path (turn-start release). */
+    /** CCIP impact from the current planned path (at bombReleaseRatio). */
     function computeCcipImpact(team) {
         if (!team) return null;
         const pylon = activeBombPylon(team);
@@ -186,7 +199,7 @@
         return cfg.groundY != null ? Number(cfg.groundY) : 0;
     }
 
-    /** Screen point → ground intersection for impact-aim dragging. */
+    /** Screen point → ground intersection for impact-aim helpers. */
     function pickGroundFromScreen(clientX, clientY) {
         if (typeof camera === 'undefined' || typeof THREE === 'undefined') return null;
         const w = window.innerWidth || 1;
@@ -200,8 +213,8 @@
     }
 
     /**
-     * Body-frame stick that points the turn-start nose toward a world target
-     * (same idea as AI steerTowardWorldPoint; drives path + CCIP via joy).
+     * Body-frame stick steering toward a ground target point without forcing a nose dive:
+     * lateral offset drives joyX, while longitudinal range delta vs current CCIP drives joyY.
      */
     function steerJoyTowardWorldPoint(team, targetWorld) {
         if (!team || !team.wrapper || !targetWorld || typeof THREE === 'undefined') return null;
@@ -210,11 +223,27 @@
             : team.wrapper.position.clone();
         const quat = ((team.wrapper.userData && team.wrapper.userData.logicalQuat)
             || team.wrapper.quaternion).clone();
-        const to = targetWorld.clone().sub(origin);
-        if (to.lengthSq() < 0.25) return null;
-        const local = to.normalize().applyQuaternion(quat.invert());
-        const joyX = Math.max(-0.88, Math.min(0.88, -local.x * 0.95));
-        const joyY = Math.max(-0.55, Math.min(0.72, local.y * 0.85));
+        const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
+        const horizFwd = new THREE.Vector3(fwd.x, 0, fwd.z);
+        if (horizFwd.lengthSq() < 1e-6) horizFwd.set(0, 0, 1);
+        horizFwd.normalize();
+        const horizLeft = new THREE.Vector3(horizFwd.z, 0, -horizFwd.x);
+
+        const to = new THREE.Vector3(targetWorld.x - origin.x, 0, targetWorld.z - origin.z);
+        const dist = to.length();
+        if (dist < 0.5) return { joyX: 0, joyY: 0 };
+
+        const sinYaw = Math.max(-1, Math.min(1, to.dot(horizLeft) / dist));
+        const joyX = Math.max(-0.95, Math.min(0.95, -sinYaw * 1.1));
+
+        const ccip = computeCcipImpact(team);
+        let joyY = Number(team.joyY) || 0;
+        if (ccip && ccip.impact) {
+            const curRange = (ccip.impact.x - origin.x) * horizFwd.x + (ccip.impact.z - origin.z) * horizFwd.z;
+            const wantRange = to.dot(horizFwd);
+            const rangeDelta = wantRange - curRange;
+            joyY = Math.max(-0.85, Math.min(0.85, joyY + rangeDelta * 0.04));
+        }
         return { joyX, joyY };
     }
 
@@ -224,26 +253,32 @@
         return steerJoyTowardWorldPoint(team, hit);
     }
 
-    /** Release pose: pylon world pos + aircraft forward velocity from planned path. */
-    function estimateReleaseState(team, pylon) {
+    /** Release pose along planned flight path (defaults to bombReleaseRatio). */
+    function estimateReleaseState(team, pylon, opts) {
         const cfg = bombConfig();
         const scale = cfg.releaseSpeedScale != null ? Number(cfg.releaseSpeedScale) : 1;
         const stepsPerTurn = ballisticKnobs({}).stepsPerTurn;
+        const ratio = (opts && opts.ratio != null && Number.isFinite(Number(opts.ratio)))
+            ? Math.max(0, Math.min(1, Number(opts.ratio)))
+            : bombReleaseRatio(cfg);
         let pos = null;
         let quat = null;
         let vel = new THREE.Vector3(0, 0, 12);
 
         if (team.pathPoints && team.pathPoints.length >= 2 && typeof getPosAt === 'function') {
-            // Velocity ≈ path derivative over one combat frame (turn duration = 1).
+            // Velocity ≈ path derivative at release ratio (turn duration = 1).
             const eps = 1 / Math.max(8, stepsPerTurn);
-            const p0 = getPosAt(0, team.pathPoints, team.pathQuats);
-            const p1 = getPosAt(Math.min(1, eps), team.pathPoints, team.pathQuats);
+            const ra = (ratio + eps <= 1) ? ratio : Math.max(0, ratio - eps);
+            const rb = (ratio + eps <= 1) ? (ratio + eps) : ratio;
+            const p0 = getPosAt(ratio, team.pathPoints, team.pathQuats);
+            const pa = (ra === ratio) ? p0 : getPosAt(ra, team.pathPoints, team.pathQuats);
+            const pb = (rb === ratio) ? p0 : getPosAt(rb, team.pathPoints, team.pathQuats);
             pos = p0.clone();
             quat = (team.pathQuats && typeof getQuatAt === 'function')
-                ? getQuatAt(0, team.pathQuats)
+                ? getQuatAt(ratio, team.pathQuats)
                 : ((team.wrapper && (team.wrapper.userData && team.wrapper.userData.logicalQuat || team.wrapper.quaternion))
                     || new THREE.Quaternion()).clone();
-            vel = new THREE.Vector3().subVectors(p1, p0).multiplyScalar(1 / Math.max(1e-6, eps));
+            vel = new THREE.Vector3().subVectors(pb, pa).multiplyScalar(1 / Math.max(1e-6, (rb - ra) || eps));
         } else if (team.wrapper) {
             pos = team.wrapper.position.clone();
             quat = (team.wrapper.userData.logicalQuat || team.wrapper.quaternion).clone();
@@ -263,7 +298,7 @@
         } else {
             vel.multiplyScalar(scale);
         }
-        return { pos, quat, vel };
+        return { pos, quat, vel, ratio };
     }
 
     function ensurePreviewObjects() {
@@ -497,11 +532,12 @@
                 if (!isBombType(wt)) return;
                 if (t.activeBombs.some((b) => b.pylonId === p.id && !b.exploded)) return;
 
+                const relStep = bombReleaseStep(bombConfig());
                 const bomb = {
                     pylonId: p.id,
                     weaponType: 'bomb',
                     active: false,
-                    launchStep: 0,
+                    launchStep: relStep,
                     ageSteps: 0,
                     pos: new THREE.Vector3(),
                     vel: new THREE.Vector3(),
@@ -556,30 +592,14 @@
                     }
                     if (step === b.launchStep) {
                         b.active = true;
-                        const acPos = (t.pathPoints && typeof getPosAt === 'function')
-                            ? getPosAt(ratio, t.pathPoints, t.pathQuats)
-                            : t.wrapper.position.clone();
-                        const acQuat = (t.pathQuats && typeof getQuatAt === 'function')
-                            ? getQuatAt(ratio, t.pathQuats)
-                            : (t.wrapper.userData.logicalQuat || t.wrapper.quaternion).clone();
                         const pylon = (t.pylons || []).find((p) => p.id === b.pylonId);
-                        const rel = estimateReleaseState(
-                            Object.assign({}, t, {
-                                pathPoints: t.pathPoints,
-                                pathQuats: t.pathQuats,
-                                wrapper: { position: acPos, quaternion: acQuat, userData: { logicalQuat: acQuat } },
-                                ap: t.ap
-                            }),
-                            pylon
-                        );
-                        b.pos.copy(acPos);
-                        if (pylon && pylon.localPosition) {
-                            b.pos.add(pylon.localPosition.clone().applyQuaternion(acQuat));
-                            b.pos.add(new THREE.Vector3(0, -0.08, 0.05).applyQuaternion(acQuat));
-                        }
-                        b.quat.copy(acQuat);
-                        if (rel.vel) b.vel.copy(rel.vel);
-                        else b.vel.copy(new THREE.Vector3(0, 0, 1).applyQuaternion(acQuat).multiplyScalar(12));
+                        const rel = estimateReleaseState(t, pylon, { ratio });
+                        if (rel && rel.pos) b.pos.copy(rel.pos);
+                        else if (t.wrapper) b.pos.copy(t.wrapper.position);
+                        if (rel && rel.quat) b.quat.copy(rel.quat);
+                        else if (t.wrapper) b.quat.copy(t.wrapper.userData.logicalQuat || t.wrapper.quaternion);
+                        if (rel && rel.vel) b.vel.copy(rel.vel);
+                        else b.vel.copy(new THREE.Vector3(0, 0, 1).applyQuaternion(b.quat).multiplyScalar(12));
                         b.ageSteps = 0;
                         if (!tracks[b.pylonId]) tracks[b.pylonId] = [];
                         tracks[b.pylonId].push({ pos: b.pos.clone(), quat: b.quat.clone() });
@@ -776,6 +796,8 @@
     Bomb.teamBombPylons = teamBombPylons;
     Bomb.armBombPylons = armBombPylons;
     Bomb.standbyBombPylons = standbyBombPylons;
+    Bomb.bombReleaseStep = bombReleaseStep;
+    Bomb.bombReleaseRatio = bombReleaseRatio;
     Bomb.computeBallisticPath = computeBallisticPath;
     Bomb.computeCcipImpact = computeCcipImpact;
     Bomb.pickGroundFromScreen = pickGroundFromScreen;

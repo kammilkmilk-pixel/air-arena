@@ -879,16 +879,22 @@ GameContext.stateMachine = {
     toggleWeaponMode(teamId) {
         const t = this.getTeamOrNull(teamId);
         if (!t) return null;
-        // gun → missile → bomb → rocket → gun (skip missing stores)
+        // gun → missile (if FOX mounted) → bomb → rocket → gun (skip missing stores)
+        const hasFox = Array.isArray(t.pylons) && t.pylons.some((p) => {
+            if (!p || p.state === 'empty') return false;
+            const wt = typeof pylonWeaponType === 'function' ? pylonWeaponType(p) : p.weaponType;
+            return wt !== 'bomb' && wt !== 'rocket';
+        });
         const hasBomb = typeof AirArenaBomb !== 'undefined'
             && AirArenaBomb.teamBombPylons(t).length > 0;
         const hasRocket = typeof AirArenaRocket !== 'undefined'
             && AirArenaRocket.teamRocketPylons(t).length > 0;
-        let nextWeapon = 'gun';
-        if (t.weapon === 'gun') nextWeapon = 'missile';
-        else if (t.weapon === 'missile') nextWeapon = hasBomb ? 'bomb' : (hasRocket ? 'rocket' : 'gun');
-        else if (t.weapon === 'bomb') nextWeapon = hasRocket ? 'rocket' : 'gun';
-        else nextWeapon = 'gun';
+        const order = ['gun'];
+        if (hasFox || (!hasBomb && !hasRocket)) order.push('missile');
+        if (hasBomb) order.push('bomb');
+        if (hasRocket) order.push('rocket');
+        const idx = order.indexOf(t.weapon);
+        const nextWeapon = order[(idx >= 0 ? idx + 1 : 0) % order.length];
         return this.setWeaponMode(teamId, nextWeapon) ? nextWeapon : null;
     },
 

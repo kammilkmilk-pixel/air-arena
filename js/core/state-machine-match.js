@@ -10,6 +10,13 @@ function matchLoadoutFromPylonStores(pylons, fallback) {
     if (rocket && bomb) return 'strike';
     if (rocket) return 'fox2-rocket';
     if (bomb) return 'strike';
+    if (pylons.every((w) => w === 'empty')) return 'gun-priority';
+    if (pylons.every((w) => w === 'fox1')) return 'fox1-priority';
+    if (pylons.every((w) => w === 'fox2')) return 'fox2-priority';
+    if (base === 'fox2-rocket' || base === 'strike'
+        || base === 'gun-priority' || base === 'fox1-priority' || base === 'fox2-priority') {
+        return 'standard';
+    }
     return base;
 }
 

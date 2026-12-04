@@ -290,7 +290,7 @@ async function bootGame() {
         }
 
         bombMeshBase = prepareStoreMeshBase(bombGltf, 'bomb', 0.28, 0);
-        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'rocket', 0.18, 0);
+        rocketMeshBase = prepareStoreMeshBase(rocketGltf, 'rocket', MISSILE_SCALE, MISSILE_ROT_X);
         if (!bombMeshBase) console.warn('⚠ bomb.glb missing — ground-store preview skips bomb mesh');
         if (!rocketMeshBase) console.warn('⚠ ATAroocket.glb missing — rocket visual skips mesh');
         if (typeof refreshStorePylonMeshes === 'function') refreshStorePylonMeshes();

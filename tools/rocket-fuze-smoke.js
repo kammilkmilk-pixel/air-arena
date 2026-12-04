@@ -158,12 +158,22 @@ function makeTeam(id, pos, pitchDeg, yawDeg = 0) {
     };
 }
 
-// 1. Fuze sanitization & state helpers
+// 1. Fuze sanitization & state helpers + horizontal ATAroocket orientation + launch velocity
+assert.strictEqual(global.CONFIG.weapons.rocket.model.rotX, Math.PI / 2, 'ATAroocket.glb must rotate +90deg X to align nose along +Z');
+assert.strictEqual(global.CONFIG.weapons.rocket.model.scale, 0.3, 'ATAroocket.glb store scale must match fox2 0.3');
 const dummy = { rocketFuze: 'vt' };
 assert.strictEqual(R.getTeamFuzeMode(dummy), 'vt');
 assert.strictEqual(R.setTeamFuzeMode(dummy, 'impact'), 'impact');
 assert.strictEqual(R.getTeamFuzeMode(dummy), 'impact');
 assert.strictEqual(R.setTeamFuzeMode(dummy, 'bogus'), 'vt');
+
+// 1b. Horizontal launch velocity at early, mid, and end-of-turn (stagger ratio=1.0)
+const levelShooter = makeTeam('red', new Vector3(0, 35, 0), 0, 0);
+for (const ratio of [0.12, 0.5, 1.0]) {
+    const rel = R.estimateLaunchState(levelShooter, levelShooter.pylons[0], { ratio });
+    assert(rel && rel.vel.z > 65, `Expected forward horizontal launch vel.z > 65 at ratio=${ratio}, got ${rel && rel.vel.z}`);
+    assert(Math.abs(rel.vel.y) < 0.5, `Expected near-zero vertical vel.y at ratio=${ratio}, got ${rel && rel.vel.y}`);
+}
 
 // 2. VT aim solver: head-on enemy at 55m triggers VT airburst window
 const redVt = makeTeam('red', new Vector3(0, 35, 0), -1.5, 0);
@@ -207,8 +217,8 @@ assert(vtPrediction.impact.y > 0.5 && vtPrediction.impact.y <= 3.6, 'VT airburst
 assert.strictEqual(impPrediction.hitKind, 'ground', 'Impact rocket should fly all the way to ground');
 assert.strictEqual(impPrediction.impact.y, 0, 'Impact rocket should detonate at y = 0');
 
-// Near-miss 4m away from enemy airframe: VT detonates, IMPACT ignores proximity
-const enemyNear = makeTeam('blue', new Vector3(4.0, 35, 10.6), 0, 180);
+// Near-miss 4m away from enemy airframe at ratio=0.2 (z=13 - 0.2*15 = 10.0): VT detonates, IMPACT ignores proximity
+const enemyNear = makeTeam('blue', new Vector3(4.0, 35, 13.0), 0, 180);
 const shooter = makeTeam('red', new Vector3(0, 35, 0), 0, 0);
 shooter.activeRockets = [
     {

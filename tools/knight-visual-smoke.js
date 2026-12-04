@@ -15,7 +15,8 @@ const CONFIG = require(path.join(ROOT, 'js/core/config.js'));
 assert.strictEqual(CONFIG.visual.openingChaseDist, 4);
 assert.strictEqual(CONFIG.visual.afterburnerRadiusScale, 0.5);
 assert.strictEqual(CONFIG.weapons.fox2.flightWorldUniformScale, 2.5);
-assert.strictEqual(CONFIG.weapons.rocket.model.scale, 0.18);
+assert.strictEqual(CONFIG.weapons.rocket.model.scale, 0.3);
+assert.strictEqual(CONFIG.weapons.rocket.model.rotX, Math.PI / 2);
 assert.strictEqual(CONFIG.weapons.rocket.flightBodyScale, 0.833);
 
 const game = read('js/game.js');

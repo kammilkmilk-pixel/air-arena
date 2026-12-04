@@ -779,8 +779,14 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
         const bodyUp = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
 
         // Project body axes onto the camera plane so screen sense matches.
+        // In steep top-down cameras bodyUp aligns with camFwd, so fall back to bodyFwd.
         const rightScreen = bodyRight.clone().addScaledVector(camFwd, -bodyRight.dot(camFwd));
-        const upScreen = bodyUp.clone().addScaledVector(camFwd, -bodyUp.dot(camFwd));
+        let upScreen = bodyUp.clone().addScaledVector(camFwd, -bodyUp.dot(camFwd));
+        if (upScreen.lengthSq() < 0.04) {
+            const bodyFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
+            const fwdScreen = bodyFwd.clone().addScaledVector(camFwd, -bodyFwd.dot(camFwd));
+            if (fwdScreen.lengthSq() > upScreen.lengthSq()) upScreen = fwdScreen;
+        }
         if (rightScreen.lengthSq() < 1e-8 || upScreen.lengthSq() < 1e-8) {
             return { joyX: (-dx / dist) * mag, joyY: (-dy / dist) * mag };
         }
@@ -842,20 +848,6 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
         if (dist < 2) {
             syncJoystickHandle(startJoyX, startJoyY);
             return;
-        }
-
-        if (teamUsesSurfaceAimLink(t)
-            && typeof AirArenaBomb !== 'undefined'
-            && typeof AirArenaBomb.steerJoyFromScreenAim === 'function') {
-            const surf = AirArenaBomb.steerJoyFromScreenAim(t, clientX, clientY);
-            if (surf) {
-                const next = clampJoyVector(surf.joyX, surf.joyY);
-                if (!GameContext.stateMachine.setJoystickInput(t.id, next.joyX, next.joyY)) return;
-                syncJoystickHandle(next.joyX, next.joyY);
-                window._lcosDragClient = { x: clientX, y: clientY };
-                refreshFlightPreviewAfterAim(t);
-                return;
-            }
         }
 
         const { softPx, fullPx } = getDragRadii();
@@ -1154,18 +1146,11 @@ function resolveLcosScreenPos(aimPoint, noseAnchorWorld, opts) {
     return { px, py };
 }
 
-/** Smooth LCOS pipper motion; while surface-aim dragging, pin to the finger. */
+/** Smooth LCOS pipper motion tracking the true projected 3D aim / CCIP point. */
 function placeLcosPipperScreen(lcosPipper, px, py, ringDragging, lerpRate) {
     if (!lcosPipper) return;
-    const pin = ringDragging && window._lcosDragClient;
-    if (pin) {
-        lcosPipper.style.left = `${window._lcosDragClient.x}px`;
-        lcosPipper.style.top = `${window._lcosDragClient.y}px`;
-        if (!window.lcosLastPos) window.lcosLastPos = new THREE.Vector2(px, py);
-        else window.lcosLastPos.set(window._lcosDragClient.x, window._lcosDragClient.y);
-        return;
-    }
-    const rate = Number.isFinite(lerpRate) ? lerpRate : 0.4;
+    const baseRate = Number.isFinite(lerpRate) ? lerpRate : 0.4;
+    const rate = ringDragging ? Math.max(baseRate, 0.75) : baseRate;
     if (!window.lcosLastPos) {
         window.lcosLastPos = new THREE.Vector2(px, py);
     } else {
