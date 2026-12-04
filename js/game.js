@@ -1403,6 +1403,9 @@ function animate() {
         if (window.AirArenaAutocannonVfx && typeof window.AirArenaAutocannonVfx.hideAll === 'function') {
             window.AirArenaAutocannonVfx.hideAll();
         }
+        if (window.AirArenaMinigunAudio && typeof window.AirArenaMinigunAudio.stop === 'function') {
+            window.AirArenaMinigunAudio.stop();
+        }
         if (typeof window.hideCombatVfxPools === 'function') window.hideCombatVfxPools();
     }
     // After combat pose update (or planning idle): refresh / hide condensation & stall VFX.

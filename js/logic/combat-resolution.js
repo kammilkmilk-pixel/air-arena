@@ -328,6 +328,7 @@ function resolveGunsForStep(step, ratio, ctx) {
                                 normal: towardShooter,
                                 wind: wakeWind,
                                 surface: 'aircraft',
+                                victimId: enemy.id,
                                 seed
                             });
                         }
@@ -530,17 +531,7 @@ function resolveMissilesForStep(step, ratio, ctx) {
                     ctx.log.vfxTriggers.push(sparkBurstTrigger(step, activeM.pos, 80, 0.8, {
                         wind: mFwd.clone().multiplyScalar(-0.005)
                     }));
-                    const mslAirBurst = {
-                        type: 'explosion',
-                        step: step,
-                        pos: activeM.pos.clone(),
-                        rot: Math.random() * Math.PI * 2,
-                        scale: 1.2
-                    };
-                    if (!isMissileCrashedIntoBuilding) {
-                        mslAirBurst.airArenaSfx = 'missile_self_destruct';
-                    }
-                    ctx.log.vfxTriggers.push(mslAirBurst);
+                    ctx.log.vfxTriggers.push({ type: 'explosion', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.2 });
                     ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: activeM.pos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.5 });
                 }
 

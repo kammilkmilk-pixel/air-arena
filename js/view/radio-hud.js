@@ -142,10 +142,13 @@ window.AirArenaRadioHud = (function () {
                 AirArenaAudio.beepSfx('missile');
             }
         } else if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
-            const kind = cue.event === 'fire_gun' ? 'gun'
-                : (cue.event === 'illuminate' ? 'missile'
-                    : (cue.event === 'kill' || cue.event === 'wingman_down' ? 'kill' : 'tone'));
-            AirArenaAudio.beepSfx(kind);
+            if (cue.event === 'fire_gun' && window.AirArenaMinigunAudio) { /* minigun loop handles gun SFX */ }
+            else {
+                const kind = cue.event === 'fire_gun' ? 'gun'
+                    : (cue.event === 'illuminate' ? 'missile'
+                        : (cue.event === 'kill' || cue.event === 'wingman_down' ? 'kill' : 'tone'));
+                AirArenaAudio.beepSfx(kind);
+            }
         }
     }
 
