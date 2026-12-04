@@ -1,11 +1,11 @@
 // ============================================================================
-// chaff-dispense-audio.js — Chaff / smoke puff (Freesound 404434, 5–9s window)
+// chaff-dispense-audio.js — Chaff / smoke puff (Freesound 852669, 0.944–2.0s window)
 // See assets/audio/CREDITS.txt. Not rocket-launch.flac.
 // ============================================================================
 window.AirArenaChaffDispenseAudio = (function () {
-    const DISPENSE_URL = 'assets/audio/chaff-dispense.wav?v=chaff404434';
-    const SRC_OFFSET_SEC = 5;
-    const SRC_END_SEC = 9;
+    const DISPENSE_URL = 'assets/audio/chaff-dispense.wav?v=chaff852669';
+    const SRC_OFFSET_SEC = 0.944;
+    const SRC_END_SEC = 2.0;
     const PLAY_DURATION_SEC = SRC_END_SEC - SRC_OFFSET_SEC;
 
     let buffer = null;
