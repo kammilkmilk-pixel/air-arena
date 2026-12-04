@@ -24,7 +24,9 @@
         _raf: 0,
         _outsideBound: false,
         _outsideArmAt: 0, // ignore outside closes until after the opening pick settles
-        _suppressPickOpenUntil: 0 // hollow/outside close must not be reopened by the same 3D pick
+        _suppressPickOpenUntil: 0, // hollow/outside close must not be reopened by the same 3D pick
+        /** Classic panel collapse before auto-hide for ring (do not overwrite localStorage). */
+        _classicPanelCollapsedBeforeRing: null
     };
 
     function $(id) { return document.getElementById(id); }
@@ -80,7 +82,18 @@
         return [raw[0] || '—', raw[1] || ''];
     }
 
-    function setClassicCollapsed(collapsed) {
+    function readClassicCollapsedPref() {
+        try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (_) { /* ignore */ }
+        return false;
+    }
+
+    function restoreClassicPanelAfterRing() {
+        const before = OpsRadial._classicPanelCollapsedBeforeRing;
+        OpsRadial._classicPanelCollapsedBeforeRing = null;
+        setClassicCollapsed(before != null ? before : readClassicCollapsedPref());
+    }
+
+    function setClassicCollapsed(collapsed, opts) {
         const wrap = $('ui-wrapper');
         const btn = $('btn-ops-panel-toggle');
         if (!wrap) return;
@@ -90,7 +103,9 @@
             btn.textContent = collapsed ? '▴' : '▾';
             btn.title = collapsed ? '打開操作面板' : '收合操作面板';
         }
-        try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (_) { /* ignore */ }
+        if (!(opts && opts.persist === false)) {
+            try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (_) { /* ignore */ }
+        }
     }
 
     function initCollapseToggle() {
@@ -714,6 +729,9 @@
         if (!el || !el.closest) return false;
         if (el.closest('#ops-radial-ring')) return true;
         if (el.closest('#ops-weapon-detail')) return true;
+        // Ghost steer sits above the ring (z-index) but outside #ops-radial-ring —
+        // treat it as part of the ops HUD while the ring is open.
+        if (OpsRadial.open && el.closest('#ghost-steer-hud')) return true;
         return false;
     }
 
@@ -776,13 +794,16 @@
         }
         if (OpsRadial.open) {
             // Prefer collapsed classic panel so the new HUD owns the view.
-            setClassicCollapsed(true);
+            const wrap = $('ui-wrapper');
+            OpsRadial._classicPanelCollapsedBeforeRing = !!(wrap && wrap.classList.contains('is-ops-collapsed'));
+            setClassicCollapsed(true, { persist: false });
             refresh();
             ensureGhostSteerTrack();
             bindOpsOutsideClose(true);
         } else {
             bindOpsOutsideClose(false);
             hideWeaponDetail();
+            restoreClassicPanelAfterRing();
             const o = OpsRadial._3d;
             if (o && o.gizmo) o.gizmo.visible = false;
             // Ghost steer ring stays resident while the forward phantom is visible.
