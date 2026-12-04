@@ -2884,6 +2884,14 @@ function warmupCombatVfxAndShaders() {
         if (window.AirArenaLayeredClouds && typeof window.AirArenaLayeredClouds.warmup === 'function') {
             collectWarmup(window.AirArenaLayeredClouds.warmup());
         }
+        if (window.AirArenaMissileLaunchAudio
+            && typeof window.AirArenaMissileLaunchAudio.warmup === 'function') {
+            window.AirArenaMissileLaunchAudio.warmup();
+        }
+        if (window.AirArenaRocketLaunchAudio
+            && typeof window.AirArenaRocketLaunchAudio.warmup === 'function') {
+            window.AirArenaRocketLaunchAudio.warmup();
+        }
     } catch (e) {
         if (CONFIG && CONFIG.debug) console.warn('[Warmup] VFX pool warmup error:', e);
     }

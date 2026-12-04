@@ -54,6 +54,16 @@ window.AirArenaAudio = (function () {
         if (ctx && ctx.state === 'suspended' && ctx.resume) {
             ctx.resume().catch(() => {});
         }
+        if (typeof window !== 'undefined') {
+            if (window.AirArenaMissileLaunchAudio
+                && typeof window.AirArenaMissileLaunchAudio.warmup === 'function') {
+                window.AirArenaMissileLaunchAudio.warmup(ctx);
+            }
+            if (window.AirArenaRocketLaunchAudio
+                && typeof window.AirArenaRocketLaunchAudio.warmup === 'function') {
+                window.AirArenaRocketLaunchAudio.warmup(ctx);
+            }
+        }
         return ctx;
     }
 

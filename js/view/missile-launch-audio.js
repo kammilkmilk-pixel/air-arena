@@ -7,6 +7,9 @@ window.AirArenaMissileLaunchAudio = (function () {
 
     let buffer = null;
     let loadPromise = null;
+    const preload = () => (window.AirArenaLaunchAudioPreload
+        ? window.AirArenaLaunchAudioPreload.prefetch(LAUNCH_URL)
+        : Promise.resolve(null));
 
     function masterSfxScale() {
         const audio = window.AirArenaAudio;
@@ -17,23 +20,31 @@ window.AirArenaMissileLaunchAudio = (function () {
     function loadBuffer(ctx) {
         if (buffer) return Promise.resolve(buffer);
         if (loadPromise) return loadPromise;
-        loadPromise = fetch(LAUNCH_URL)
-            .then((r) => {
-                if (!r.ok) throw new Error('missile launch wav ' + r.status);
-                return r.arrayBuffer();
-            })
-            .then((ab) => new Promise((resolve, reject) => {
-                ctx.decodeAudioData(ab, resolve, reject);
-            }))
-            .then((b) => {
-                buffer = b;
-                return b;
-            })
-            .catch((err) => {
-                loadPromise = null;
-                throw err;
-            });
+        const decode = window.AirArenaLaunchAudioPreload
+            ? window.AirArenaLaunchAudioPreload.decode(ctx, LAUNCH_URL)
+            : fetch(LAUNCH_URL)
+                .then((r) => {
+                    if (!r.ok) throw new Error('missile launch wav ' + r.status);
+                    return r.arrayBuffer();
+                })
+                .then((ab) => new Promise((resolve, reject) => {
+                    ctx.decodeAudioData(ab.slice(0), resolve, reject);
+                }));
+        loadPromise = decode.then((b) => {
+            buffer = b;
+            return b;
+        }).catch((err) => {
+            loadPromise = null;
+            throw err;
+        });
         return loadPromise;
+    }
+
+    function warmup(ctx) {
+        const audio = window.AirArenaAudio;
+        const ac = ctx || (audio && typeof audio.unlock === 'function' ? audio.unlock() : null);
+        if (!ac) return Promise.resolve(false);
+        return loadBuffer(ac).then(() => true).catch(() => false);
     }
 
     /** Play launch SFX (FOX-1 / FOX-2 radio launch cues). */
@@ -79,5 +90,7 @@ window.AirArenaMissileLaunchAudio = (function () {
         return true;
     }
 
-    return { play };
+    if (typeof window !== 'undefined') preload();
+
+    return { play, warmup };
 })();

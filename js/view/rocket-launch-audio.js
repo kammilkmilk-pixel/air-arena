@@ -15,6 +15,24 @@ window.AirArenaRocketLaunchAudio = (function () {
 
     let buffer = null;
     let loadPromise = null;
+    const preload = () => (window.AirArenaLaunchAudioPreload
+        ? window.AirArenaLaunchAudioPreload.prefetch(LAUNCH_URL)
+        : Promise.resolve(null));
+
+    function slicePlayWindow(ctx, full) {
+        const rate = full.sampleRate;
+        const start = Math.min(
+            Math.max(0, Math.floor(SRC_OFFSET_SEC * rate)),
+            Math.max(0, full.length - 1)
+        );
+        const end = Math.min(full.length, Math.floor(SRC_END_SEC * rate));
+        const len = Math.max(1, end - start);
+        const out = ctx.createBuffer(full.numberOfChannels, len, rate);
+        for (let ch = 0; ch < full.numberOfChannels; ch++) {
+            out.getChannelData(ch).set(full.getChannelData(ch).subarray(start, end));
+        }
+        return out;
+    }
 
     function masterSfxScale() {
         const audio = window.AirArenaAudio;
@@ -25,14 +43,18 @@ window.AirArenaRocketLaunchAudio = (function () {
     function loadBuffer(ctx) {
         if (buffer) return Promise.resolve(buffer);
         if (loadPromise) return loadPromise;
-        loadPromise = fetch(LAUNCH_URL)
-            .then((r) => {
-                if (!r.ok) throw new Error('rocket launch flac ' + r.status);
-                return r.arrayBuffer();
-            })
-            .then((ab) => new Promise((resolve, reject) => {
-                ctx.decodeAudioData(ab, resolve, reject);
-            }))
+        const decode = window.AirArenaLaunchAudioPreload
+            ? window.AirArenaLaunchAudioPreload.decode(ctx, LAUNCH_URL)
+            : fetch(LAUNCH_URL)
+                .then((r) => {
+                    if (!r.ok) throw new Error('rocket launch flac ' + r.status);
+                    return r.arrayBuffer();
+                })
+                .then((ab) => new Promise((resolve, reject) => {
+                    ctx.decodeAudioData(ab.slice(0), resolve, reject);
+                }));
+        loadPromise = decode
+            .then((full) => slicePlayWindow(ctx, full))
             .then((b) => {
                 buffer = b;
                 return b;
@@ -42,6 +64,13 @@ window.AirArenaRocketLaunchAudio = (function () {
                 throw err;
             });
         return loadPromise;
+    }
+
+    function warmup(ctx) {
+        const audio = window.AirArenaAudio;
+        const ac = ctx || (audio && typeof audio.unlock === 'function' ? audio.unlock() : null);
+        if (!ac) return Promise.resolve(false);
+        return loadBuffer(ac).then(() => true).catch(() => false);
     }
 
     function applyRocketGain(g, peak, t0) {
@@ -74,15 +103,11 @@ window.AirArenaRocketLaunchAudio = (function () {
             src.buffer = buf;
             const peak = gainMul * masterSfxScale();
             const t0 = ctx.currentTime;
-            const offset = Math.min(SRC_OFFSET_SEC, Math.max(0, buf.duration - 0.05));
-            const duration = Math.min(
-                PLAY_DURATION_SEC,
-                Math.max(0.05, buf.duration - offset)
-            );
+            const duration = Math.min(PLAY_DURATION_SEC, Math.max(0.05, buf.duration));
             applyRocketGain(g, peak, t0);
             src.connect(g);
             g.connect(bus);
-            src.start(0, offset, duration);
+            src.start(0, 0, duration);
         }).catch(() => false);
 
         if (ctx.state === 'suspended' && ctx.resume) {
@@ -93,5 +118,7 @@ window.AirArenaRocketLaunchAudio = (function () {
         return true;
     }
 
-    return { play };
+    if (typeof window !== 'undefined') preload();
+
+    return { play, warmup };
 })();

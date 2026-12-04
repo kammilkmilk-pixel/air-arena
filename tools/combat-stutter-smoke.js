@@ -339,6 +339,13 @@ assert.ok(/aircraftDebrisPool/.test(renderSrc) && /acquireAircraftDebrisMesh/.te
 assert.ok(/_mslTrailScratch/.test(renderSrc), 'render.js rebuilds missile trails with scratch vectors (no per-frame clone storm)');
 assert.ok(/Pre-build EVERY pylon flyingMesh/.test(renderSrc),
     'warmup pre-builds every pylon flyingMesh/trailMesh before first launch');
+assert.ok(/AirArenaMissileLaunchAudio[\s\S]*\.warmup/.test(renderSrc),
+    'warmup decodes missile launch audio before first fire');
+assert.ok(/AirArenaRocketLaunchAudio[\s\S]*\.warmup/.test(renderSrc),
+    'warmup decodes rocket launch audio before first fire');
+const mixerSrc = readRel('js/view/audio-mixer.js');
+assert.ok(/MissileLaunchAudio\.warmup/.test(mixerSrc) && /RocketLaunchAudio\.warmup/.test(mixerSrc),
+    'audio unlock pre-decodes launch clips after user gesture');
 assert.ok(/ageFrames < 0\) return/.test(renderSrc) && /_aaExpanded/.test(renderSrc),
     'missile_hit expand is gated pre-impact and cached on the trigger');
 assert.ok(/_sparkRewindScratch/.test(renderSrc), 'spark rewind uses scratch vectors instead of per-frame clones');
