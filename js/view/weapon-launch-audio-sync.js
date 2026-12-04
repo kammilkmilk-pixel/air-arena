@@ -4,7 +4,7 @@
 window.AirArenaWeaponLaunchAudioSync = (function () {
     const played = Object.create(null);
 
-    const CHAFF_DISPENSE_LEAD_SEC = 0.5;
+    const CHAFF_DISPENSE_LEAD_SEC = 0.9;
     const ASSUMED_FPS = 60;
 
     function stepsPerTurn() {
