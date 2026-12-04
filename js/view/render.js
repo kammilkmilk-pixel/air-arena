@@ -749,9 +749,7 @@ window.ghostWrapper = new THREE.Group(); window.ghostWrapper.visible = false; sc
 
 const trackMaterialRed = new THREE.MeshBasicMaterial({ color: 0xff0055, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
 const trackMaterialBlue = new THREE.MeshBasicMaterial({ color: 0x00bcd4, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-/** Volumetric heat pellet (not a camera-aligned card — single-plane billboards read flat in chase). */
-const FLARE_SPHERE_R = 0.4;
-const flareSphereGeo = new THREE.SphereGeometry(FLARE_SPHERE_R, 10, 10);
+/** Soft heat pellet: THREE.Sprite + radial gradient (tiny → grow → feather, yellow→orange→brown). */
 let flareSpriteTex = null;
 function getFlareSpriteTex() {
     if (!flareSpriteTex && typeof AirArenaFlareVfx !== 'undefined' && AirArenaFlareVfx.genTexture) {
@@ -759,19 +757,10 @@ function getFlareSpriteTex() {
     }
     return flareSpriteTex;
 }
-/** Map look.tTurns to pre-billboard sphere scales (0.5 → 1.0 → 1.5 on 0.4m geo). */
-function flareSphereScaleFromTurns(tTurns) {
-    const t = Math.max(0, Number(tTurns) || 0);
-    const smooth = (u) => {
-        const x = Math.max(0, Math.min(1, u));
-        return x * x * (3 - 2 * x);
-    };
-    if (t <= 1) return 0.5 + 0.5 * smooth(t);
-    return 1.0 + 0.5 * smooth(Math.min(1, t - 1));
-}
 function makeFlareMesh() {
-    const mat = new THREE.MeshBasicMaterial({
-        map: getFlareSpriteTex() || undefined,
+    const tex = getFlareSpriteTex();
+    const mat = new THREE.SpriteMaterial({
+        map: tex || undefined,
         color: 0xffff00,
         transparent: true,
         opacity: 1,
@@ -779,11 +768,12 @@ function makeFlareMesh() {
         depthWrite: false,
         depthTest: true
     });
-    const mesh = new THREE.Mesh(flareSphereGeo.clone(), mat);
-    mesh.name = 'flareVfxSprite';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
-    return mesh;
+    const sprite = new THREE.Sprite(mat);
+    sprite.name = 'flareVfxSprite';
+    sprite.frustumCulled = false;
+    sprite.renderOrder = 6;
+    sprite.center.set(0.5, 0.5);
+    return sprite;
 }
 function applyFlareVisual(mesh, flare) {
     if (!mesh || !flare || !flare.pos) return;
@@ -794,10 +784,10 @@ function applyFlareVisual(mesh, flare) {
         : (Number.isFinite(Number(flare.ageSteps))
             ? Number(flare.ageSteps)
             : (Number(flare.age) || 0) * spt);
-    const look = api && api.look ? api.look(ageSteps) : { scale: 0.16, color: 0xffff00, opacity: 1, tTurns: 0 };
+    const look = api && api.look ? api.look(ageSteps) : { scale: 0.16, color: 0xffff00, opacity: 1 };
     mesh.position.copy(flare.pos);
-    const sphereScale = flareSphereScaleFromTurns(look.tTurns);
-    mesh.scale.set(sphereScale, sphereScale, sphereScale);
+    const s = look.scale;
+    mesh.scale.set(s, s, 1);
     if (mesh.material) {
         if (mesh.material.color && typeof mesh.material.color.setHex === 'function') {
             mesh.material.color.setHex(look.color);
