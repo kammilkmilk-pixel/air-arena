@@ -1770,6 +1770,11 @@ function renderCombatFrame(currentLog, animProgress) {
     vfxToRender.forEach(({ trigger, ageFrames }) => {
         if (ageFrames < 0) return;
 
+        if (window.AirArenaDistantExplosionAudio
+            && typeof AirArenaDistantExplosionAudio.onVfxTrigger === 'function') {
+            AirArenaDistantExplosionAudio.onVfxTrigger(trigger, ageFrames);
+        }
+
         if (trigger.type === 'debris') {
             if (ageFrames <= 2 && !trigger._replaySpawned && typeof spawnAircraftDebris === 'function') {
                 trigger._replaySpawned = true;
