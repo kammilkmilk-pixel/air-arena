@@ -123,6 +123,12 @@ window.AirArenaRadioHud = (function () {
         const key = cueKey(cue);
         if (spokenKeys[key]) return;
         spokenKeys[key] = 1;
+        if (cue.event === 'fire_rocket') {
+            if (window.AirArenaRocketLaunchAudio && AirArenaRocketLaunchAudio.play) {
+                AirArenaRocketLaunchAudio.play();
+            }
+            return;
+        }
         const text = formatLine(cue);
         if (!text) return;
         if (!ttsOn()) return;
