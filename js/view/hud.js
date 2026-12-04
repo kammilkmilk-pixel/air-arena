@@ -801,6 +801,33 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
         return { joyX: joyX / len, joyY: joyY / len };
     }
 
+    /** Bomb CCIP and rocket IMPACT: drag moves the surface落點, not just a relative nose nudge. */
+    function teamUsesSurfaceAimLink(t) {
+        if (!t) return false;
+        if (t.weapon === 'bomb') return true;
+        if (t.weapon === 'rocket'
+            && typeof AirArenaRocket !== 'undefined'
+            && typeof AirArenaRocket.getTeamFuzeMode === 'function'
+            && AirArenaRocket.getTeamFuzeMode(t) === 'impact') {
+            if (typeof AirArenaRocket.computeRocketAimSolution !== 'function') return true;
+            const enemyId = (typeof GameContext !== 'undefined' && GameContext.getTargetId)
+                ? GameContext.getTargetId(t.id)
+                : null;
+            const enemy = (enemyId && typeof teams !== 'undefined') ? teams[enemyId] : null;
+            if (!enemy) return true;
+            const sol = AirArenaRocket.computeRocketAimSolution(t, enemy);
+            return !!(sol && sol.grounded);
+        }
+        return false;
+    }
+
+  /** Surface aim: refresh path preview after stick change from 落點 drag. */
+    function refreshFlightPreviewAfterAim(t) {
+        if (t && t._hudBombCcipCache) t._hudBombCcipCache = null;
+        if (typeof uiRefreshPreview === 'function') uiRefreshPreview(t);
+        else if (typeof updateDashboardUI === 'function') updateDashboardUI(t);
+    }
+
     /** Relative drag: preserve stick on pointer-down; only change after move. */
     function applyNoseFromPointer(clientX, clientY) {
         const t = canPilotActive();
@@ -816,14 +843,28 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
             syncJoystickHandle(startJoyX, startJoyY);
             return;
         }
+
+        if (teamUsesSurfaceAimLink(t)
+            && typeof AirArenaBomb !== 'undefined'
+            && typeof AirArenaBomb.steerJoyFromScreenAim === 'function') {
+            const surf = AirArenaBomb.steerJoyFromScreenAim(t, clientX, clientY);
+            if (surf) {
+                const next = clampJoyVector(surf.joyX, surf.joyY);
+                if (!GameContext.stateMachine.setJoystickInput(t.id, next.joyX, next.joyY)) return;
+                syncJoystickHandle(next.joyX, next.joyY);
+                window._lcosDragClient = { x: clientX, y: clientY };
+                refreshFlightPreviewAfterAim(t);
+                return;
+            }
+        }
+
         const { softPx, fullPx } = getDragRadii();
         const mag = mapDistToJoyMag(dist, softPx, fullPx);
         const delta = mapScreenDragToJoy(dx, dy, mag, t);
         const next = clampJoyVector(startJoyX + delta.joyX, startJoyY + delta.joyY);
         if (!GameContext.stateMachine.setJoystickInput(t.id, next.joyX, next.joyY)) return;
         syncJoystickHandle(next.joyX, next.joyY);
-        if (typeof uiRefreshPreview === 'function') uiRefreshPreview(t);
-        else if (typeof updateDashboardUI === 'function') updateDashboardUI(t);
+        refreshFlightPreviewAfterAim(t);
     }
 
     function setOrbitLocked(locked, backupKey = '_lcosOrbitBackup') {
@@ -859,6 +900,7 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
         mapDistToJoyMag,
         mapScreenDragToJoy,
         clampJoyVector,
+        teamUsesSurfaceAimLink,
         syncCockpitJoy: syncJoystickHandle,
         setOrbitLocked
     };
@@ -905,6 +947,7 @@ function updateLcosGunHeatRing(team, coneCx = 50, coneCy = 50, coneR = 37.4, vis
         const wasDrag = dragMoved;
         window.isDraggingLcosRing = false;
         activePointerId = null;
+        window._lcosDragClient = null;
         setOrbitLocked(false, '_lcosOrbitBackup');
         setLcosDragShield(false);
         ['lcos-grab-ring', 'lcos-grab-hit'].forEach((id) => {
@@ -1109,6 +1152,29 @@ function resolveLcosScreenPos(aimPoint, noseAnchorWorld, opts) {
     px = Math.max(margin, Math.min(w - margin, px));
     py = Math.max(margin, Math.min(h - margin, py));
     return { px, py };
+}
+
+/** Smooth LCOS pipper motion; while surface-aim dragging, pin to the finger. */
+function placeLcosPipperScreen(lcosPipper, px, py, ringDragging, lerpRate) {
+    if (!lcosPipper) return;
+    const pin = ringDragging && window._lcosDragClient;
+    if (pin) {
+        lcosPipper.style.left = `${window._lcosDragClient.x}px`;
+        lcosPipper.style.top = `${window._lcosDragClient.y}px`;
+        if (!window.lcosLastPos) window.lcosLastPos = new THREE.Vector2(px, py);
+        else window.lcosLastPos.set(window._lcosDragClient.x, window._lcosDragClient.y);
+        return;
+    }
+    const rate = Number.isFinite(lerpRate) ? lerpRate : 0.4;
+    if (!window.lcosLastPos) {
+        window.lcosLastPos = new THREE.Vector2(px, py);
+    } else {
+        const screenDist = window.lcosLastPos.distanceTo(new THREE.Vector2(px, py));
+        if (screenDist > 400) window.lcosLastPos.set(px, py);
+        else window.lcosLastPos.lerp(new THREE.Vector2(px, py), rate);
+    }
+    lcosPipper.style.left = `${window.lcosLastPos.x}px`;
+    lcosPipper.style.top = `${window.lcosLastPos.y}px`;
 }
 
 window.updateDynamicHUD = function() {
@@ -1681,15 +1747,7 @@ window.updateDynamicHUD = function() {
             lcosPipper.style.display = 'block';
             const px = screenPos.px;
             const py = screenPos.py;
-            if (!window.lcosLastPos) {
-                window.lcosLastPos = new THREE.Vector2(px, py);
-            } else {
-                const screenDist = window.lcosLastPos.distanceTo(new THREE.Vector2(px, py));
-                if (screenDist > 400) window.lcosLastPos.set(px, py);
-                else window.lcosLastPos.lerp(new THREE.Vector2(px, py), 0.42);
-            }
-            lcosPipper.style.left = `${window.lcosLastPos.x}px`;
-            lcosPipper.style.top = `${window.lcosLastPos.y}px`;
+            placeLcosPipperScreen(lcosPipper, px, py, ringDragging, 0.42);
 
             // Scale pipper diameter to physical VT / blast radius at aim point.
             const fallbackBlast = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketBlastRadius === 'function')
@@ -1771,31 +1829,20 @@ window.updateDynamicHUD = function() {
         if (t.userData && t.userData.gunPreview) t.userData.gunPreview.visible = false;
         if (ghostHud) ghostHud.style.display = 'none';
 
-        const myGhostForward = new THREE.Vector3(0, 0, 1).applyQuaternion(myGhostQuat).normalize();
-        const noseAnchor = myGhostPos.clone().add(myGhostForward.clone().multiplyScalar(18));
         let bombImpact = null;
-        if (typeof AirArenaBomb !== 'undefined'
-            && typeof AirArenaBomb.estimateReleaseState === 'function'
-            && typeof AirArenaBomb.computeBallisticPath === 'function') {
-            const rel = AirArenaBomb.estimateReleaseState(t);
-            if (rel && rel.pos && rel.vel) {
-                const bCfg = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getBombConfig === 'function')
-                    ? CONFIG.getBombConfig() : ((CONFIG && CONFIG.weapons && CONFIG.weapons.bomb) || {});
-                const spt = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getStepsPerTurn === 'function')
-                    ? CONFIG.getStepsPerTurn() : 100;
-                const grav = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getGravity === 'function')
-                    ? CONFIG.getGravity() : 9.8;
-                const sig = `${t.id || ''}|${rel.pos.x.toFixed(2)},${rel.pos.y.toFixed(2)},${rel.pos.z.toFixed(2)}|${rel.vel.x.toFixed(2)},${rel.vel.y.toFixed(2)},${rel.vel.z.toFixed(2)}|${spt}|${grav}|${bCfg.gravityScale || 1}|${bCfg.drag || 0}|${bCfg.groundY || 0}`;
-                if (t._hudBombCcipCache && t._hudBombCcipCache.sig === sig) {
-                    bombImpact = t._hudBombCcipCache.impact;
-                } else {
-                    const path = AirArenaBomb.computeBallisticPath(rel.pos, rel.vel, {});
-                    bombImpact = (path && path.impact) ? path.impact.clone() : null;
-                    t._hudBombCcipCache = { sig, impact: bombImpact };
-                }
+        let releasePos = myGhostPos;
+        let releaseQuat = myGhostQuat;
+        if (typeof AirArenaBomb !== 'undefined' && typeof AirArenaBomb.computeCcipImpact === 'function') {
+            const ccip = AirArenaBomb.computeCcipImpact(t);
+            if (ccip && ccip.release) {
+                releasePos = ccip.release.pos || releasePos;
+                releaseQuat = ccip.release.quat || releaseQuat;
+                bombImpact = ccip.impact ? ccip.impact.clone() : null;
             }
         }
-        const aimWorld = bombImpact || myGhostPos.clone().add(myGhostForward.clone().multiplyScalar(42));
+        const releaseForward = new THREE.Vector3(0, 0, 1).applyQuaternion(releaseQuat).normalize();
+        const noseAnchor = releasePos.clone().add(releaseForward.clone().multiplyScalar(18));
+        const aimWorld = bombImpact || releasePos.clone().add(releaseForward.clone().multiplyScalar(42));
         const aimPoint = aimWorld.clone().project(camera);
         const screenPos = resolveLcosScreenPos(aimPoint, noseAnchor, { directWorld: !!bombImpact });
 
@@ -1805,15 +1852,7 @@ window.updateDynamicHUD = function() {
             lcosPipper.style.display = 'block';
             const px = screenPos.px;
             const py = screenPos.py;
-            if (!window.lcosLastPos) {
-                window.lcosLastPos = new THREE.Vector2(px, py);
-            } else {
-                const screenDist = window.lcosLastPos.distanceTo(new THREE.Vector2(px, py));
-                if (screenDist > 400) window.lcosLastPos.set(px, py);
-                else window.lcosLastPos.lerp(new THREE.Vector2(px, py), 0.42);
-            }
-            lcosPipper.style.left = `${window.lcosLastPos.x}px`;
-            lcosPipper.style.top = `${window.lcosLastPos.y}px`;
+            placeLcosPipperScreen(lcosPipper, px, py, ringDragging, 0.42);
             lcosPipper.style.width = '56px';
             lcosPipper.style.height = '56px';
 
@@ -1835,8 +1874,11 @@ window.updateDynamicHUD = function() {
             const bCol = (t.wpnQueued && t.queuedAction === 'bomb') ? '#00e5ff' : '#c8e06a';
             setSurfaceReticle(true, bCol);
             paintPipperColor(false, bCol);
+            const slantDist = bombImpact ? releasePos.distanceTo(bombImpact) : NaN;
             updateLcosWeaponTag(t, {
                 distance: myGhostPos.distanceTo(enemyGhostPos),
+                slantDist,
+                grounded: !!bombImpact,
                 inRange: false,
                 obscured: isObscured
             });

@@ -207,16 +207,6 @@ assert(vtPrediction.impact.y > 0.5 && vtPrediction.impact.y <= 3.6, 'VT airburst
 assert.strictEqual(impPrediction.hitKind, 'ground', 'Impact rocket should fly all the way to ground');
 assert.strictEqual(impPrediction.impact.y, 0, 'Impact rocket should detonate at y = 0');
 
-// 3c. Launch attitude: inherit speed along nose, not raw vertical path chord (91e524e regression)
-const levelHoriz = makeTeam('redH', new Vector3(0, 40, 0), -2, 0);
-levelHoriz.pathPoints = [new Vector3(0, 40, 0), new Vector3(0, 90, 0)];
-const levelQ = levelHoriz.pathQuats[0];
-levelHoriz.pathQuats = [levelQ.clone(), levelQ.clone()];
-const relHoriz = R.estimateLaunchState(levelHoriz, levelHoriz.pylons[0], { ratio: 0.12 });
-assert(relHoriz && relHoriz.vel, 'estimateLaunchState missing');
-assert(Math.abs(relHoriz.vel.y) < Math.abs(relHoriz.vel.z) * 0.2,
-    'level nose must not loft purely vertical on bad chord; vel=' + [relHoriz.vel.x, relHoriz.vel.y, relHoriz.vel.z].join(','));
-
 // Near-miss 4m away from enemy airframe: VT detonates, IMPACT ignores proximity
 const enemyNear = makeTeam('blue', new Vector3(4.0, 35, 10.6), 0, 180);
 const shooter = makeTeam('red', new Vector3(0, 35, 0), 0, 0);

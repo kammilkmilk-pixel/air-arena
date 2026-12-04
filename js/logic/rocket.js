@@ -504,23 +504,13 @@
                     quat = (team.pathQuats && typeof getQuatAt === 'function')
                         ? getQuatAt(r0, team.pathQuats)
                         : cloneQuat(wrapQuatOf(team));
+                    const acVel = new THREE.Vector3().subVectors(p1, p0)
+                        .multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
                     const aimQuat = cloneQuat(quat);
                     if (disp.yaw) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), disp.yaw));
                     if (disp.pitch) aimQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), disp.pitch));
                     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(aimQuat);
-                    if (fwd.lengthSq() > 1e-8) fwd.normalize();
-                    else fwd.set(0, 0, 1);
-                    let inherit = 0;
-                    if (typeof getPathTangentAt === 'function') {
-                        const tan = getPathTangentAt(r0, team.pathPoints, team.pathQuats);
-                        if (tan && tan.lengthSq() > 1e-8) inherit = Math.max(0, tan.dot(fwd));
-                    }
-                    if (inherit < 1e-4) {
-                        const acVel = new THREE.Vector3().subVectors(p1, p0)
-                            .multiplyScalar(1 / Math.max(1e-6, (r1 - r0) || eps));
-                        inherit = Math.max(0, acVel.dot(fwd));
-                    }
-                    vel = fwd.multiplyScalar(baseSpeed * scale + inherit);
+                    vel = acVel.add(fwd.multiplyScalar(baseSpeed * scale));
                     quat = aimQuat;
                     usedPath = true;
                 }

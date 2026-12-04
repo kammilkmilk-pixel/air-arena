@@ -21,9 +21,7 @@ assert.ok(!/match-a2g-row/.test(ui), 'catalog A2G row removed');
 assert.ok(/match-pylon-/.test(ui), 'pylon dropdowns remain');
 assert.ok(/value="rocket"/.test(ui), 'rocket option on pylons');
 assert.ok(/matchLoadoutFromPylonStores/.test(smMatch), 'engage derives loadout from pylons');
-assert.ok(/primeCatalogRocketStores/.test(smMatch), 'rocket mode primed on engage');
-assert.ok(/seat\.control === 'ai' && typeof AirArenaRocket\.armRocketPylons/.test(smMatch),
-    'only AI may mass-arm rocket nests at engage');
+assert.ok(!/primeCatalogRocketStores/.test(smMatch), 'no engage-time rocket nest prime');
 assert.ok(/data-catalog-build="cat4-pylon1"/.test(html), 'index catalog build');
 assert.ok(!/match-crew-a2g-hint/.test(html), 'crew A2G hint removed');
 

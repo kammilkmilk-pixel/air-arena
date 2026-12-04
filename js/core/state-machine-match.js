@@ -364,32 +364,12 @@ window.StateMachineMatchApi = {
         applySeat('red-1', 'red');
         applySeat('blue-1', 'blue');
 
-        const primeCatalogRocketStores = (seatId, teamId) => {
-            const seat = cfg.seats[seatId];
-            const t = this.getTeamOrNull(teamId);
-            if (!seat || !t || t.matchActive === false || !t.pylons) return;
-            if (typeof AirArenaRocket === 'undefined' || !AirArenaRocket.teamRocketPylons) return;
-            const pods = AirArenaRocket.teamRocketPylons(t);
-            if (!pods.length) return;
-            // Rocket mode for LCOS/HUD only — humans arm nests via pylon click (not mass-arm at engage).
-            this.forceWeaponMode(teamId, 'rocket');
-            if (seat.control === 'ai' && typeof AirArenaRocket.armRocketPylons === 'function') {
-                AirArenaRocket.armRocketPylons(t);
-            }
-        };
-
         if (is2v2) {
             applySeat('red-2', 'red2');
             applySeat('blue-2', 'blue2');
             if (typeof tryAttachAllPylons === 'function') {
                 try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
             }
-            [['red-1', 'red'], ['red-2', 'red2'], ['blue-1', 'blue'], ['blue-2', 'blue2']].forEach(([sid, tid]) => {
-                const seat = cfg.seats[sid];
-                if (seat && (seat.control === 'human' || seat.control === 'ai')) {
-                    primeCatalogRocketStores(sid, tid);
-                }
-            });
             if (faceOnEnable) {
                 ['red', 'red2', 'blue', 'blue2'].forEach((id) => {
                     const t = this.getTeamOrNull(id);
@@ -413,12 +393,6 @@ window.StateMachineMatchApi = {
             if (typeof tryAttachAllPylons === 'function') {
                 try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
             }
-            [['red-1', 'red'], ['blue-1', 'blue']].forEach(([sid, tid]) => {
-                const seat = cfg.seats[sid];
-                if (seat && (seat.control === 'human' || seat.control === 'ai')) {
-                    primeCatalogRocketStores(sid, tid);
-                }
-            });
         }
 
         GameContext.state.matchReady = true;

@@ -158,6 +158,72 @@
         return { points, impact, steps, hitGround };
     }
 
+    function activeBombPylon(team) {
+        const pylons = teamBombPylons(team);
+        if (!pylons.length) return null;
+        const armed = pylons.filter((p) => p && p.state === 'armed');
+        return armed[0] || pylons[0];
+    }
+
+    /** CCIP impact from the current planned path (turn-start release). */
+    function computeCcipImpact(team) {
+        if (!team) return null;
+        const pylon = activeBombPylon(team);
+        if (!pylon) return null;
+        const rel = estimateReleaseState(team, pylon);
+        if (!rel || !rel.pos) return null;
+        const path = computeBallisticPath(rel.pos, rel.vel, {});
+        return {
+            pylon,
+            release: rel,
+            impact: path.hitGround ? path.impact : null,
+            path
+        };
+    }
+
+    function groundPlaneY() {
+        const cfg = bombConfig();
+        return cfg.groundY != null ? Number(cfg.groundY) : 0;
+    }
+
+    /** Screen point → ground intersection for impact-aim dragging. */
+    function pickGroundFromScreen(clientX, clientY) {
+        if (typeof camera === 'undefined' || typeof THREE === 'undefined') return null;
+        const w = window.innerWidth || 1;
+        const h = window.innerHeight || 1;
+        const ndc = new THREE.Vector2((clientX / w) * 2 - 1, -(clientY / h) * 2 + 1);
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(ndc, camera);
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -groundPlaneY());
+        const hit = new THREE.Vector3();
+        return raycaster.ray.intersectPlane(plane, hit) ? hit : null;
+    }
+
+    /**
+     * Body-frame stick that points the turn-start nose toward a world target
+     * (same idea as AI steerTowardWorldPoint; drives path + CCIP via joy).
+     */
+    function steerJoyTowardWorldPoint(team, targetWorld) {
+        if (!team || !team.wrapper || !targetWorld || typeof THREE === 'undefined') return null;
+        const origin = (team.startPos && team.startPos.clone)
+            ? team.startPos.clone()
+            : team.wrapper.position.clone();
+        const quat = ((team.wrapper.userData && team.wrapper.userData.logicalQuat)
+            || team.wrapper.quaternion).clone();
+        const to = targetWorld.clone().sub(origin);
+        if (to.lengthSq() < 0.25) return null;
+        const local = to.normalize().applyQuaternion(quat.invert());
+        const joyX = Math.max(-0.88, Math.min(0.88, -local.x * 0.95));
+        const joyY = Math.max(-0.55, Math.min(0.72, local.y * 0.85));
+        return { joyX, joyY };
+    }
+
+    function steerJoyFromScreenAim(team, clientX, clientY) {
+        const hit = pickGroundFromScreen(clientX, clientY);
+        if (!hit) return null;
+        return steerJoyTowardWorldPoint(team, hit);
+    }
+
     /** Release pose: pylon world pos + aircraft forward velocity from planned path. */
     function estimateReleaseState(team, pylon) {
         const cfg = bombConfig();
@@ -294,9 +360,7 @@
             hideCcipPreview();
             return null;
         }
-        const pylons = teamBombPylons(team);
-        const armed = pylons.filter((p) => p.state === 'armed');
-        const pylon = armed[0] || pylons[0];
+        const pylon = activeBombPylon(team);
         if (!pylon) {
             hideCcipPreview();
             return null;
@@ -713,6 +777,10 @@
     Bomb.armBombPylons = armBombPylons;
     Bomb.standbyBombPylons = standbyBombPylons;
     Bomb.computeBallisticPath = computeBallisticPath;
+    Bomb.computeCcipImpact = computeCcipImpact;
+    Bomb.pickGroundFromScreen = pickGroundFromScreen;
+    Bomb.steerJoyTowardWorldPoint = steerJoyTowardWorldPoint;
+    Bomb.steerJoyFromScreenAim = steerJoyFromScreenAim;
     Bomb.estimateReleaseState = estimateReleaseState;
     Bomb.updateCcipPreview = updateCcipPreview;
     Bomb.hideCcipPreview = hideCcipPreview;
