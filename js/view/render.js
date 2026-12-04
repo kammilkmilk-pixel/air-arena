@@ -749,13 +749,25 @@ window.ghostWrapper = new THREE.Group(); window.ghostWrapper.visible = false; sc
 
 const trackMaterialRed = new THREE.MeshBasicMaterial({ color: 0xff0055, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
 const trackMaterialBlue = new THREE.MeshBasicMaterial({ color: 0x00bcd4, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-const flareSpriteGeo = new THREE.PlaneGeometry(1, 1);
+/** Volumetric heat pellet (not a camera-aligned card — single-plane billboards read flat in chase). */
+const FLARE_SPHERE_R = 0.4;
+const flareSphereGeo = new THREE.SphereGeometry(FLARE_SPHERE_R, 10, 10);
 let flareSpriteTex = null;
 function getFlareSpriteTex() {
     if (!flareSpriteTex && typeof AirArenaFlareVfx !== 'undefined' && AirArenaFlareVfx.genTexture) {
         flareSpriteTex = AirArenaFlareVfx.genTexture();
     }
     return flareSpriteTex;
+}
+/** Map look.tTurns to pre-billboard sphere scales (0.5 → 1.0 → 1.5 on 0.4m geo). */
+function flareSphereScaleFromTurns(tTurns) {
+    const t = Math.max(0, Number(tTurns) || 0);
+    const smooth = (u) => {
+        const x = Math.max(0, Math.min(1, u));
+        return x * x * (3 - 2 * x);
+    };
+    if (t <= 1) return 0.5 + 0.5 * smooth(t);
+    return 1.0 + 0.5 * smooth(Math.min(1, t - 1));
 }
 function makeFlareMesh() {
     const mat = new THREE.MeshBasicMaterial({
@@ -765,10 +777,9 @@ function makeFlareMesh() {
         opacity: 1,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        depthTest: true,
-        side: THREE.DoubleSide
+        depthTest: true
     });
-    const mesh = new THREE.Mesh(flareSpriteGeo, mat);
+    const mesh = new THREE.Mesh(flareSphereGeo.clone(), mat);
     mesh.name = 'flareVfxSprite';
     mesh.frustumCulled = false;
     mesh.renderOrder = 6;
@@ -783,9 +794,10 @@ function applyFlareVisual(mesh, flare) {
         : (Number.isFinite(Number(flare.ageSteps))
             ? Number(flare.ageSteps)
             : (Number(flare.age) || 0) * spt);
-    const look = api && api.look ? api.look(ageSteps) : { scale: 0.16, color: 0xffff00, opacity: 1 };
+    const look = api && api.look ? api.look(ageSteps) : { scale: 0.16, color: 0xffff00, opacity: 1, tTurns: 0 };
     mesh.position.copy(flare.pos);
-    mesh.scale.set(look.scale, look.scale, 1);
+    const sphereScale = flareSphereScaleFromTurns(look.tTurns);
+    mesh.scale.set(sphereScale, sphereScale, sphereScale);
     if (mesh.material) {
         if (mesh.material.color && typeof mesh.material.color.setHex === 'function') {
             mesh.material.color.setHex(look.color);
@@ -796,7 +808,6 @@ function applyFlareVisual(mesh, flare) {
             if (tex) mesh.material.map = tex;
         }
     }
-    if (typeof orientVfxBillboard === 'function') orientVfxBillboard(mesh);
     mesh.visible = true;
 }
 const visualFlaresPool = [];
@@ -2788,8 +2799,9 @@ function warmupCombatVfxAndShaders() {
         sparkStreakTex,
         chaffSmokeTex
     ];
-    if (typeof window !== 'undefined' && window.AirArenaFlareVfx && typeof window.AirArenaFlareVfx.getFlareSpriteTex === 'function') {
-        texList.push(window.AirArenaFlareVfx.getFlareSpriteTex());
+    if (typeof getFlareSpriteTex === 'function') {
+        const flareTex = getFlareSpriteTex();
+        if (flareTex) texList.push(flareTex);
     }
 
     ensureLegacyVisualBullets();

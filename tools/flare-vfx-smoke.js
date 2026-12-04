@@ -50,8 +50,11 @@ assert(F.ageStepsOf({ age: 0, ageSteps: 12 }, 100) === 12, 'ageSteps wins');
 const pipeSrc = fs.readFileSync(path.join(__dirname, '../js/logic/combat-pipeline.js'), 'utf8');
 assert(/ageSteps/.test(pipeSrc) && /startFrame/.test(pipeSrc), 'combat-pipeline records flare ageSteps from spawn');
 const rendSrc = fs.readFileSync(path.join(__dirname, '../js/view/render.js'), 'utf8');
-assert(/flareVfxSprite/.test(rendSrc), 'render uses named flare billboard');
-assert(/SphereGeometry\(0\.4/.test(rendSrc) === false, 'old 0.4 sphere flare geo is gone');
+assert(/flareVfxSprite/.test(rendSrc), 'render uses named flare pool mesh');
+assert(/SphereGeometry\(FLARE_SPHERE_R|SphereGeometry\(0\.4/.test(rendSrc), 'volumetric flare sphere restored');
+assert(/flareSphereScaleFromTurns/.test(rendSrc), 'flare uses volumetric scale curve');
+assert(!/function applyFlareVisual[\s\S]{0,800}orientVfxBillboard\(mesh\)/.test(rendSrc),
+    'flare pellets are not camera cards');
 assert(/applyFlareVisual/.test(rendSrc), 'combat + planning share applyFlareVisual');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 assert(/flare-vfx\.js\?v=flare1/.test(html), 'flare-vfx cache-busted');
