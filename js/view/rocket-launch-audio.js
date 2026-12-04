@@ -55,12 +55,16 @@ window.AirArenaRocketLaunchAudio = (function () {
             src.buffer = buf;
             const peak = gainMul * masterSfxScale();
             const dur = Math.max(0.05, Number(buf.duration) || 0.5);
-            const fadeOut = Math.min(0.18, Math.max(0.06, dur * 0.22));
             const t0 = ctx.currentTime;
-            g.gain.setValueAtTime(0.0001, t0);
-            g.gain.linearRampToValueAtTime(peak, t0 + 0.02);
-            g.gain.setValueAtTime(peak, t0 + Math.max(0.02, dur - fadeOut));
-            g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+            if (window.AirArenaLaunchSfxGainEnvelope
+                && typeof window.AirArenaLaunchSfxGainEnvelope.apply === 'function') {
+                window.AirArenaLaunchSfxGainEnvelope.apply(g, peak, dur, t0);
+            } else {
+                g.gain.setValueAtTime(0.0001, t0);
+                g.gain.linearRampToValueAtTime(peak, t0 + 0.02);
+                g.gain.setValueAtTime(peak, t0 + Math.min(3, dur));
+                g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+            }
             src.connect(g);
             g.connect(bus);
             src.start(0);
