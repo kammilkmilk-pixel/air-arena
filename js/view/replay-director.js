@@ -210,6 +210,37 @@
         return true;
     }
 
+    /** Soft-wreck fall has started: the kill step, or a later turn that is only the descent. */
+    function isFallingWreckSubject(log, id, step) {
+        if (!log || !id || !log.softWreck || log.softWreck[id] !== true) return false;
+        if (!log[id] || !Array.isArray(log[id].pts) || log[id].pts.length < 2) return false;
+        const dStep = getDeathStep(log, id);
+        if (dStep >= 0) return step >= dStep;
+        const hpArr = log.hpTrack && log.hpTrack[id];
+        if (Array.isArray(hpArr) && hpArr.length && Number(hpArr[0]) <= 0) return true;
+        return !!(log.destroyed && log.destroyed[id] === true);
+    }
+
+    /**
+     * Adopting `cand` would cut onto a falling wreck.
+     * The view already on that exact subject/mode stays. Tactical wide is not a wreck follow.
+     */
+    function cutFollowsFallingWreck(log, step, cand, current) {
+        if (!cand || cand.mode === 'tactical_wide') return false;
+        const fallingNow = isFallingWreckSubject(log, cand.primaryId, step);
+        const killOntoWreck = !!(log && log.softWreck && log.softWreck[cand.primaryId] === true
+            && (cand.reason === 'kill_missile' || cand.reason === 'kill_crash')
+            && (!current || current.primaryId !== cand.primaryId));
+        if (!fallingNow && !killOntoWreck) return false;
+        if (current
+            && current.primaryId === cand.primaryId
+            && current.mode === cand.mode
+            && (current.missileKey || null) === (cand.missileKey || null)) {
+            return false;
+        }
+        return true;
+    }
+
     /** Collect active airborne missiles for `log` at `step`. */
     function findActiveMissiles(log, roster, step) {
         const out = [];
@@ -610,7 +641,48 @@
                 const cands = evaluateSliceCandidates(battleLog, turnIdx, progress, roster, screenTime, current);
                 if (!cands.length) continue;
 
-                const top = applyAutoAngleHold(cands[0], turnIdx);
+                const stepNow = Math.round(progress * 100);
+                const logNow = battleLog[turnIdx];
+                // Do not cut onto a wreck when its fall starts. Keep the shot already on screen.
+                let pool = cands.filter((c) => !cutFollowsFallingWreck(logNow, stepNow, c, current));
+                if (current && isFallingWreckSubject(logNow, current.primaryId, stepNow)) {
+                    const exact = pool.some((c) => c.primaryId === current.primaryId
+                        && c.mode === current.mode
+                        && (c.missileKey || null) === (current.missileKey || null));
+                    if (!exact) {
+                        pool.push({
+                            priority: current.priority || 1,
+                            primaryId: current.primaryId,
+                            secondaryId: current.secondaryId || null,
+                            mode: current.mode,
+                            missileKey: current.missileKey || null,
+                            reason: current.reason,
+                            impactPos: current.impactPos || null,
+                            critical: false,
+                            holdFallingView: true
+                        });
+                    }
+                }
+                if (!pool.length) {
+                    if (current) {
+                        current.endTime = time + stepDt;
+                        if (current.primaryId && screenTime[current.primaryId] != null) {
+                            screenTime[current.primaryId] += stepDt;
+                        }
+                        continue;
+                    }
+                    pool = cands;
+                }
+                pool.sort((a, b) => b.priority - a.priority);
+                if (pool[0] && pool[0].holdFallingView) {
+                    current.priority = (Number(current.priority) || 40) * 0.92;
+                    current.endTime = time + stepDt;
+                    if (current.primaryId && screenTime[current.primaryId] != null) {
+                        screenTime[current.primaryId] += stepDt;
+                    }
+                    continue;
+                }
+                const top = applyAutoAngleHold(pool[0], turnIdx);
                 if (!current) {
                     current = Object.assign({
                         startTime: time,
@@ -628,8 +700,8 @@
                     // Auto-angle hold may pin mode, so accept matching primary under the held mode.
                     let currentStillValid = false;
                     let currentScore = 0;
-                    for (let k = 0; k < cands.length; k++) {
-                        const c = cands[k];
+                    for (let k = 0; k < pool.length; k++) {
+                        const c = pool[k];
                         const modeOk = c.mode === current.mode
                             || (angleHoldMode && current.mode === angleHoldMode && turnIdx < angleHoldUntilTurn);
                         if (c.primaryId === current.primaryId && modeOk) {
@@ -650,8 +722,8 @@
                         if (top.secondaryId) current.secondaryId = top.secondaryId;
                         if (held >= cfg.maxHoldTurns) {
                             // Gently cycle aircraft on long quiet stretches; angle still respects hold.
-                            const altRaw = cands.find((c) => c.primaryId !== current.primaryId)
-                                || cands.find((c) => c.mode !== current.mode);
+                            const altRaw = pool.find((c) => c.primaryId !== current.primaryId && !c.holdFallingView)
+                                || pool.find((c) => c.mode !== current.mode && !c.holdFallingView);
                             if (altRaw) {
                                 const alt = applyAutoAngleHold(altRaw, turnIdx);
                                 current.endTime = time;

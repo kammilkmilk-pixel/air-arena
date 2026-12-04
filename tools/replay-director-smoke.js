@@ -239,4 +239,58 @@ assert(
 );
 assert(quietChanges >= 1, 'Quiet replay should still re-roll auto angle at least once across 8 turns');
 
+// ============================================================================
+// 6. Soft-wreck fall must not cut the camera onto the falling aircraft
+// ============================================================================
+const fallDeathStep = 8;
+const fallLog = [
+    {
+        turn: 1,
+        red: Object.assign(makeStraightPath(0, 24, -80, 0, 0, 10), { chain: [{ fire: 'none', throttle: 4 }] }),
+        blue: Object.assign(makeStraightPath(0, 24, 80, 0, 0, -10), { chain: [{ fire: 'none', throttle: 4 }] }),
+        vfxTriggers: []
+    },
+    {
+        turn: 2,
+        red: Object.assign(makeStraightPath(0, 24, -40, 0, 0, 12), { chain: [{ fire: 'none', throttle: 4 }] }),
+        blue: Object.assign(makeStraightPath(0, 20, 40, 0, -16, 6), { chain: [{ fire: 'none', throttle: 1 }] }),
+        destroyed: { blue: fallDeathStep },
+        killedBy: { blue: { by: 'red', weapon: 'fox2', step: fallDeathStep } },
+        deathCause: { blue: 'fox2' },
+        softWreck: { blue: true },
+        hpTrack: {
+            red: Array(101).fill(100),
+            blue: Array.from({ length: 101 }, (_, i) => (i < fallDeathStep ? 50 : 0))
+        },
+        redMslTracks: { p1: makeMslTrack({ x: 0, y: 24, z: -20 }, { x: 0, y: 18, z: 42 }) },
+        redExplodedAt: { p1: fallDeathStep },
+        vfxTriggers: []
+    },
+    {
+        turn: 3,
+        red: Object.assign(makeStraightPath(0, 22, 4, 0, 0, 12), { chain: [{ fire: 'none', throttle: 4 }] }),
+        blue: Object.assign(makeStraightPath(8, 8, 32, 2, -6, 6), { chain: [{ fire: 'none', throttle: 1 }] }),
+        destroyed: { blue: true },
+        softWreck: { blue: true },
+        hpTrack: { red: Array(101).fill(100), blue: Array(101).fill(0) },
+        vfxTriggers: []
+    }
+];
+const sbFall = Director.analyzeTimeline(fallLog);
+const fallTime = 2 + (fallDeathStep / 100);
+const viewBeforeFall = Director.getShotAt(sbFall, fallTime - 0.02);
+const viewAtFall = Director.getShotAt(sbFall, fallTime + 0.05);
+assert(viewBeforeFall && viewAtFall, 'wreck-fall beats must still have a camera');
+assert.strictEqual(viewBeforeFall.primaryId, 'red', 'pre-fall view in this fixture is the survivor');
+assert.strictEqual(viewAtFall.primaryId, viewBeforeFall.primaryId, 'fall start must keep the current camera subject');
+assert.strictEqual(viewAtFall.mode, viewBeforeFall.mode, 'fall start must keep the current camera mode');
+assert.notStrictEqual(viewAtFall.reason, 'kill_missile', 'fall start must not adopt the wreck kill camera');
+assert.notStrictEqual(viewAtFall.reason, 'kill_crash', 'fall start must not adopt the wreck crash camera');
+const fallTurnShots = sbFall.shots.filter((s) => s.startTime >= 3 - 1e-6 && s.startTime < 4);
+assert.ok(fallTurnShots.every((s) => s.primaryId !== 'blue'), 'later wreck-fall turn must not cut onto the wreck');
+// Gun kills still frame the shooter, not the falling target.
+const gunStill = Director.getShotAt(sb2v2, 4.50);
+assert.strictEqual(gunStill.primaryId, 'red2');
+assert.strictEqual(gunStill.reason, 'kill_gun');
+
 console.log(`PASS replay-director-smoke (1v1 shots=${sb1v1.shots.length}, 2v2 shots=${sb2v2.shots.length}, 2v2 subjects=${Array.from(focusedSubjects).join('/')}, quietAngleChanges=${quietChanges})`);
