@@ -489,6 +489,14 @@ function uiSyncCoopLayoutButtons() {
     }
 }
 
+const UI_CATALOG_UI_BUILD = 'cat4-a2g2';
+
+function uiCatalogBuildLabel() {
+    const panel = document.getElementById('match-setup-panel');
+    const fromDom = panel && panel.getAttribute('data-catalog-build');
+    return String(fromDom || UI_CATALOG_UI_BUILD || '').trim();
+}
+
 function uiCatalogDisplayVersion() {
     if (typeof CONFIG !== 'undefined' && typeof CONFIG.getDisplayVersion === 'function') {
         return CONFIG.getDisplayVersion();
@@ -503,7 +511,10 @@ function uiCatalogDisplayVersion() {
 
 function uiApplyCatalogVersion() {
     const el = document.getElementById('match-setup-version');
-    if (el) el.textContent = uiCatalogDisplayVersion();
+    if (!el) return;
+    const build = uiCatalogBuildLabel();
+    const base = uiCatalogDisplayVersion();
+    el.textContent = build ? `${base} · ${build}` : base;
 }
 
 function uiT(key) {
@@ -902,6 +913,7 @@ function uiRenderMatchSeatList() {
                 <div class="match-seat-name ${def.faction}">${def.label}</div>
                 ${pilotSelect}
                 ${controlSelect}
+                ${a2gRow}
                 <select id="match-loadout-${def.id}" aria-label="${def.label} loadout"${def.live ? '' : ' disabled'}>
                     <option value="standard"${seat.loadout === 'standard' ? ' selected' : ''}>${uiT('seat.loadoutStandard')}</option>
                     <option value="fox2-rocket"${seat.loadout === 'fox2-rocket' ? ' selected' : ''}>${uiT('seat.loadoutFox2Rocket')}</option>
@@ -910,7 +922,6 @@ function uiRenderMatchSeatList() {
                     <option value="fox2-priority"${seat.loadout === 'fox2-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox2')}</option>
                     <option value="fox1-priority"${seat.loadout === 'fox1-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox1')}</option>
                 </select>
-                ${a2gRow}
                 <div class="match-pylon-row">${pylonSelects}</div>
             </div>
         `;

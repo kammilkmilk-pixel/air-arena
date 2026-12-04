@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rubik+Glitch&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=opsring-603">
+    <link rel="stylesheet" href="css/style.css?v=opsring-a2g2">
 </head>
 <body class="theme-red startup-lock">
     <!-- 1. Boot splash (QR + language + Enter) then catalog / match-setup -->
@@ -39,7 +39,7 @@
                         <button type="button" id="btn-boot-enter" class="boot-enter-btn" data-i18n="boot.enter">進入</button>
                     </div>
                 </div>
-                <div id="match-setup-panel" hidden data-play-mode="pve">
+                <div id="match-setup-panel" hidden data-play-mode="pve" data-catalog-build="cat4-a2g2">
                     <div class="match-setup-title" id="match-setup-title" data-i18n="catalog.title">目錄</div>
                     <div class="match-setup-version" id="match-setup-version" aria-label="version"></div>
                     <div class="catalog-lang-row" id="catalog-lang" role="group" data-i18n-aria="boot.langAria" aria-label="語言">
@@ -115,6 +115,7 @@
                             <div class="match-setup-label" data-i18n="catalog.crewLabel">機組配置</div>
                             <button type="button" id="btn-pilot-random" class="match-map-btn" data-catalog-modes="pve" data-i18n="catalog.randomCallsign">隨機呼號</button>
                         </div>
+                        <p id="match-crew-a2g-hint" class="match-setup-hint match-crew-a2g-hint" data-i18n="catalog.a2gSeatHint">各席位在下方掛載列前可勾選多管火箭與炸彈。</p>
                         <div id="match-seat-list" class="match-seat-list"></div>
                     </div>
                 </div>
@@ -700,7 +701,7 @@
 
     <!-- 模組化遊戲組件 -->
     <script src="js/core/config.js?v=cat31"></script>
-    <script src="js/core/locale.js?v=help2"></script>
+    <script src="js/core/locale.js?v=cat4-a2g2"></script>
     <script src="js/core/combat-airspace.js"></script>
     <script src="js/core/arena-envelope.js"></script>
     <script src="js/ai/weapon-envelope.js?v=hitrad2"></script>
@@ -779,7 +780,7 @@
     <script src="js/view/replay-hud.js?v=rhud1"></script>
     <script src="js/view/ops-radial-ui.js?v=wr4"></script>
     <script src="js/view/theater-clearance.js?v=clear6"></script>
-    <script src="js/view/ui.js?v=cat4-a2g1"></script>
+    <script src="js/view/ui.js?v=cat4-a2g2"></script>
     <script src="js/view/hover-help.js?v=help2"></script>
     <script src="js/core/batch-ai-run.js"></script>
     <script src="js/game.js?v=wakebake-async1-panecam6-cloud1-eng1"></script>

@@ -58,6 +58,20 @@ if ($Restart -and (Test-PortListening $Port)) {
 
 if (Test-PortListening $Port) {
     Write-Host "Already listening on $Port — OK"
+    try {
+        $expectedBuild = $null
+        $indexPath = Join-Path $Root 'index.html'
+        if (Test-Path $indexPath) {
+            $indexHtml = Get-Content $indexPath -Raw -Encoding UTF8
+            if ($indexHtml -match 'data-catalog-build="([^"]+)"') { $expectedBuild = $Matches[1] }
+        }
+        $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 3
+        if ($expectedBuild -and $health.catalogBuild -and $health.catalogBuild -ne $expectedBuild) {
+            Write-Warning "Port $Port serves catalog build '$($health.catalogBuild)' but this tree is '$expectedBuild'. Run: tools/ensure-dev-server.ps1 -Restart"
+        }
+    } catch {
+        # health endpoint optional when an old static server is bound
+    }
 } else {
     Write-Host "Starting serve on $Port..."
     $logOut = Join-Path $env:TEMP "airarena-serve-$Port.out.log"

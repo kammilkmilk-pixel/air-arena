@@ -50,7 +50,7 @@ function testMarkup() {
     assert.ok(/family=Rubik\+Glitch/.test(html), 'Google Fonts loads Rubik Glitch');
     assert.ok(/boot-title-en is-cyan/.test(html) && /boot-title-en is-red/.test(html),
         'boot ACTIVE THEATER has cyan/red glitch layers');
-    assert.ok(/js\/core\/locale\.js\?v=help2/.test(html), 'locale cache-bust help2');
+    assert.ok(/js\/core\/locale\.js\?v=cat4-a2g2/.test(html), 'locale cache-bust cat4-a2g2');
 }
 
 function testLocaleModule() {
@@ -140,7 +140,7 @@ async function testLiveServer() {
     assert.ok(/<title>ACTIVE THEATER<\/title>/.test(html.body), 'live title ACTIVE THEATER');
     assert.ok(/id="boot-qr"/.test(html.body), 'live boot QR');
     assert.ok(/id="btn-boot-enter"/.test(html.body), 'live Enter');
-    assert.ok(/js\/core\/locale\.js\?v=help2/.test(html.body), 'live locale cache-bust');
+    assert.ok(/js\/core\/locale\.js\?v=cat4-a2g2/.test(html.body), 'live locale cache-bust');
     assert.ok(/boot-title-en/.test(html.body) && /戰術空域/.test(html.body), 'live splash has two-line title');
     assert.ok(/class="is-boot"/.test(html.body), 'live starts on boot splash');
 
@@ -148,7 +148,7 @@ async function testLiveServer() {
     assert.strictEqual(qr.status, 200, 'live QR image 200');
     assert.ok(qr.buf.length > 100, 'live QR has bytes');
 
-    const locale = await httpGet(base + '/js/core/locale.js?v=help2');
+    const locale = await httpGet(base + '/js/core/locale.js?v=cat4-a2g2');
     assert.strictEqual(locale.status, 200, 'locale.js 200');
     assert.ok(/airArenaLocale/.test(locale.body), 'live locale storage key');
     assert.ok(/ACTIVE THEATER/.test(locale.body), 'live locale product title');

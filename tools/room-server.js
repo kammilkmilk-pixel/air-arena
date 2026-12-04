@@ -18,6 +18,28 @@ const Proto = require(path.join(__dirname, '..', 'js', 'core', 'netplay-protocol
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.ROOM_PORT || process.env.PORT || 8080);
+
+function readCatalogBuildFromIndex() {
+    try {
+        const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+        const m = html.match(/data-catalog-build="([^"]+)"/);
+        return m ? m[1] : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function readGitHeadShort() {
+    try {
+        const { execSync } = require('child_process');
+        return execSync('git rev-parse --short HEAD', { cwd: ROOT, encoding: 'utf8' }).trim();
+    } catch (e) {
+        return null;
+    }
+}
+
+const CATALOG_BUILD = readCatalogBuildFromIndex();
+const GIT_HEAD = readGitHeadShort();
 const SERVE_STATIC = process.env.SERVE_STATIC !== '0';
 const PROTOCOL = Proto.PROTOCOL;
 const ROOM_TTL_MS = Proto.ROOM_TTL_MS || 45 * 60 * 1000;
@@ -399,7 +421,10 @@ function sendStatic(req, res) {
             rooms: rooms.size,
             queue: queue.length,
             static: SERVE_STATIC,
-            port: PORT
+            port: PORT,
+            root: ROOT,
+            gitHead: GIT_HEAD,
+            catalogBuild: CATALOG_BUILD
         }));
         return;
     }
@@ -471,6 +496,9 @@ async function main() {
     server.listen(PORT, '0.0.0.0', () => {
         const lans = lanAddresses();
         log(`listening 0.0.0.0:${PORT} protocol=${PROTOCOL} static=${SERVE_STATIC ? 'on' : 'off'}`);
+        log(`static root ${ROOT}`);
+        if (GIT_HEAD) log(`git ${GIT_HEAD}`);
+        if (CATALOG_BUILD) log(`catalog build ${CATALOG_BUILD}`);
         log(`local  http://127.0.0.1:${PORT}/`);
         lans.forEach((ip) => log(`mobile http://${ip}:${PORT}/   (same Wi‑Fi)`));
         if (!lans.length) log('no LAN IPv4 found — check Wi‑Fi / firewall');
