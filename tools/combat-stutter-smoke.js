@@ -365,8 +365,10 @@ assert.ok(/prebakeRecentWakeCaches\(12\)/.test(gameSrc),
     'enterReplayMode prebakes up to 12-turn wake window');
 
 const smSrc = readRel('js/core/state-machine.js');
-assert.ok(/prebakeWakeCaches\(\{\s*alsoPrev:\s*true\s*\}\)/.test(smSrc),
-    'commitTurn prebakes wake caches during resolve (before anim frame 0)');
+assert.ok(!/commitTurn[\s\S]{0,280}prebakeWakeCaches/.test(smSrc),
+    'commitTurn does not sync-prebake wakes (turn-boundary hitch)');
+assert.ok(/prebakeWakeCachesAsync/.test(condSrc) && /prebakeWakeCachesAsync/.test(gameSrc),
+    'startCombatAnimation time-slices wake prebake before anim');
 
 console.log(
     `[combat-stutter-smoke] PASS — BVH parity (${hitCount}/300 hits exact, 4800 tris: ` +

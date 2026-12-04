@@ -1069,16 +1069,7 @@ function updateTargetingLock(teamObj) {
 // ==========================================
 // 🌟 戰鬥動畫啟動入口 (安全鎖)
 // ==========================================
-window.startCombatAnimation = function() {
-    GameContext.setReplayMode(false);
-    isReplayingAuto = false;
-    GameContext.state.animProgress = 0.0;
-    GameContext.state._awaitingRadio = false;
-    GameContext.state._shakeFiredSteps = Object.create(null);
-    // Idempotent wake prebake (covers guest path / any commit without bake).
-    if (window.AirArenaCondensation && typeof window.AirArenaCondensation.prebakeWakeCaches === 'function') {
-        try { window.AirArenaCondensation.prebakeWakeCaches({ alsoPrev: true }); } catch (e) { /* ignore */ }
-    }
+function beginCombatAnimationScene() {
     GameContext.setAnimating(true);
     // Human matches: restore remembered multi-view only while combat plays.
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.restoreCombatSplit === 'function') {
@@ -1103,6 +1094,23 @@ window.startCombatAnimation = function() {
     });
     if (window.ghostWrapper) window.ghostWrapper.visible = false;
     if (typeof threatEnvGroup !== 'undefined' && threatEnvGroup) threatEnvGroup.visible = false;
+}
+
+window.startCombatAnimation = function() {
+    GameContext.setReplayMode(false);
+    isReplayingAuto = false;
+    GameContext.state.animProgress = 0.0;
+    GameContext.state._awaitingRadio = false;
+    GameContext.state._shakeFiredSteps = Object.create(null);
+    const C = window.AirArenaCondensation;
+    if (C && typeof C.prebakeWakeCachesAsync === 'function') {
+        C.prebakeWakeCachesAsync({ alsoPrev: true }, beginCombatAnimationScene);
+        return;
+    }
+    if (C && typeof C.prebakeWakeCaches === 'function') {
+        try { C.prebakeWakeCaches({ alsoPrev: true }); } catch (e) { /* ignore */ }
+    }
+    beginCombatAnimationScene();
 };
 
 GameContext.registerService('startCombatAnimation', window.startCombatAnimation);

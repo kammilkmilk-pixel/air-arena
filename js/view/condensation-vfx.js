@@ -617,9 +617,8 @@
      * so the first anim / replay frame does not pay Bezier+intensity cost mid-frame.
      * Idempotent: cache hits return immediately.
      */
-    function prebakeWakeCaches(opts) {
-        if (!Array.isArray(battleLog) || battleLog.length === 0) return { baked: 0, turns: [] };
-        const c = cfg();
+    function prebakeWakeCacheJobs(opts) {
+        if (!Array.isArray(battleLog) || battleLog.length === 0) return { jobs: [], turns: [] };
         let tIdx = (opts && Number.isFinite(Number(opts.tIdx)))
             ? Math.floor(Number(opts.tIdx))
             : (battleLog.length - 1);
@@ -627,15 +626,55 @@
         const alsoPrev = !opts || opts.alsoPrev !== false;
         const turns = [tIdx];
         if (alsoPrev && tIdx > 0) turns.push(tIdx - 1);
-        let baked = 0;
+        const jobs = [];
         for (let ti = 0; ti < turns.length; ti++) {
             const turnLog = battleLog[turns[ti]];
             const ids = aircraftIdsOnTurn(turnLog);
             for (let i = 0; i < ids.length; i++) {
-                if (getTurnWakeCache(ids[i], turns[ti], c)) baked += 1;
+                jobs.push({ id: ids[i], tIdx: turns[ti] });
             }
         }
-        return { baked, turns };
+        return { jobs, turns };
+    }
+
+    function prebakeWakeCaches(opts) {
+        const c = cfg();
+        const plan = prebakeWakeCacheJobs(opts);
+        let baked = 0;
+        for (let i = 0; i < plan.jobs.length; i++) {
+            const j = plan.jobs[i];
+            if (getTurnWakeCache(j.id, j.tIdx, c)) baked += 1;
+        }
+        return { baked, turns: plan.turns };
+    }
+
+    /**
+     * Time-sliced wake prebake (e.g. when a new turn flips `hasNext` on the prior log).
+     * Avoids a single-frame hitch at round boundaries before combat anim starts.
+     */
+    function prebakeWakeCachesAsync(opts, done) {
+        const c = cfg();
+        const plan = prebakeWakeCacheJobs(opts);
+        if (!plan.jobs.length) {
+            if (typeof done === 'function') done();
+            return;
+        }
+        const budgetMs = 6;
+        let i = 0;
+        const tick = () => {
+            const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            while (i < plan.jobs.length) {
+                const j = plan.jobs[i];
+                getTurnWakeCache(j.id, j.tIdx, c);
+                i += 1;
+                if (typeof performance !== 'undefined' && performance.now() - t0 >= budgetMs) break;
+            }
+            if (i < plan.jobs.length) {
+                if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+                else setTimeout(tick, 0);
+            } else if (typeof done === 'function') done();
+        };
+        tick();
     }
 
     /** Bake the newest N turns (default 12) — used when entering ACMI with a full log. */
@@ -1139,6 +1178,7 @@
         centerWakeHideDistance,
         getTurnWakeCache,
         prebakeWakeCaches,
+        prebakeWakeCachesAsync,
         prebakeRecentWakeCaches,
         warmup,
         cfg

@@ -159,6 +159,7 @@ assert(/GameContext.isReplayMode && GameContext.isReplayMode\(\)/.test(condSrc),
 assert(/centerWakeTurns: 12/.test(require('fs').readFileSync(require('path').join(__dirname, '../js/core/config.js'), 'utf8')),
     'config centerWakeTurns is 12');
 assert(typeof C.prebakeWakeCaches === 'function', 'exposes prebakeWakeCaches');
+assert(typeof C.prebakeWakeCachesAsync === 'function', 'exposes prebakeWakeCachesAsync');
 assert(typeof C.prebakeRecentWakeCaches === 'function', 'exposes prebakeRecentWakeCaches');
 assert(/function prebakeWakeCaches/.test(condSrc) && /function getTurnWakeCache/.test(condSrc),
     'prebakeWakeCaches eagerly fills _condWakeCache via getTurnWakeCache');
