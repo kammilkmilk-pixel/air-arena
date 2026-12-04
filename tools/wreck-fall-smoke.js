@@ -20,5 +20,7 @@ assert.ok(/ground_explosion/.test(wreckSrc), 'finalize uses ground explosion not
 assert.ok(!/spawnAircraftDebris/.test(wreckSrc), 'no mid-air aircraft debris shard burst');
 assert.ok(/wreckGroundBurst[\s\S]*ground_explosion/.test(resSrc),
     'resolver fires ground explosion when soft wreck touches ground');
+assert.ok(/pushWreckTrailBlackSmoke/.test(resSrc), 'soft wreck uses dense black smoke helper');
+assert.ok(/color:\s*smokeColor/.test(resSrc), 'wreck trail puffs are tinted black');
 
 console.log('wreck-fall-smoke: PASS');

@@ -564,6 +564,56 @@ function resolveMissilesForStep(step, ratio, ctx) {
     });
 }
 
+/** Dense soot trail while a soft wreck falls — tinted black puffs, not chaff-grey leak smoke. */
+function pushWreckTrailBlackSmoke(log, step, deadPos, fwd) {
+    if (!log || !deadPos) return;
+    if (!log.vfxTriggers) log.vfxTriggers = [];
+    const mh = (typeof CONFIG !== 'undefined' && CONFIG.visuals && CONFIG.visuals.missileHit)
+        ? CONFIG.visuals.missileHit
+        : {};
+    const smokeColor = mh.missileSmokeColor !== undefined ? mh.missileSmokeColor : 0x121316;
+    const smokeColor2 = 0x1d1f24;
+    const scaleBase = (Number(mh.missileSmokeScale) > 0 ? Number(mh.missileSmokeScale) : 1.05) * 1.42;
+    const opacity = (Number(mh.missileSmokeOpacity) > 0 ? Number(mh.missileSmokeOpacity) : 0.84);
+    const life = Math.max(52, Number(mh.missileSmokeLife) || 64);
+    const rot = Math.random() * Math.PI * 2;
+    const driftAft = fwd.clone().multiplyScalar(-0.03);
+    const pos = deadPos.clone();
+    log.vfxTriggers.push({
+        type: 'puff',
+        step,
+        pos,
+        rot,
+        color: smokeColor,
+        scale: scaleBase * 1.22,
+        opacity: Math.min(1, opacity * 1.04),
+        life: Math.round(life * 0.48),
+        drift: driftAft.clone().add(new THREE.Vector3(0, 0.016, 0))
+    });
+    log.vfxTriggers.push({
+        type: 'puff',
+        step,
+        pos: pos.clone(),
+        rot: rot + 1.85,
+        color: smokeColor,
+        scale: scaleBase,
+        opacity,
+        life,
+        drift: driftAft.clone().multiplyScalar(0.7).add(new THREE.Vector3(0, 0.011, 0))
+    });
+    log.vfxTriggers.push({
+        type: 'puff',
+        step,
+        pos: pos.clone(),
+        rot: rot + 3.2,
+        color: smokeColor2,
+        scale: scaleBase * 0.9,
+        opacity: opacity * 0.74,
+        life: Math.round(life * 0.88),
+        drift: driftAft.clone().multiplyScalar(0.45)
+    });
+}
+
 function resolveDamageAndDeathForStep(step, ratio, ctx) {
     const ids = combatActiveIds();
 
@@ -829,8 +879,8 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
                             wind: new THREE.Vector3(0, 0.35, 0)
                         }));
                     }
-                } else if (step % 4 === 0) {
-                    ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: deadPos.clone(), rot: Math.random()*Math.PI*2, scale: 1.1, opacity: 0.4, drift: fwd.clone().multiplyScalar(-0.02) });
+                } else if (step % 3 === 0) {
+                    pushWreckTrailBlackSmoke(ctx.log, step, deadPos, fwd);
                 }
             } else if (step % 2 === 0 && deadPos.y > minH + 0.1) {
                 ctx.log.vfxTriggers.push(sparkBurstTrigger(step, deadPos, 8, 0.4, {
