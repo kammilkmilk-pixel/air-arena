@@ -79,7 +79,7 @@ window.AirArenaChaffDispenseAudio = (function () {
 
         const gainMul = opts && Number.isFinite(Number(opts.gain))
             ? Number(opts.gain)
-            : 0.54;
+            : 0.78;
 
         const run = () => loadBuffer(ctx).then((buf) => {
             const src = ctx.createBufferSource();
