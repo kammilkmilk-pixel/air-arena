@@ -1070,11 +1070,6 @@ function updateTargetingLock(teamObj) {
 // 🌟 戰鬥動畫啟動入口 (安全鎖)
 // ==========================================
 function beginCombatAnimationScene() {
-    if (typeof window !== 'undefined' && window.AirArenaWeaponLaunchAudioSync
-        && typeof window.AirArenaWeaponLaunchAudioSync.onTurnAnimStart === 'function'
-        && Array.isArray(battleLog) && battleLog.length > 0) {
-        window.AirArenaWeaponLaunchAudioSync.onTurnAnimStart(battleLog, battleLog.length - 1);
-    }
     GameContext.setAnimating(true);
     // Human matches: restore remembered multi-view only while combat plays.
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.restoreCombatSplit === 'function') {

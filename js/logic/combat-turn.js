@@ -217,14 +217,6 @@ function executeTurnSimultaneously() {
             }
 
             GameContext.stateMachine.commitTurn(ctx.log);
-            if (typeof window !== 'undefined' && window.AirArenaWeaponLaunchAudioSync
-                && typeof window.AirArenaWeaponLaunchAudioSync.armChaffDispenseForTurn === 'function') {
-                window.AirArenaWeaponLaunchAudioSync.armChaffDispenseForTurn(
-                    battleLog,
-                    battleLog.length - 1,
-                    { untilAnimMs: 220 }
-                );
-            }
             if (typeof AirArenaHostAuthority !== 'undefined' && AirArenaHostAuthority.broadcastTurn) {
                 AirArenaHostAuthority.broadcastTurn(ctx.log);
             }
