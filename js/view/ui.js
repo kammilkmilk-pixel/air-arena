@@ -354,8 +354,12 @@ function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, lab
         }
         if (pm === 'pve') {
             if (def.faction === fac) {
-                seat.control = def.id.endsWith('-2') ? 'ai' : 'human';
-                seat.aiModel = def.id.endsWith('-2') ? 'test_01' : null;
+                if (seat.control === 'ai') {
+                    seat.aiModel = seat.aiModel || 'test_01';
+                } else {
+                    seat.control = 'human';
+                    seat.aiModel = null;
+                }
             }
         }
         if (pm === 'coop') {
@@ -610,6 +614,17 @@ function uiApplyPlayerFaction(faction) {
             seats[other].aiModel = tmp.aiModel || 'test_01';
         }
     } else if (!uiIsLabCatalog()) {
+        if (uiSanitizePlayMode(uiMatchSetupState.playMode) === 'pve') {
+            uiCatalogVisibleSeatDefs(
+                uiMatchSetupState.mode,
+                'pve',
+                false
+            ).forEach((def) => {
+                if (!seats[def.id]) seats[def.id] = {};
+                seats[def.id].control = 'human';
+                seats[def.id].aiModel = null;
+            });
+        }
         uiFinalizeCatalogSeatControls(
             seats,
             uiMatchSetupState.mode,
@@ -779,11 +794,12 @@ function uiRenderMatchSeatList() {
     const lab = uiIsLabCatalog();
     const playMode = uiSanitizePlayMode(uiMatchSetupState.playMode);
     const defs = uiCatalogVisibleSeatDefs(mode, playMode, lab);
-    const showControlSelect = lab;
+    const showControlSelect = lab || playMode === 'pve';
+    const showLabBrainSelect = lab;
     list.innerHTML = defs.map((def) => {
         const seat = uiMatchSetupState.seats[def.id] || {
-            control: 'ai',
-            aiModel: 'test_01',
+            control: playMode === 'pve' ? 'human' : 'ai',
+            aiModel: playMode === 'pve' ? null : 'test_01',
             loadout: 'standard',
             pylons: ['fox1', 'fox2', 'fox2', 'fox1'],
             pilotId: 'random'
@@ -799,15 +815,22 @@ function uiRenderMatchSeatList() {
         const playerAiValue = (controlValue === 'human') ? 'test_01' : controlValue;
         const humanLabel = uiT('seat.human');
         const aiLabel = uiT('seat.ai');
-        const controlSelect = showControlSelect
-            ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
+        const pveControlValue = seat.control === 'ai' ? 'ai' : 'human';
+        let controlSelect = '';
+        if (showLabBrainSelect) {
+            controlSelect = `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
                     <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
                     <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
                     <option value="Rei_02"${controlValue === 'Rei_02' ? ' selected' : ''}>Rei_02</option>
                     <option value="Rei_01"${controlValue === 'Rei_01' ? ' selected' : ''}>Rei_01</option>
                     <option value="test_01"${controlValue === 'test_01' ? ' selected' : ''}>test_01</option>
-                </select>`
-            : '';
+                </select>`;
+        } else if (showControlSelect) {
+            controlSelect = `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
+                    <option value="human"${pveControlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
+                    <option value="ai"${pveControlValue === 'ai' ? ' selected' : ''}>${aiLabel}</option>
+                </select>`;
+        }
         const pilotSelect = '';
         const pylonSelects = [0, 1, 2, 3].map((i) => {
             const raw = pylons[i];
@@ -1399,7 +1422,7 @@ function uiShowMatchSetup() {
             lastPveChallengeId: uiMatchSetupState.lastPveChallengeId || 'skirmish',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard' },
-                'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard' },
+                'red-2': { control: 'human', aiModel: null, loadout: 'standard' },
                 'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard' },
                 'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard' }
             }
