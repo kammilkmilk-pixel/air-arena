@@ -3,6 +3,7 @@
 // ============================================================================
 window.AirArenaLaunchSfxGainEnvelope = (function () {
     const FADE_START_SEC = 3;
+    const FADE_END_SEC = 5.5;
     const ATTACK_SEC = 0.02;
 
     /**
@@ -20,9 +21,13 @@ window.AirArenaLaunchSfxGainEnvelope = (function () {
             g.gain.linearRampToValueAtTime(0.0001, t0 + d);
             return;
         }
+        const silentAt = Math.min(FADE_END_SEC, d);
         g.gain.setValueAtTime(peak, t0 + FADE_START_SEC);
-        g.gain.linearRampToValueAtTime(0.0001, t0 + d);
+        g.gain.linearRampToValueAtTime(0.0001, t0 + silentAt);
+        if (d > FADE_END_SEC) {
+            g.gain.setValueAtTime(0.0001, t0 + FADE_END_SEC);
+        }
     }
 
-    return { apply, FADE_START_SEC, ATTACK_SEC };
+    return { apply, FADE_START_SEC, FADE_END_SEC, ATTACK_SEC };
 })();
