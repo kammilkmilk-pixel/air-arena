@@ -7,3 +7,8 @@ rocket-launch.mp3
   Freesound sound 521377 — "rocket-launch" by jarusca
   https://freesound.org/people/jarusca/sounds/521377/
   (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+ground-bomb-explosion.wav
+  Freesound sound 398799 — "huge-cinematic-explosion-mixed" by evanboyerman
+  https://freesound.org/people/evanboyerman/sounds/398799/
+  (Uploaded copy did not include license text; see the Freesound page for terms.)

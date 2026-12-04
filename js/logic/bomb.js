@@ -369,15 +369,20 @@
         const seed = (typeof sparkSeedFrom === 'function')
             ? sparkSeedFrom(step, pos)
             : ((Math.random() * 0xffffffff) >>> 0);
-        ctx.log.vfxTriggers.push({
+        const groundTrig = {
             type: 'ground_explosion',
             step,
             pos: pos.clone(),
             radius: blastR,
             scale: Math.max(0.95, Math.min(1.65, exScale * 0.52)),
             seed,
-            surface: surf
-        });
+            surface: surf,
+            weapon: 'bomb'
+        };
+        if (surf === 'ground') {
+            groundTrig.airArenaSfx = 'bomb_ground';
+        }
+        ctx.log.vfxTriggers.push(groundTrig);
         if (typeof sparkBurstTrigger === 'function') {
             const sparkPos = pos.clone();
             if (surf === 'ground') sparkPos.y = Math.max(sparkPos.y, 0.2);
