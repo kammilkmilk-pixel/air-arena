@@ -1,6 +1,6 @@
 // ============================================================================
 // radio-cues.js - Frozen speech events for ACMI radio (not dump needles)
-// Events: illuminate | fire_gun | fire_msl | fire_fox1 | break_left | break_right
+// Events: illuminate | fire_gun | fire_msl | fire_fox1 | fire_rocket | break_left | break_right
 //         | chaff_away | flare_away | urban_escape | kill | wingman_down
 // ============================================================================
 (function initRadioCues(root, factory) {
@@ -13,6 +13,7 @@
         'fire_gun',
         'fire_msl',
         'fire_fox1',
+        'fire_rocket',
         'break_left',
         'break_right',
         'chaff_away',
@@ -27,6 +28,7 @@
         fire_gun: '{callsign}, Guns.',
         fire_msl: '{callsign}, Fox 2.',
         fire_fox1: '{callsign}, Fox 1.',
+        fire_rocket: '',
         break_left: '{callsign}, Break left.',
         break_right: '{callsign}, Break right.',
         chaff_away: '{callsign}, Chaff away.',
@@ -111,6 +113,24 @@
         }
         if (!type && hasFox1Commit(team)) type = 'fox1';
         return { launch, type: type || 'fox2' };
+    }
+
+    /** Launch combat frames for rockets fired this turn (salvo spacing). */
+    function rocketLaunchSteps(team) {
+        const steps = [];
+        const list = (team && team.activeRockets) || [];
+        list.forEach((r) => {
+            if (!r || r.exploded) return;
+            const ls = Number(r.launchStep);
+            if (Number.isFinite(ls) && ls >= 0) steps.push(ls);
+        });
+        if (steps.length) return steps.sort((a, b) => a - b);
+        if (chainFire(team) !== 'rocket') return [];
+        const g = (typeof globalThis !== 'undefined') ? globalThis : ((typeof window !== 'undefined') ? window : null);
+        const delay = (g && g.AirArenaRocket && g.AirArenaRocket.launchDelaySteps)
+            ? g.AirArenaRocket.launchDelaySteps()
+            : 12;
+        return [delay];
     }
 
     function breakSideOf(action) {
@@ -206,6 +226,16 @@
                     speakerSeatId: id,
                     callsign: cs,
                     event: fox1Shot ? 'fire_fox1' : 'fire_msl'
+                });
+            }
+            if (fire === 'rocket') {
+                rocketLaunchSteps(t).forEach((step) => {
+                    pushCue(cues, seen, {
+                        step,
+                        speakerSeatId: id,
+                        callsign: cs,
+                        event: 'fire_rocket'
+                    });
                 });
             }
             const side = breakSideOf(t.aiLastAction);
