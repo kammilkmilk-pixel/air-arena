@@ -86,14 +86,23 @@ window.AirArenaChaffDispenseAudio = (function () {
             const g = ctx.createGain();
             src.buffer = buf;
             const peak = gainMul * masterSfxScale();
-            const t0 = ctx.currentTime;
-            const duration = Math.min(PLAY_DURATION_SEC, Math.max(0.05, buf.duration));
+            const scheduleAt = opts && Number.isFinite(Number(opts.when))
+                ? Number(opts.when)
+                : ctx.currentTime;
+            const bufOff = opts && Number.isFinite(Number(opts.bufferOffset))
+                ? Math.max(0, Math.min(PLAY_DURATION_SEC - 0.05, Number(opts.bufferOffset)))
+                : 0;
+            const duration = Math.min(
+                PLAY_DURATION_SEC - bufOff,
+                Math.max(0.05, Number(buf.duration) - bufOff)
+            );
+            const t0 = scheduleAt;
             g.gain.setValueAtTime(0.0001, t0);
             g.gain.linearRampToValueAtTime(peak, t0 + 0.03);
             g.gain.linearRampToValueAtTime(0.0001, t0 + duration);
             src.connect(g);
             g.connect(bus);
-            src.start(0, 0, duration);
+            src.start(t0, bufOff, duration);
         }).catch(() => false);
 
         if (ctx.state === 'suspended' && ctx.resume) {

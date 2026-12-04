@@ -1694,7 +1694,7 @@ function renderCombatFrame(currentLog, animProgress) {
     }
     if (!combatSfxMute && typeof window !== 'undefined' && window.AirArenaWeaponLaunchAudioSync
         && typeof window.AirArenaWeaponLaunchAudioSync.syncFrame === 'function') {
-        window.AirArenaWeaponLaunchAudioSync.syncFrame(battleLog, turnIdx, trackIdx);
+        window.AirArenaWeaponLaunchAudioSync.syncFrame(battleLog, turnIdx, trackIdx, animProgress);
     }
 
     // Trim forward path ribbon so ONLY the remaining segment ahead of the aircraft stays red/cyan;
