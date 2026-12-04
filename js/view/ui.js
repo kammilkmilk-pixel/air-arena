@@ -1365,6 +1365,9 @@ function uiBindNetplayControlsOnce() {
 }
 
 function uiShowMatchSetup() {
+    if (window.AirArenaEngineAudio && typeof AirArenaEngineAudio.stop === 'function') {
+        AirArenaEngineAudio.stop();
+    }
     const screen = document.getElementById('startup-screen');
     const panel = document.getElementById('match-setup-panel');
     const footer = document.getElementById('startup-setup-footer');
