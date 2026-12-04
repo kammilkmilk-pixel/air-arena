@@ -1,9 +1,17 @@
 // ============================================================================
-// rocket-launch-audio.js — Single rocket shot one-shot (Freesound 521377)
+// rocket-launch-audio.js — Single rocket shot one-shot (Freesound 182794)
 // See assets/audio/CREDITS.txt
 // ============================================================================
 window.AirArenaRocketLaunchAudio = (function () {
-    const LAUNCH_URL = 'assets/audio/rocket-launch.mp3?v=rkt1';
+    const LAUNCH_URL = 'assets/audio/rocket-launch.flac?v=rkt182794';
+    /** Source file window (seconds). */
+    const SRC_OFFSET_SEC = 0.5;
+    const SRC_END_SEC = 6;
+    const PLAY_DURATION_SEC = SRC_END_SEC - SRC_OFFSET_SEC;
+    /** Gain fade on playback timeline (seconds from fire). */
+    const FADE_START_SEC = 4;
+    const FADE_END_SEC = 6;
+    const ATTACK_SEC = 0.02;
 
     let buffer = null;
     let loadPromise = null;
@@ -19,7 +27,7 @@ window.AirArenaRocketLaunchAudio = (function () {
         if (loadPromise) return loadPromise;
         loadPromise = fetch(LAUNCH_URL)
             .then((r) => {
-                if (!r.ok) throw new Error('rocket launch mp3 ' + r.status);
+                if (!r.ok) throw new Error('rocket launch flac ' + r.status);
                 return r.arrayBuffer();
             })
             .then((ab) => new Promise((resolve, reject) => {
@@ -34,6 +42,17 @@ window.AirArenaRocketLaunchAudio = (function () {
                 throw err;
             });
         return loadPromise;
+    }
+
+    function applyRocketGain(g, peak, t0) {
+        const attack = Math.min(ATTACK_SEC, PLAY_DURATION_SEC * 0.4);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(peak, t0 + attack);
+        const fadeStart = Math.min(FADE_START_SEC, FADE_END_SEC);
+        if (fadeStart > attack) {
+            g.gain.setValueAtTime(peak, t0 + fadeStart);
+        }
+        g.gain.linearRampToValueAtTime(0.0001, t0 + FADE_END_SEC);
     }
 
     /** One rocket leaving the pod (per fire_rocket radio cue). */
@@ -54,21 +73,16 @@ window.AirArenaRocketLaunchAudio = (function () {
             const g = ctx.createGain();
             src.buffer = buf;
             const peak = gainMul * masterSfxScale();
-            const dur = Math.max(0.05, Number(buf.duration) || 0.5);
             const t0 = ctx.currentTime;
-            if (window.AirArenaLaunchSfxGainEnvelope
-                && typeof window.AirArenaLaunchSfxGainEnvelope.apply === 'function') {
-                window.AirArenaLaunchSfxGainEnvelope.apply(g, peak, dur, t0);
-            } else {
-                g.gain.setValueAtTime(0.0001, t0);
-                g.gain.linearRampToValueAtTime(peak, t0 + 0.02);
-                const silentAt = Math.min(4, dur);
-                g.gain.setValueAtTime(peak, t0 + Math.min(2, dur));
-                g.gain.linearRampToValueAtTime(0.0001, t0 + silentAt);
-            }
+            const offset = Math.min(SRC_OFFSET_SEC, Math.max(0, buf.duration - 0.05));
+            const duration = Math.min(
+                PLAY_DURATION_SEC,
+                Math.max(0.05, buf.duration - offset)
+            );
+            applyRocketGain(g, peak, t0);
             src.connect(g);
             g.connect(bus);
-            src.start(0);
+            src.start(0, offset, duration);
         }).catch(() => false);
 
         if (ctx.state === 'suspended' && ctx.resume) {

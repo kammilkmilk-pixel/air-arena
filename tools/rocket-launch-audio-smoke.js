@@ -26,16 +26,20 @@ function httpGet(url) {
 }
 
 function testFiles() {
-    assert.ok(fs.statSync(path.join(ROOT, 'assets/audio/rocket-launch.mp3')).size > 10000);
-    assert.ok(/521377/.test(read('assets/audio/CREDITS.txt')));
-    assert.ok(/rocket-launch-audio\.js\?v=rkt1/.test(read('index.html')));
+    assert.ok(fs.statSync(path.join(ROOT, 'assets/audio/rocket-launch.flac')).size > 10000);
+    assert.ok(/182794/.test(read('assets/audio/CREDITS.txt')));
+    assert.ok(/rocket-launch-audio\.js\?v=rkt182794/.test(read('index.html')));
+    const rkt = read('js/view/rocket-launch-audio.js');
+    assert.ok(/SRC_OFFSET_SEC\s*=\s*0\.5/.test(rkt) && /SRC_END_SEC\s*=\s*6/.test(rkt), 'rocket plays 0.5s–6s slice');
+    assert.ok(/FADE_START_SEC\s*=\s*4/.test(rkt) && /FADE_END_SEC\s*=\s*6/.test(rkt), 'rocket fades 4s–6s');
+    assert.ok(!rkt.includes('AirArenaLaunchSfxGainEnvelope'), 'rocket uses its own envelope');
     assert.ok(/fire_rocket/.test(read('js/core/radio-cues.js')));
-    assert.ok(/AirArenaRocketLaunchAudio/.test(read('js/view/radio-hud.js')));
+    assert.ok(/AirArenaRocketLaunchAudio/.test(read('js/view/weapon-launch-audio-sync.js')));
 }
 
 async function testLive(base) {
-    const mp3 = await httpGet(base + '/assets/audio/rocket-launch.mp3?v=rkt1');
-    assert.strictEqual(mp3.status, 200);
+    const flac = await httpGet(base + '/assets/audio/rocket-launch.flac?v=rkt182794');
+    assert.strictEqual(flac.status, 200);
 }
 
 (async function main() {

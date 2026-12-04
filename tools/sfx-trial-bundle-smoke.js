@@ -9,7 +9,7 @@ const assert = require('assert');
 const ROOT = path.resolve(__dirname, '..');
 const ASSETS = [
     '/assets/audio/jet-engine-close.wav',
-    '/assets/audio/rocket-launch.mp3',
+    '/assets/audio/rocket-launch.flac',
     '/assets/audio/ground-bomb-explosion.wav',
     '/assets/audio/distant-explosion.wav',
     '/assets/audio/missile-launch-fox.wav',
