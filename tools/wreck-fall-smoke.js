@@ -20,7 +20,9 @@ assert.ok(/ground_explosion/.test(wreckSrc), 'finalize uses ground explosion not
 assert.ok(!/spawnAircraftDebris/.test(wreckSrc), 'no mid-air aircraft debris shard burst');
 assert.ok(/wreckGroundBurst[\s\S]*ground_explosion/.test(resSrc),
     'resolver fires ground explosion when soft wreck touches ground');
-assert.ok(/step % 4 === 0/.test(resSrc), 'soft wreck uses original light puff cadence');
+assert.ok(/const soft = isFallingWreck[\s\S]*step % 2 === 0 && deadPos\.y > minH \+ 0\.1[\s\S]*scale: 1\.5, opacity: 0\.45/.test(resSrc),
+    'soft wreck uses dense in-air trail from PR #43 era');
+assert.ok(!/step % 4 === 0[\s\S]*scale: 1\.1, opacity: 0\.4/.test(resSrc), 'no chaff-like light puff trail');
 assert.ok(!/pushWreckTrailBlackSmoke/.test(resSrc), 'no black-puff stand-in helper');
 
 console.log('wreck-fall-smoke: PASS');

@@ -829,8 +829,12 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
                             wind: new THREE.Vector3(0, 0.35, 0)
                         }));
                     }
-                } else if (step % 4 === 0) {
-                    ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: deadPos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.1, opacity: 0.4, drift: fwd.clone().multiplyScalar(-0.02) });
+                } else if (step % 2 === 0 && deadPos.y > minH + 0.1) {
+                    ctx.log.vfxTriggers.push(sparkBurstTrigger(step, deadPos, 8, 0.4, {
+                        wind: fwd.clone().multiplyScalar(-0.006)
+                    }));
+                    ctx.log.vfxTriggers.push({ type: 'puff', step: step, pos: deadPos.clone(), rot: Math.random() * Math.PI * 2, scale: 1.5, opacity: 0.45, drift: fwd.clone().multiplyScalar(-0.025) });
+                    ctx.log.vfxTriggers.push({ type: 'flash', step: step, pos: deadPos.clone().add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5))), rot: Math.random() * Math.PI * 2, scale: 0.8 });
                 }
             } else if (step % 2 === 0 && deadPos.y > minH + 0.1) {
                 ctx.log.vfxTriggers.push(sparkBurstTrigger(step, deadPos, 8, 0.4, {
