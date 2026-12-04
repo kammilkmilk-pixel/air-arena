@@ -85,6 +85,9 @@ function executeTurnSimultaneously() {
             } else if (typeof GameContext !== 'undefined' && GameContext.callService) {
                 GameContext.callService('processRocketSalvos', ctx);
             }
+            if (typeof AirArenaLaunchStagger !== 'undefined' && typeof AirArenaLaunchStagger.applyGlobalLaunchStagger === 'function') {
+                AirArenaLaunchStagger.applyGlobalLaunchStagger();
+            }
             processFlares(ctx);
             if (typeof processChaff === 'function') processChaff(ctx);
             hitch.paths = nowMs() - hitch.t0;
