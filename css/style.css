@@ -903,6 +903,29 @@ html.startup-lock body {
 #match-setup-panel.is-lab-catalog .match-seat-row {
     grid-template-columns: 72px minmax(96px, 1.15fr) 1.2fr;
 }
+.match-a2g-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: center;
+    padding: 4px 0 2px;
+    font-size: 12px;
+    color: #ccc;
+}
+.match-a2g-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+}
+.match-a2g-toggle input {
+    width: 16px;
+    height: 16px;
+    accent-color: #00bcd4;
+    cursor: pointer;
+}
 .match-pylon-row {
     grid-column: 1 / -1;
     display: grid;

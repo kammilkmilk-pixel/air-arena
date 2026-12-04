@@ -733,14 +733,26 @@ function uiReadMatchSetupFromDom() {
                 const pel = document.getElementById(`match-pilot-${def.id}`);
                 return (pel && pel.value) || prev.pilotId || 'random';
             }()),
-            pylons: [1, 2, 3, 4].map((n) => {
-                const el = document.getElementById(`match-pylon-${def.id}-${n}`);
-                const raw = el ? el.value : (prev.pylons && prev.pylons[n - 1]) || 'fox2';
-                if (raw === 'fox1' || raw === 'fox2' || raw === 'bomb' || raw === 'rocket' || raw === 'empty') {
-                    return raw;
+            pylons: (function () {
+                let pyl = [1, 2, 3, 4].map((n) => {
+                    const el = document.getElementById(`match-pylon-${def.id}-${n}`);
+                    const raw = el ? el.value : (prev.pylons && prev.pylons[n - 1]) || 'fox2';
+                    if (raw === 'fox1' || raw === 'fox2' || raw === 'bomb' || raw === 'rocket' || raw === 'empty') {
+                        return raw;
+                    }
+                    return 'fox2';
+                });
+                const rocketEl = document.getElementById(`match-a2g-rocket-${def.id}`);
+                const bombEl = document.getElementById(`match-a2g-bomb-${def.id}`);
+                if (rocketEl || bombEl) {
+                    pyl = uiPylonsWithA2gStores(
+                        pyl,
+                        !!(rocketEl && rocketEl.checked),
+                        !!(bombEl && bombEl.checked)
+                    );
                 }
-                return 'fox2';
-            })
+                return pyl;
+            }())
         };
     });
     uiMatchSetupState.coopLayout = coopLayout;
@@ -770,6 +782,57 @@ function uiReadMatchSetupFromDom() {
     }
     uiSyncSpawnSelects(spawnAltitude, spawnSeparation);
     return uiMatchSetupState;
+}
+
+/** Whether seat pylons include multi-tube rocket nests (outer stations). */
+function uiSeatA2gRocketMounted(pylons) {
+    if (!Array.isArray(pylons)) return false;
+    return pylons[0] === 'rocket' || pylons[3] === 'rocket';
+}
+
+function uiSeatA2gBombMounted(pylons) {
+    if (!Array.isArray(pylons)) return false;
+    return pylons.some((w) => w === 'bomb');
+}
+
+/** Apply A2G rocket/bomb toggles; middle pylons stay FOX-2 unless already empty. */
+function uiPylonsWithA2gStores(pylons, rocketOn, bombOn) {
+    const base = (typeof sanitizePylonLoadout === 'function')
+        ? sanitizePylonLoadout(pylons)
+        : (Array.isArray(pylons) ? pylons.slice() : ['fox1', 'fox2', 'fox2', 'fox1']);
+    const mid = (i) => (base[i] === 'empty' ? 'empty' : 'fox2');
+    if (rocketOn && bombOn) {
+        return ['bomb', mid(1), mid(2), 'rocket'];
+    }
+    if (rocketOn) {
+        return ['rocket', mid(1), mid(2), 'rocket'];
+    }
+    if (bombOn) {
+        return ['bomb', mid(1), mid(2), base[3] === 'rocket' ? 'fox1' : (base[3] || 'fox1')];
+    }
+    return base.map((w, i) => {
+        if (w !== 'rocket' && w !== 'bomb') return w;
+        if (i === 0 || i === 3) return 'fox1';
+        return 'fox2';
+    });
+}
+
+function uiSyncA2gLoadoutPreset(seatId, pylons) {
+    const loadoutEl = document.getElementById(`match-loadout-${seatId}`);
+    if (!loadoutEl) return;
+    const rocket = uiSeatA2gRocketMounted(pylons);
+    const bomb = uiSeatA2gBombMounted(pylons);
+    if (rocket && bomb) loadoutEl.value = 'strike';
+    else if (rocket) loadoutEl.value = 'fox2-rocket';
+    else if (!bomb && loadoutEl.value === 'strike') loadoutEl.value = 'standard';
+    else if (!rocket && loadoutEl.value === 'fox2-rocket') loadoutEl.value = 'standard';
+}
+
+function uiApplyPylonValuesToDom(seatId, pylons) {
+    [1, 2, 3, 4].forEach((n) => {
+        const el = document.getElementById(`match-pylon-${seatId}-${n}`);
+        if (el && pylons[n - 1]) el.value = pylons[n - 1];
+    });
 }
 
 function uiRenderMatchSeatList() {
@@ -822,6 +885,18 @@ function uiRenderMatchSeatList() {
                 <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonBomb')}</option>
             </select>`;
         }).join('');
+        const a2gRocket = uiSeatA2gRocketMounted(pylons);
+        const a2gBomb = uiSeatA2gBombMounted(pylons);
+        const a2gRow = `<div class="match-a2g-row" role="group" aria-label="${uiT('catalog.a2gGroup')}">
+                <label class="match-a2g-toggle">
+                    <input type="checkbox" id="match-a2g-rocket-${def.id}"${a2gRocket ? ' checked' : ''}${def.live ? '' : ' disabled'}>
+                    <span>${uiT('catalog.a2gRocket')}</span>
+                </label>
+                <label class="match-a2g-toggle">
+                    <input type="checkbox" id="match-a2g-bomb-${def.id}"${a2gBomb ? ' checked' : ''}${def.live ? '' : ' disabled'}>
+                    <span>${uiT('catalog.a2gBomb')}</span>
+                </label>
+            </div>`;
         return `
             <div class="match-seat-row${disabled}${lab ? ' is-lab' : ''}" data-seat="${def.id}"${note}>
                 <div class="match-seat-name ${def.faction}">${def.label}</div>
@@ -835,6 +910,7 @@ function uiRenderMatchSeatList() {
                     <option value="fox2-priority"${seat.loadout === 'fox2-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox2')}</option>
                     <option value="fox1-priority"${seat.loadout === 'fox1-priority' ? ' selected' : ''}>${uiT('seat.loadoutFox1')}</option>
                 </select>
+                ${a2gRow}
                 <div class="match-pylon-row">${pylonSelects}</div>
             </div>
         `;
@@ -934,8 +1010,20 @@ function uiBindMatchSetupOnce() {
             return;
         }
         if (!e.target.closest('#match-seat-list')) return;
-        // Loadout presets: fill pylons when switching doctrine dropdown.
-        if (e.target && String(e.target.id || '').indexOf('match-loadout-') === 0) {
+        if (e.target && (String(e.target.id || '').indexOf('match-a2g-rocket-') === 0
+            || String(e.target.id || '').indexOf('match-a2g-bomb-') === 0)) {
+            const seatId = String(e.target.id).replace(/^match-a2g-(rocket|bomb)-/, '');
+            const rocketEl = document.getElementById(`match-a2g-rocket-${seatId}`);
+            const bombEl = document.getElementById(`match-a2g-bomb-${seatId}`);
+            const prev = uiMatchSetupState.seats[seatId] || {};
+            const pyl = uiPylonsWithA2gStores(
+                prev.pylons,
+                !!(rocketEl && rocketEl.checked),
+                !!(bombEl && bombEl.checked)
+            );
+            uiApplyPylonValuesToDom(seatId, pyl);
+            uiSyncA2gLoadoutPreset(seatId, pyl);
+        } else if (e.target && String(e.target.id || '').indexOf('match-loadout-') === 0) {
             const seatId = String(e.target.id).replace('match-loadout-', '');
             const preset = e.target.value;
             const applyPylons = (types) => {
@@ -946,6 +1034,15 @@ function uiBindMatchSetupOnce() {
             };
             if (typeof pylonsForLoadout === 'function') {
                 applyPylons(pylonsForLoadout(preset));
+            }
+            const presetPyl = (typeof pylonsForLoadout === 'function')
+                ? pylonsForLoadout(preset)
+                : null;
+            if (presetPyl) {
+                const rEl = document.getElementById(`match-a2g-rocket-${seatId}`);
+                const bEl = document.getElementById(`match-a2g-bomb-${seatId}`);
+                if (rEl) rEl.checked = uiSeatA2gRocketMounted(presetPyl);
+                if (bEl) bEl.checked = uiSeatA2gBombMounted(presetPyl);
             } else if (preset === 'standard') {
                 applyPylons(['fox1', 'fox2', 'fox2', 'fox1']);
             } else if (preset === 'fox2-rocket') {
@@ -963,10 +1060,19 @@ function uiBindMatchSetupOnce() {
             // Customizing a single pylon leaves strict preset overrides so user picks persist on ENGAGE.
             const m = String(e.target.id).match(/^match-pylon-(.+)-([1-4])$/);
             if (m) {
-                const loadoutEl = document.getElementById(`match-loadout-${m[1]}`);
+                const seatId = m[1];
+                const loadoutEl = document.getElementById(`match-loadout-${seatId}`);
                 if (loadoutEl && (loadoutEl.value === 'gun-priority' || loadoutEl.value === 'fox1-priority' || loadoutEl.value === 'fox2-priority')) {
                     loadoutEl.value = 'standard';
                 }
+                const pyl = [1, 2, 3, 4].map((n) => {
+                    const el = document.getElementById(`match-pylon-${seatId}-${n}`);
+                    return el ? el.value : 'fox2';
+                });
+                const rEl = document.getElementById(`match-a2g-rocket-${seatId}`);
+                const bEl = document.getElementById(`match-a2g-bomb-${seatId}`);
+                if (rEl) rEl.checked = uiSeatA2gRocketMounted(pyl);
+                if (bEl) bEl.checked = uiSeatA2gBombMounted(pyl);
             }
         }
         uiReadMatchSetupFromDom();
