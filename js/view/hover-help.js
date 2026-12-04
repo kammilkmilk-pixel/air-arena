@@ -32,6 +32,8 @@
         'replay-status': '現在是在規劃、計算回合，還是播放重播。',
         'replay-director-badge': '重播導播目前盯著誰、用哪個鏡頭、為什麼切過去。',
         'radio-tts-toggle': '開關電台語音。關掉之後字幕還在，只是不唸出來。',
+        'sfx-enable-toggle': '開關遊戲音效。關掉會靜音所有爆炸、武器與引擎等音效。',
+        'sfx-volume-slider': '調整遊戲音效音量（需在「音效」開啟時才有效）。',
         'radio-preview-btn': '試聽目前這句電台通話。',
         'radio-callsign': '正在說話的機組呼號。',
         'radio-subtitle': '電台字幕。內容跟著當下的通話走。',
@@ -273,7 +275,9 @@
         '#hud-data-tag',
         '#radio-subtitle',
         '#radio-callsign',
-        '.radio-tts-label'
+        '.radio-tts-label',
+        '.sfx-volume-label',
+        '#sfx-hud-controls'
     ].join(',');
 
     function targetOf(node) {

@@ -2774,6 +2774,36 @@ body:not(:has(#replay-team-roster)) .team-seat-row {
     gap: 4px;
     white-space: nowrap;
 }
+.sfx-hud-controls {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.sfx-hud-controls.is-muted .sfx-volume-label {
+    opacity: 0.45;
+}
+.sfx-volume-label {
+    font-size: 10px;
+    color: #8a8a8a;
+    letter-spacing: 0.5px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+#sfx-volume-slider {
+    width: 72px;
+    height: 14px;
+    margin: 0;
+    accent-color: #7cff9a;
+    cursor: pointer;
+}
+#sfx-volume-slider:disabled {
+    cursor: not-allowed;
+}
 @media (max-width: 720px) {
     #radio-hud {
         max-width: none;

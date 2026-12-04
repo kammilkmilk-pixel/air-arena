@@ -179,6 +179,16 @@
                         <div id="radio-subtitle">電台待命</div>
                     </div>
                     <div class="radio-hud-tools">
+                        <div id="sfx-hud-controls" class="sfx-hud-controls">
+                            <label class="radio-tts-label sfx-hud-label" for="sfx-enable-toggle">
+                                <input type="checkbox" id="sfx-enable-toggle" checked>
+                                音效
+                            </label>
+                            <label class="sfx-volume-label" for="sfx-volume-slider">
+                                <span>音量</span>
+                                <input type="range" id="sfx-volume-slider" min="0" max="100" value="70" step="5" aria-label="音效音量">
+                            </label>
+                        </div>
                         <label class="radio-tts-label" for="radio-tts-toggle">
                             <input type="checkbox" id="radio-tts-toggle">
                             電台語音
@@ -747,7 +757,8 @@
     <script src="js/view/damage-vfx.js?v=stut1"></script>
     <script src="js/view/missile-hit-vfx.js?v=stut1-wake2"></script>
     <script src="js/view/condensation-vfx.js?v=stut1-wakebake1"></script>
-    <script src="js/view/audio-mixer.js"></script>
+    <script src="js/view/audio-mixer.js?v=sfxhud1"></script>
+    <script src="js/view/sfx-hud-controls.js?v=sfxhud1"></script>
     <script src="js/view/radio-voice.js"></script>
     <script src="js/view/radio-hud.js"></script>
     <script src="js/view/hud.js?v=gun2-stut1-hitrad2"></script>
