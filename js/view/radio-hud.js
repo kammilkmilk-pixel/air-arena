@@ -118,22 +118,14 @@ window.AirArenaRadioHud = (function () {
         return (team && team.pilotId) || 'rei';
     }
 
-    function fireVoice(cue) {
-        if (!cue) return;
-        const key = cueKey(cue);
-        if (spokenKeys[key]) return;
-        spokenKeys[key] = 1;
+    /** Weapon launch clips play even when 電台語音 is off (matches fire_rocket behavior). */
+    function playLaunchSfx(cue) {
+        if (!cue || !cue.event) return;
         if (cue.event === 'fire_rocket') {
             if (window.AirArenaRocketLaunchAudio && AirArenaRocketLaunchAudio.play) {
                 AirArenaRocketLaunchAudio.play();
             }
             return;
-        }
-        const text = formatLine(cue);
-        if (!text) return;
-        if (!ttsOn()) return;
-        if (window.AirArenaAudio && AirArenaAudio.speakTts) {
-            AirArenaAudio.speakTts(text, { voiceSetId: voiceSetOf(cue) });
         }
         if (cue.event === 'fire_msl' || cue.event === 'fire_fox1') {
             if (window.AirArenaMissileLaunchAudio && AirArenaMissileLaunchAudio.play) {
@@ -141,7 +133,26 @@ window.AirArenaRadioHud = (function () {
             } else if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
                 AirArenaAudio.beepSfx('missile');
             }
-        } else if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
+        }
+    }
+
+    function fireVoice(cue) {
+        if (!cue) return;
+        const key = cueKey(cue);
+        if (spokenKeys[key]) return;
+        spokenKeys[key] = 1;
+
+        playLaunchSfx(cue);
+        if (cue.event === 'fire_rocket') return;
+
+        const text = formatLine(cue);
+        if (!text) return;
+        if (!ttsOn()) return;
+        if (window.AirArenaAudio && AirArenaAudio.speakTts) {
+            AirArenaAudio.speakTts(text, { voiceSetId: voiceSetOf(cue) });
+        }
+        if (cue.event === 'fire_msl' || cue.event === 'fire_fox1') return;
+        if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
             if (cue.event === 'fire_gun' && window.AirArenaMinigunAudio) { /* minigun loop handles gun SFX */ }
             else {
                 const kind = cue.event === 'fire_gun' ? 'gun'
