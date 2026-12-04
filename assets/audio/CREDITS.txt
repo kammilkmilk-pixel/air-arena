@@ -17,3 +17,23 @@ distant-explosion.wav
   Freesound sound 879283 — "distant-explosion" by qvantor
   https://freesound.org/people/qvantor/sounds/879283/
   (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+missile-launch-fox.wav
+  Freesound sound 456266 — "grad-bm-21-mlrs" by soundfxstudio
+  https://freesound.org/people/soundfxstudio/sounds/456266/
+  (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+minigun-autocannon.wav
+  Freesound sound 98331 — "minigun" by pgi
+  https://freesound.org/people/pgi/sounds/98331/
+  (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+weapon-hit-explosion.wav
+  Freesound sound 738129 — "explosion" by samaury20
+  https://freesound.org/people/samaury20/sounds/738129/
+  (Uploaded copy did not include license text; see the Freesound page for terms.)
+
+enemy-aircraft-hit.wav
+  Freesound sound 881127 — "explreal_air-explosion-medium-distance-03_kvv-audio_free" by kvv_audio
+  https://freesound.org/people/kvv_audio/sounds/881127/
+  (Uploaded copy did not include license text; see the Freesound page for terms.)

@@ -135,9 +135,15 @@ window.AirArenaRadioHud = (function () {
         if (window.AirArenaAudio && AirArenaAudio.speakTts) {
             AirArenaAudio.speakTts(text, { voiceSetId: voiceSetOf(cue) });
         }
-        if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
+        if (cue.event === 'fire_msl' || cue.event === 'fire_fox1') {
+            if (window.AirArenaMissileLaunchAudio && AirArenaMissileLaunchAudio.play) {
+                AirArenaMissileLaunchAudio.play();
+            } else if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
+                AirArenaAudio.beepSfx('missile');
+            }
+        } else if (window.AirArenaAudio && AirArenaAudio.beepSfx) {
             const kind = cue.event === 'fire_gun' ? 'gun'
-                : (cue.event === 'fire_msl' || cue.event === 'fire_fox1' || cue.event === 'illuminate' ? 'missile'
+                : (cue.event === 'illuminate' ? 'missile'
                     : (cue.event === 'kill' || cue.event === 'wingman_down' ? 'kill' : 'tone'));
             AirArenaAudio.beepSfx(kind);
         }
