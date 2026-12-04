@@ -371,8 +371,9 @@ window.StateMachineMatchApi = {
             if (typeof AirArenaRocket === 'undefined' || !AirArenaRocket.teamRocketPylons) return;
             const pods = AirArenaRocket.teamRocketPylons(t);
             if (!pods.length) return;
+            // Rocket mode for LCOS/HUD only — humans arm nests via pylon click (not mass-arm at engage).
             this.forceWeaponMode(teamId, 'rocket');
-            if (typeof AirArenaRocket.armRocketPylons === 'function') {
+            if (seat.control === 'ai' && typeof AirArenaRocket.armRocketPylons === 'function') {
                 AirArenaRocket.armRocketPylons(t);
             }
         };

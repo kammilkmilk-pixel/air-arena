@@ -100,6 +100,36 @@ class Quaternion {
 
 global.THREE = { Vector3, Quaternion, Raycaster: null };
 global.CONFIG = require(path.join(__dirname, '../js/core/config.js'));
+
+function lerpPathPos(t, pts) {
+    const u = Math.max(0, Math.min(1, t));
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    return new Vector3(
+        a.x + (b.x - a.x) * u,
+        a.y + (b.y - a.y) * u,
+        a.z + (b.z - a.z) * u
+    );
+}
+
+global.getPosAt = (t, pts) => lerpPathPos(t, pts);
+global.getQuatAt = (t, quats) => {
+    if (!quats || !quats.length) return new Quaternion();
+    const last = quats.length - 1;
+    if (t <= 0) return quats[0].clone();
+    if (t >= 1) return quats[last].clone();
+    return quats[0].clone();
+};
+global.getPathTangentAt = (t, pts, quats, out) => {
+    const o = out || new Vector3();
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    o.set(b.x - a.x, b.y - a.y, b.z - a.z);
+    const len = o.length() || 1;
+    o.multiplyScalar(1 / len);
+    return o;
+};
+
 require(path.join(__dirname, '../js/logic/rocket.js'));
 
 const R = global.AirArenaRocket;
@@ -176,6 +206,16 @@ assert.strictEqual(vtPrediction.hitKind, 'vt_ground', 'VT rocket should airburst
 assert(vtPrediction.impact.y > 0.5 && vtPrediction.impact.y <= 3.6, 'VT airburst height should stop near 3.5m, got ' + vtPrediction.impact.y);
 assert.strictEqual(impPrediction.hitKind, 'ground', 'Impact rocket should fly all the way to ground');
 assert.strictEqual(impPrediction.impact.y, 0, 'Impact rocket should detonate at y = 0');
+
+// 3c. Launch attitude: inherit speed along nose, not raw vertical path chord (91e524e regression)
+const levelHoriz = makeTeam('redH', new Vector3(0, 40, 0), -2, 0);
+levelHoriz.pathPoints = [new Vector3(0, 40, 0), new Vector3(0, 90, 0)];
+const levelQ = levelHoriz.pathQuats[0];
+levelHoriz.pathQuats = [levelQ.clone(), levelQ.clone()];
+const relHoriz = R.estimateLaunchState(levelHoriz, levelHoriz.pylons[0], { ratio: 0.12 });
+assert(relHoriz && relHoriz.vel, 'estimateLaunchState missing');
+assert(Math.abs(relHoriz.vel.y) < Math.abs(relHoriz.vel.z) * 0.2,
+    'level nose must not loft purely vertical on bad chord; vel=' + [relHoriz.vel.x, relHoriz.vel.y, relHoriz.vel.z].join(','));
 
 // Near-miss 4m away from enemy airframe: VT detonates, IMPACT ignores proximity
 const enemyNear = makeTeam('blue', new Vector3(4.0, 35, 10.6), 0, 180);
