@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "snap": "pr29",
+      "series": "optb-std-t6",
+      "files": 6
+    },
+    {
+      "snap": "pr29",
+      "series": "optb-std-t150",
+      "files": 6
+    },
+    {
+      "snap": "pr29",
+      "series": "optb-gun-t6",
+      "files": 6
+    },
+    {
+      "snap": "pr29",
+      "series": "optb-gun-t150",
+      "files": 6
+    }
+  ],
+  "at": "2026-12-01T16:06:13.496Z"
+}

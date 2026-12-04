@@ -1774,6 +1774,10 @@ function renderCombatFrame(currentLog, animProgress) {
             && typeof AirArenaGroundBombExplosionAudio.onVfxTrigger === 'function') {
             AirArenaGroundBombExplosionAudio.onVfxTrigger(trigger, ageFrames);
         }
+        if (window.AirArenaDistantExplosionAudio
+            && typeof AirArenaDistantExplosionAudio.onVfxTrigger === 'function') {
+            AirArenaDistantExplosionAudio.onVfxTrigger(trigger, ageFrames);
+        }
 
         if (trigger.type === 'debris') {
             if (ageFrames <= 2 && !trigger._replaySpawned && typeof spawnAircraftDebris === 'function') {

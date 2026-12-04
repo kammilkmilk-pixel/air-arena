@@ -961,7 +961,7 @@
         return remember(sol);
     }
 
-    function pushRocketExplosionVfx(ctx, step, pos, cfg, surface) {
+    function pushRocketExplosionVfx(ctx, step, pos, cfg, surface, fuseReason) {
         if (!ctx || !ctx.log) return;
         if (!ctx.log.vfxTriggers) ctx.log.vfxTriggers = [];
         const exScale = cfg.explosionScale != null ? Number(cfg.explosionScale) : 1.6;
@@ -998,10 +998,19 @@
             }
             return;
         }
-        ctx.log.vfxTriggers.push({
-            type: 'explosion', step, pos: pos.clone(),
-            rot: Math.random() * Math.PI * 2, scale: exScale
-        });
+        const reason = String(fuseReason || '');
+        const airArenaSfx = reason === 'timeout'
+            ? 'rocket_self_destruct'
+            : ((reason === 'vt_prox' || reason === 'vt_ground') ? 'air_burst' : null);
+        const airTrig = {
+            type: 'explosion',
+            step,
+            pos: pos.clone(),
+            rot: Math.random() * Math.PI * 2,
+            scale: exScale
+        };
+        if (airArenaSfx) airTrig.airArenaSfx = airArenaSfx;
+        ctx.log.vfxTriggers.push(airTrig);
         ctx.log.vfxTriggers.push({
             type: 'flash', step, pos: pos.clone(),
             rot: Math.random() * Math.PI * 2, scale: flScale
@@ -1233,7 +1242,14 @@
                 if (fuse) {
                     r.exploded = true;
                     explodedAt[r.trackId] = step;
-                    pushRocketExplosionVfx(ctx, step, r.pos, cfg, hitSurface || (r.pos.y <= 1.8 ? 'ground' : 'air'));
+                    pushRocketExplosionVfx(
+                        ctx,
+                        step,
+                        r.pos,
+                        cfg,
+                        hitSurface || (r.pos.y <= 1.8 ? 'ground' : 'air'),
+                        fuse.reason
+                    );
                     if (typeof AirArenaGroundTargets !== 'undefined'
                         && typeof AirArenaGroundTargets.applyBlastDamage === 'function') {
                         const gtHits = AirArenaGroundTargets.applyBlastDamage(r.pos, blastR, damage, {
