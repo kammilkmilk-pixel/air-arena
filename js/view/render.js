@@ -1684,6 +1684,11 @@ function renderCombatFrame(currentLog, animProgress) {
         : ((CONFIG && CONFIG.rules && Number(CONFIG.rules.stepsPerTurn)) || 100);
     let trackIdx = Math.min(stepsPerTurn, Math.floor(animProgress * stepsPerTurn));
 
+    if (typeof window !== 'undefined' && window.AirArenaWeaponHitExplosionAudio
+        && typeof window.AirArenaWeaponHitExplosionAudio.syncFrame === 'function') {
+        window.AirArenaWeaponHitExplosionAudio.syncFrame(battleLog, turnIdx, trackIdx);
+    }
+
     // Trim forward path ribbon so ONLY the remaining segment ahead of the aircraft stays red/cyan;
     // the flown wake behind the aircraft is rendered in white by condensation-vfx.js.
     if (typeof trajectoryMeshes !== 'undefined' && trajectoryMeshes) {
