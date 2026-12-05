@@ -16,8 +16,21 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.getElementById('canvas-container').appendChild(renderer.domElement);
 const controls = new THREE.OrbitControls(camera, renderer.domElement); 
 // Polar 0 is overhead, π/2 is level. π/6 is a 60° look-down; 5π/6 is a 60° look-up.
+// syncControlsPolarToFloor tightens the look-up so the camera stops on the ground plane (y=0).
 controls.minPolarAngle = Math.PI / 6;
 controls.maxPolarAngle = Math.PI * 5 / 6;
+window.AIR_ARENA_CAMERA_POLAR = {
+    lookDown: Math.PI / 6,
+    lookUp: Math.PI * 5 / 6,
+    floorY: 0
+};
+function applyFloorPolarClamp() {
+    const api = (typeof window !== 'undefined') ? window.AirArenaReplayDirector : null;
+    if (api && typeof api.syncControlsPolarToFloor === 'function') {
+        api.syncControlsPolarToFloor(camera, controls);
+    }
+}
+window.applyFloorPolarClamp = applyFloorPolarClamp;
 controls.enableDamping = true;
 controls.target.set(10, 25, -30); controls.update();
 // iPhone／觸控：關閉雙指 dolly，避免與瀏覽器 pinch 疊加造成「畫面與面板分離」
