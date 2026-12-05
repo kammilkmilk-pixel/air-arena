@@ -791,6 +791,13 @@
         const effective = resolveEffectivePaneCamMode(teamId);
         const pose = computeLivePanePose(host, effective, look);
         if (!pose) return null;
+        const pitchApi = (typeof window !== 'undefined') ? window.AirArenaReplayDirector : null;
+        if (pitchApi && typeof pitchApi.clampCameraPitchAboveFloor === 'function') {
+            const floorY = (window.AIR_ARENA_CAMERA_POLAR && Number.isFinite(window.AIR_ARENA_CAMERA_POLAR.floorY))
+                ? window.AIR_ARENA_CAMERA_POLAR.floorY
+                : 0;
+            pitchApi.clampCameraPitchAboveFloor(pose.camPos, pose.targetPos, floorY);
+        }
         cam.position.copy(pose.camPos);
         cam.lookAt(pose.targetPos);
         cam.updateMatrixWorld();

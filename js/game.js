@@ -500,6 +500,13 @@ function getAircraftChaseCamPose(host, lookTeam, opts) {
         const viewHalfH = dist * Math.tan((fovDeg * Math.PI / 180) * 0.5);
         targetPos.y += viewHalfH * 2 * frameDown;
     }
+    const api = (typeof window !== 'undefined') ? window.AirArenaReplayDirector : null;
+    if (api && typeof api.clampCameraPitchAboveFloor === 'function') {
+        const floorY = (window.AIR_ARENA_CAMERA_POLAR && Number.isFinite(window.AIR_ARENA_CAMERA_POLAR.floorY))
+            ? window.AIR_ARENA_CAMERA_POLAR.floorY
+            : 0;
+        api.clampCameraPitchAboveFloor(camPos, targetPos, floorY);
+    }
     return { camPos, targetPos };
 }
 
@@ -1119,9 +1126,11 @@ function animate() {
     requestAnimationFrame(animate); 
     if (typeof controls === 'undefined' || !controls || typeof renderer === 'undefined' || !renderer) return;
 
+    if (typeof applyFloorPolarClamp === 'function') applyFloorPolarClamp();
     controls.update(); 
     camera.updateMatrixWorld();
     if (typeof updateSoftCameraFollow === 'function') updateSoftCameraFollow();
+    if (typeof applyFloorPolarClamp === 'function') applyFloorPolarClamp();
     if (typeof window.uiUpdateWingmanHud === 'function') window.uiUpdateWingmanHud();
 
     // ==========================================

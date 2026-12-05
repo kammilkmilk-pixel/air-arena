@@ -195,7 +195,58 @@ for (const mode of Director.CAMERA_MODES) {
     assert(pose && pose.camPos && pose.targetPos, `Pose must exist for mode=${mode}`);
     assert(Number.isFinite(pose.camPos.x) && Number.isFinite(pose.camPos.y) && Number.isFinite(pose.camPos.z), `Finite camPos for ${mode}`);
     assert(pose.camPos.y >= 2.0, `Terrain clamp violated for mode=${mode}: y=${pose.camPos.y}`);
+    assert(pose.camPos.y >= 0 && pose.targetPos.y >= 0, `Look must stay on or above the floor for mode=${mode}`);
 }
+
+// Pitch clamp: 60° look-up stays while the camera is above the ground.
+// A low target and a long radius stop on y=0, not under it.
+const lookDown = Math.PI / 6;
+const lookUp = Math.PI * 5 / 6;
+const highPolar = Director.maxPolarAngleAboveFloor(80, 20, 0, lookDown, lookUp);
+assert(Math.abs(highPolar - lookUp) < 1e-9, 'high target keeps the 60° look-up');
+const lowPolar = Director.maxPolarAngleAboveFloor(4, 40, 0, lookDown, lookUp);
+const lowCamY = 4 + 40 * Math.cos(lowPolar);
+assert(lowCamY >= -1e-6, `polar clamp must sit on the floor, y=${lowCamY}`);
+assert(Math.abs(lowCamY) < 1e-6, 'polar clamp stops on ground y=0');
+assert(lowPolar < lookUp - 1e-3, 'low target tightens look-up before the camera goes under the floor');
+assert(lowPolar > lookDown, 'look-down limit stays available');
+
+const buried = { x: 10, y: -6, z: -8 };
+const buriedTarget = { x: 10, y: 5, z: 0 };
+const buriedRadius = Math.hypot(buried.x - buriedTarget.x, buried.y - buriedTarget.y, buried.z - buriedTarget.z);
+Director.clampCameraPitchAboveFloor(buried, buriedTarget, 0);
+assert(buried.y >= -1e-6 && buriedTarget.y >= -1e-6, 'pitch clamp keeps camera and aim on or above the floor');
+const buriedRadiusAfter = Math.hypot(buried.x - buriedTarget.x, buried.y - buriedTarget.y, buried.z - buriedTarget.z);
+assert(Math.abs(buriedRadius - buriedRadiusAfter) < 1e-6, 'pitch clamp keeps orbit radius while it lifts to the floor');
+
+const underAim = { x: 0, y: 12, z: 4 };
+const underTarget = { x: 0, y: -2.5, z: 20 };
+Director.clampCameraPitchAboveFloor(underAim, underTarget, 0);
+assert(underAim.y === 12, 'camera already above the floor stays put');
+assert(underTarget.y === 0, 'look-down stops at the floor instead of aiming under it');
+
+function quatNoseDown(deg) {
+    const ang = deg * Math.PI / 180;
+    const h = ang * 0.5;
+    return { x: Math.sin(h), y: 0, z: 0, w: Math.cos(h) };
+}
+const diveLog = [{
+    turn: 1,
+    red: {
+        pts: [{ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 1 }],
+        quats: [quatNoseDown(80), quatNoseDown(80)],
+        chain: [{ fire: 'none', throttle: 4 }]
+    }
+}];
+const divePose = Director.computeShotPose({
+    startTime: 1,
+    endTime: 2,
+    primaryId: 'red',
+    mode: 'chase_cinematic',
+    reason: 'maneuver',
+    focusTurnIdx: 0
+}, diveLog, 0, 0.5, null);
+assert(divePose && divePose.camPos.y >= 0 && divePose.targetPos.y >= 0, 'replay chase look-down stops on the floor');
 
 // ============================================================================
 // 4. Runtime Manual Override, Seat Lock/Unlock, Angle Cycle

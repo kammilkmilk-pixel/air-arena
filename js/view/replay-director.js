@@ -750,6 +750,89 @@
         };
     }
 
+    /**
+     * Design look-up (5π/6) unless that polar angle would put the camera under
+     * the ground plane. Polar 0 is overhead, π/2 is level with the target.
+     * The returned phi is the lowest the camera may sit: on the floor (y=groundY), never under it.
+     */
+    function maxPolarAngleAboveFloor(targetY, radius, groundY, lookDownPolar, lookUpPolar) {
+        const minP = Number(lookDownPolar);
+        const maxP = Number(lookUpPolar);
+        const r = Number(radius);
+        const floorY = Number.isFinite(Number(groundY)) ? Number(groundY) : 0;
+        const tgtY = Number(targetY) || 0;
+        if (!(r > 1e-4) || !Number.isFinite(minP) || !Number.isFinite(maxP)) return maxP;
+        const cosFloor = (floorY - tgtY) / r;
+        if (cosFloor >= 1) return minP;
+        if (cosFloor <= -1) return maxP;
+        const phiFloor = Math.acos(Math.max(-1, Math.min(1, cosFloor)));
+        return Math.max(minP, Math.min(maxP, phiFloor));
+    }
+
+    /**
+     * Stop a look-down on the ground plane. Aim points under y=groundY rise to the floor,
+     * and a camera under the floor swings up along its polar arc (radius kept) until it sits on y=groundY.
+     */
+    function clampCameraPitchAboveFloor(camPos, targetPos, groundY) {
+        if (!camPos || !targetPos) return camPos;
+        const gy = Number.isFinite(Number(groundY)) ? Number(groundY) : 0;
+        if (targetPos.y < gy) targetPos.y = gy;
+        if (camPos.y >= gy) return camPos;
+        let ox = camPos.x - targetPos.x;
+        let oy = camPos.y - targetPos.y;
+        let oz = camPos.z - targetPos.z;
+        const radius = Math.hypot(ox, oy, oz);
+        if (!(radius > 1e-4)) {
+            camPos.y = gy;
+            return camPos;
+        }
+        let oyClamped = Math.max(oy, gy - targetPos.y);
+        if (oyClamped > radius) oyClamped = radius;
+        if (oyClamped < -radius) oyClamped = -radius;
+        const newHoriz = Math.sqrt(Math.max(0, radius * radius - oyClamped * oyClamped));
+        const horiz = Math.hypot(ox, oz);
+        if (horiz > 1e-6) {
+            const scale = newHoriz / horiz;
+            ox *= scale;
+            oz *= scale;
+        } else {
+            ox = 0;
+            oz = newHoriz;
+        }
+        camPos.x = targetPos.x + ox;
+        camPos.y = targetPos.y + oyClamped;
+        camPos.z = targetPos.z + oz;
+        if (camPos.y < gy) camPos.y = gy;
+        return camPos;
+    }
+
+    function cameraPolarLimits() {
+        const lim = (typeof window !== 'undefined' && window.AIR_ARENA_CAMERA_POLAR)
+            ? window.AIR_ARENA_CAMERA_POLAR
+            : null;
+        return {
+            lookDown: lim && Number.isFinite(lim.lookDown) ? lim.lookDown : Math.PI / 6,
+            lookUp: lim && Number.isFinite(lim.lookUp) ? lim.lookUp : Math.PI * 5 / 6,
+            floorY: lim && Number.isFinite(lim.floorY) ? lim.floorY : 0
+        };
+    }
+
+    /** Orbit, chase, and replay share this polar clamp via controls.update(). */
+    function syncControlsPolarToFloor(cameraRef, controlsRef) {
+        if (!cameraRef || !cameraRef.position || !controlsRef || !controlsRef.target) return;
+        const lim = cameraPolarLimits();
+        clampCameraPitchAboveFloor(cameraRef.position, controlsRef.target, lim.floorY);
+        const radius = Math.hypot(
+            cameraRef.position.x - controlsRef.target.x,
+            cameraRef.position.y - controlsRef.target.y,
+            cameraRef.position.z - controlsRef.target.z
+        );
+        const nextMax = maxPolarAngleAboveFloor(
+            controlsRef.target.y, radius, lim.floorY, lim.lookDown, lim.lookUp
+        );
+        if (Number.isFinite(nextMax)) controlsRef.maxPolarAngle = nextMax;
+    }
+
     // Scratch Three.js objects for zero-GC LOS raycast in browser
     let _raycaster = null;
     let _rayOrig = null;
@@ -943,6 +1026,7 @@
         }
 
         avoidObstacleCollision(targetPos, camPos, obstaclesRef);
+        clampCameraPitchAboveFloor(camPos, targetPos, cameraPolarLimits().floorY);
         return { camPos, targetPos, fov };
     }
 
@@ -1243,6 +1327,7 @@
             }
         }
 
+        syncControlsPolarToFloor(camera, controls);
         controls.update();
         camera.updateMatrixWorld();
 
@@ -1277,6 +1362,9 @@
         analyzeTimeline,
         getShotAt,
         computeShotPose,
+        maxPolarAngleAboveFloor,
+        clampCameraPitchAboveFloor,
+        syncControlsPolarToFloor,
         onEnterReplay,
         onExitReplay,
         onUserCameraInteract,
