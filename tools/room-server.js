@@ -67,6 +67,7 @@ const MIME = {
     '.mp3': 'audio/mpeg',
     '.ogg': 'audio/ogg',
     '.wav': 'audio/wav',
+    '.flac': 'audio/flac',
     '.ico': 'image/x-icon',
     '.map': 'application/json',
     '.txt': 'text/plain; charset=utf-8',
@@ -452,7 +453,7 @@ function sendStatic(req, res) {
         const type = MIME[ext] || 'application/octet-stream';
         res.writeHead(200, {
             'Content-Type': type,
-            'Cache-Control': ext === '.html' || ext === '.js' ? 'no-cache' : 'public, max-age=120',
+            'Cache-Control': (ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json') ? 'no-store' : 'public, max-age=120',
             'Access-Control-Allow-Origin': '*'
         });
         fs.createReadStream(filePath).pipe(res);
