@@ -349,35 +349,6 @@
     </div>
 </div>
 
-<div id="temp-score-panel" class="temp-score-panel">
-    <div class="temp-score-header">
-        <span>臨時評分面板</span>
-        <button id="btn-temp-score-reset" class="temp-score-reset">重置</button>
-    </div>
-    <div class="temp-score-row">
-        <span class="temp-score-label">HEURISTIC</span>
-        <button class="temp-score-btn" data-score-mode="heuristic" data-score-delta="-1">-1</button>
-        <span id="temp-score-heuristic" class="temp-score-value">0</span>
-        <button class="temp-score-btn" data-score-mode="heuristic" data-score-delta="1">+1</button>
-    </div>
-    <div class="temp-score-row">
-        <span class="temp-score-label">HYBRID</span>
-        <button class="temp-score-btn" data-score-mode="hybrid" data-score-delta="-1">-1</button>
-        <span id="temp-score-hybrid" class="temp-score-value">0</span>
-        <button class="temp-score-btn" data-score-mode="hybrid" data-score-delta="1">+1</button>
-    </div>
-    <div class="temp-score-row temp-score-quick-row">
-        <span id="temp-score-active-mode" class="temp-score-active">目前模式: -</span>
-        <button id="btn-temp-score-active-plus" class="temp-score-btn">目前+1</button>
-        <button id="btn-temp-score-active-minus" class="temp-score-btn">目前-1</button>
-    </div>
-    <div class="temp-score-note-row">
-        <input id="temp-score-note" type="text" maxlength="80" placeholder="備註（可選）例如：低空撞樓 / 成功鎖定" />
-        <button id="btn-temp-score-note" class="temp-score-btn">記錄</button>
-    </div>
-    <div id="temp-score-log" class="temp-score-log"></div>
-</div>
-
     <!-- Ghost steer HUD: LCOS-style grab (nose) + roll ring + L/R handles -->
     <div id="ghost-steer-hud" hidden aria-hidden="true">
         <svg viewBox="0 0 140 140" aria-label="ghost steer">
@@ -744,8 +715,6 @@
     <script src="js/ai/pilot-tuning-defaults.js"></script>
     <script src="js/ai/pilot-tuning.local.js" onerror="this.onerror=null;this.src='js/ai/pilot-tuning.local.example.js'"></script>
     <script src="js/ai/pilot-ai.js?v=hitrad2"></script>
-    <script src="js/ai/baselines/rei_01-pilot-ai.js"></script>
-    <script src="js/ai/baselines/rei_02-pilot-ai.js"></script>
     <script src="js/ai/baselines/rei_03-pilot-ai.js"></script>
     <script src="js/ai/ai-model-registry.js"></script>
     <script src="js/ai/scenario-flare-test.js"></script>

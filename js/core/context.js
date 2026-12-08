@@ -124,9 +124,9 @@ window.GameContext = {
 
     sanitizeMatchAiModel(model, control) {
         if (control !== 'ai') return null;
-        // Legacy control seats → Rei_01 (historical); keep Rei_01/Rei_02/Rei_03/test_01 as-is.
-        if (model === 'Rei_00' || model === 'ling_0') return 'Rei_01';
-        if (model === 'Rei_03' || model === 'Rei_02' || model === 'Rei_01' || model === 'test_01') return model;
+        // Legacy frozen baselines → Rei_03 (retained control baseline).
+        if (model === 'Rei_00' || model === 'Rei_01' || model === 'Rei_02' || model === 'ling_0') return 'Rei_03';
+        if (model === 'Rei_03' || model === 'test_01') return model;
         return 'test_01';
     },
 
@@ -329,7 +329,9 @@ window.GameContext = {
                 (aiModel == null || aiModel === '')
             ) {
                 aiModel =
-                    rawControl === 'Rei_00' || rawControl === 'ling_0' ? 'Rei_01' : rawControl;
+                    (rawControl === 'Rei_00' || rawControl === 'Rei_01' || rawControl === 'Rei_02' || rawControl === 'ling_0')
+                        ? 'Rei_03'
+                        : rawControl;
             }
             if (aiModel == null && control === 'ai') {
                 aiModel = base.seats[seatId].aiModel || 'test_01';

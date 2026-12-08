@@ -3020,7 +3020,17 @@ GameContext.registerService('warmupCombatVfxAndShaders', warmupCombatVfxAndShade
 GameContext.registerService('setArenaMode', applyArenaMode);
 GameContext.registerService('applySelectedMap', applySelectedMap);
 try {
-    const savedArenaMode = window.localStorage && window.localStorage.getItem('airArenaArenaMode');
-    if (savedArenaMode) GameContext.state.arenaMode = GameContext.sanitizeArenaMode(savedArenaMode);
+    const sp = (typeof window !== 'undefined' && window.location)
+        ? new URLSearchParams(window.location.search || '')
+        : null;
+    const urlArena = sp ? sp.get('arena') : null;
+    if (urlArena) {
+        GameContext.state.arenaMode = GameContext.sanitizeArenaMode(urlArena);
+    } else if (CONFIG && CONFIG.debug) {
+        const savedArenaMode = window.localStorage && window.localStorage.getItem('airArenaArenaMode');
+        if (savedArenaMode) GameContext.state.arenaMode = GameContext.sanitizeArenaMode(savedArenaMode);
+    } else {
+        GameContext.state.arenaMode = 'dense-urban';
+    }
 } catch (_) {}
 applyArenaMode();

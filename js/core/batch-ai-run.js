@@ -6,7 +6,7 @@
 // Does not replace in-game decide(); only boots the real browser match.
 // ============================================================================
 (function initAirArenaBatchRun(root) {
-    const KNOWN = Object.freeze(['test_01', 'Rei_03', 'Rei_02', 'Rei_01']);
+    const KNOWN = Object.freeze(['test_01', 'Rei_03']);
     const ARENAS = Object.freeze([
         'blank', 'visual-only', 'sparse-urban', 'medium-urban',
         'dense-urban', 'buildings', 'obstacle-stress'
@@ -120,7 +120,7 @@
 
     function sanitizeBrain(raw) {
         const id = String(raw || 'test_01').trim();
-        if (id === 'Rei_00' || id === 'ling_0') return 'Rei_01';
+        if (id === 'Rei_00' || id === 'Rei_01' || id === 'Rei_02' || id === 'ling_0') return 'Rei_03';
         return KNOWN.indexOf(id) >= 0 ? id : 'test_01';
     }
 

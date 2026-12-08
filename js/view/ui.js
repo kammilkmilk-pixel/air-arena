@@ -859,8 +859,6 @@ function uiRenderMatchSeatList() {
             ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
                     <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
                     <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
-                    <option value="Rei_02"${controlValue === 'Rei_02' ? ' selected' : ''}>Rei_02</option>
-                    <option value="Rei_01"${controlValue === 'Rei_01' ? ' selected' : ''}>Rei_01</option>
                     <option value="test_01"${controlValue === 'test_01' ? ' selected' : ''}>test_01</option>
                 </select>`
             : '';
@@ -2214,10 +2212,7 @@ function uiTeamLabel(teamId) {
         : teamId === 'blue' ? 'BLUE-1' : 'RED-1';
     let role = '玩家';
     if (t && t.aiEnabled) {
-        role = t.aiModel === 'Rei_03' ? 'Rei_03'
-            : (t.aiModel === 'Rei_02' ? 'Rei_02'
-                : (t.aiModel === 'Rei_01' ? 'Rei_01'
-                    : 'AI'));
+        role = t.aiModel === 'Rei_03' ? 'Rei_03' : 'AI';
     }
     const cs = (t && t.callsign)
         || (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.callsignForTeam
@@ -2254,7 +2249,6 @@ function uiSelectSeat(teamId) {
         selectTeam(teamId);
     }
     uiRefreshTeamModeButtons();
-    uiRenderTempScorePanel();
     if (window.AirArenaMultiView && typeof window.AirArenaMultiView.syncOverlayLabels === 'function') {
         window.AirArenaMultiView.syncOverlayLabels();
     }
@@ -2382,7 +2376,6 @@ function uiToggleAI(teamId) {
     updateDashboardUI(t);
     uiRefreshPreview(t);
     uiRefreshAIDebugPanel();
-    uiRenderTempScorePanel();
     const modelTag = t.aiEnabled ? (t.aiModel || 'AI') : '玩家';
     showSMSAlert(
         `${teamId.toUpperCase()} ${t.aiEnabled ? `切換為 NPC（${modelTag}）` : '切換為玩家控制'}`,
@@ -2446,87 +2439,6 @@ function uiMaybeRunAIAndResolve(teamId) {
 }
 
 let uiAIDebugExpandedTeam = null;
-const uiTempScoreStorageKey = 'airarena_temp_score_v1';
-let uiTempScore = {
-    heuristic: 0,
-    hybrid: 0,
-    logs: []
-};
-
-function uiLoadTempScore() {
-    try {
-        const raw = window.localStorage.getItem(uiTempScoreStorageKey);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        uiTempScore.heuristic = Number(parsed.heuristic || 0);
-        uiTempScore.hybrid = Number(parsed.hybrid || 0);
-        uiTempScore.logs = Array.isArray(parsed.logs) ? parsed.logs.slice(0, 12) : [];
-    } catch (err) {
-        console.warn('[temp-score] load failed', err);
-    }
-}
-
-function uiSaveTempScore() {
-    try {
-        window.localStorage.setItem(uiTempScoreStorageKey, JSON.stringify(uiTempScore));
-    } catch (err) {
-        console.warn('[temp-score] save failed', err);
-    }
-}
-
-function uiActivePolicyMode() {
-    const currentTeam = uiCurrentTeam();
-    if (!currentTeam) return 'heuristic';
-    return (currentTeam.aiPolicyMode === 'hybrid') ? 'hybrid' : 'heuristic';
-}
-
-function uiRenderTempScorePanel() {
-    const heuristicEl = document.getElementById('temp-score-heuristic');
-    const hybridEl = document.getElementById('temp-score-hybrid');
-    const activeModeEl = document.getElementById('temp-score-active-mode');
-    const logEl = document.getElementById('temp-score-log');
-    if (!heuristicEl || !hybridEl || !activeModeEl || !logEl) return;
-
-    heuristicEl.innerText = String(uiTempScore.heuristic || 0);
-    hybridEl.innerText = String(uiTempScore.hybrid || 0);
-    const activeMode = uiActivePolicyMode();
-    activeModeEl.innerText = `目前模式: ${activeMode.toUpperCase()}`;
-
-    if (!uiTempScore.logs.length) {
-        logEl.innerHTML = '<div class="temp-score-log-entry">(尚無記錄)</div>';
-        return;
-    }
-    logEl.innerHTML = uiTempScore.logs.map((entry) => {
-        const delta = entry.delta > 0 ? `+${entry.delta}` : `${entry.delta}`;
-        return `<div class="temp-score-log-entry">T${entry.turn} ${entry.mode.toUpperCase()} ${delta} ${entry.note ? `| ${entry.note}` : ''}</div>`;
-    }).join('');
-}
-
-function uiPushTempScoreLog(mode, delta, note = '') {
-    uiTempScore.logs.unshift({
-        turn: Number(GameContext.state.currentTurn || 1),
-        mode,
-        delta,
-        note: String(note || '').trim().slice(0, 80)
-    });
-    uiTempScore.logs = uiTempScore.logs.slice(0, 12);
-}
-
-function uiAdjustTempScore(mode, delta, note = '') {
-    const normalizedMode = mode === 'hybrid' ? 'hybrid' : 'heuristic';
-    const step = Number(delta || 0);
-    if (!step) return;
-    uiTempScore[normalizedMode] = Number(uiTempScore[normalizedMode] || 0) + step;
-    uiPushTempScoreLog(normalizedMode, step, note);
-    uiSaveTempScore();
-    uiRenderTempScorePanel();
-}
-
-function uiResetTempScore() {
-    uiTempScore = { heuristic: 0, hybrid: 0, logs: [] };
-    uiSaveTempScore();
-    uiRenderTempScorePanel();
-}
 
 function uiFormatTuningMetaLine() {
     const meta = (typeof window !== 'undefined' && window.AIR_ARENA_AI_TUNING_META) ? window.AIR_ARENA_AI_TUNING_META : null;
@@ -3615,10 +3527,8 @@ function uiArenaModeStatus(mode) {
 
 function uiApplyDevPanelVisibility() {
     const dev = !!(CONFIG && CONFIG.debug);
-    ['arena-mode-panel', 'temp-score-panel'].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = dev ? '' : 'none';
-    });
+    const arenaPanel = document.getElementById('arena-mode-panel');
+    if (arenaPanel) arenaPanel.style.display = dev ? '' : 'none';
     const aiPanel = document.getElementById('ai-debug-panel');
     if (aiPanel) aiPanel.style.display = '';
 }
@@ -3707,33 +3617,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const btnArenaSpawn = document.getElementById('btn-arena-apply-spawn');
     if (btnArenaSpawn) btnArenaSpawn.addEventListener('click', () => uiApplyArenaSpawnFromPanel());
     uiRefreshArenaModePanel();
-    uiLoadTempScore();
-    document.querySelectorAll('.temp-score-btn[data-score-mode]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const mode = btn.getAttribute('data-score-mode') || 'heuristic';
-            const delta = Number(btn.getAttribute('data-score-delta') || 0);
-            uiAdjustTempScore(mode, delta, 'manual');
-        });
-    });
-    const btnScoreActivePlus = document.getElementById('btn-temp-score-active-plus');
-    if (btnScoreActivePlus) btnScoreActivePlus.addEventListener('click', () => uiAdjustTempScore(uiActivePolicyMode(), 1, 'active-mode'));
-    const btnScoreActiveMinus = document.getElementById('btn-temp-score-active-minus');
-    if (btnScoreActiveMinus) btnScoreActiveMinus.addEventListener('click', () => uiAdjustTempScore(uiActivePolicyMode(), -1, 'active-mode'));
-    const btnScoreReset = document.getElementById('btn-temp-score-reset');
-    if (btnScoreReset) btnScoreReset.addEventListener('click', () => uiResetTempScore());
-    const btnScoreNote = document.getElementById('btn-temp-score-note');
-    const scoreNoteInput = document.getElementById('temp-score-note');
-    if (btnScoreNote && scoreNoteInput) {
-        btnScoreNote.addEventListener('click', () => {
-            const note = String(scoreNoteInput.value || '').trim();
-            if (!note) return;
-            uiPushTempScoreLog(uiActivePolicyMode(), 0, note);
-            uiSaveTempScore();
-            uiRenderTempScorePanel();
-            scoreNoteInput.value = '';
-        });
-    }
-    uiRenderTempScorePanel();
     window.addEventListener('resize', () => uiRefreshAIDebugPanel());
     uiRefreshAIDebugPanel();
 

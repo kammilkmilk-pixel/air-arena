@@ -24,7 +24,8 @@ assert(q.hasBatchHint === true, 'hint');
 assert(q.mapId === 'citymap', 'default map is packaged City Map');
 assert(Batch.parseSearch('?brains=test_01&map=original').mapId === 'original', 'map override');
 
-assert(Batch.sanitizeBrain('ling_0') === 'Rei_01', 'legacy brain');
+assert(Batch.sanitizeBrain('ling_0') === 'Rei_03', 'legacy brain');
+assert(Batch.sanitizeBrain('Rei_01') === 'Rei_03' && Batch.sanitizeBrain('Rei_02') === 'Rei_03', 'retired baselines migrate to Rei_03');
 assert(Batch.sanitizeBrain('nope') === 'test_01', 'unknown brain');
 assert(Batch.sanitizeArena('buildings') === 'dense-urban', 'arena alias');
 

@@ -108,6 +108,7 @@ function main() {
     // Packaged maps: bake + optional write sidecar
     const mapFiles = [
         { id: 'citymap', json: 'assets/maps/citymap.json' },
+        { id: 'open-sky', json: 'assets/maps/open-sky.json' },
         { id: 'default', json: 'assets/maps/default.json' }
     ];
     for (const entry of mapFiles) {

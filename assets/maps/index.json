@@ -5,6 +5,12 @@
       "name": "City Map",
       "path": "assets/maps/citymap.json",
       "aiMapPath": "assets/maps/citymap.ai-map.json"
+    },
+    {
+      "id": "open-sky",
+      "name": "空域（無建築）",
+      "path": "assets/maps/open-sky.json",
+      "aiMapPath": "assets/maps/open-sky.ai-map.json"
     }
   ]
 }
