@@ -15,6 +15,7 @@ const { spawn, spawnSync } = require('child_process');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 const ROOT = path.join(__dirname, '..');
 const INGEST = require('./dump-ingest.js');
@@ -201,9 +202,8 @@ function findWindowsBrowser() {
     return null;
 }
 
-function chromeBatchProfile(session) {
-    const sid = String(session || 'anon').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 80) || 'anon';
-    const dir = path.join(ROOT, 'tools', 'reports', '.chrome-batch', sid);
+function chromeBatchProfile() {
+    const dir = path.join(os.tmpdir(), 'airarena-chrome-batch', 'default');
     fs.mkdirSync(dir, { recursive: true });
     return dir;
 }
@@ -212,6 +212,8 @@ function openBrowser(url, session) {
     const profile = chromeBatchProfile(session);
     const chromeArgs = [
         '--user-data-dir=' + profile,
+        '--disk-cache-size=10485760',
+        '--disable-component-update',
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-session-crashed-bubble',
