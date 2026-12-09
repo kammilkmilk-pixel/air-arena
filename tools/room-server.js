@@ -402,6 +402,7 @@ function safeStaticPath(urlPath) {
         return null;
     }
     if (!decoded || decoded === '/') decoded = '/index.html';
+    else if (decoded.endsWith('/')) decoded += 'index.html';
     if (decoded.includes('\0')) return null;
     const rel = decoded.replace(/^\/+/, '');
     const abs = path.normalize(path.join(ROOT, rel));

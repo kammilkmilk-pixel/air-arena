@@ -10,33 +10,41 @@
     <header class="topbar">
         <div class="brand">Map Editor</div>
         <div class="topbar-actions">
+            <button type="button" id="btn-toggle-guides" title="顯示/隱藏 MiG-21 比例尺、空域包絡圓與戰鬥高度帶">參考線：開</button>
             <button type="button" id="btn-load-default">載入預設</button>
+            <button type="button" id="btn-load-citymap">載入 City Map</button>
             <button type="button" id="btn-import">匯入 JSON</button>
-            <button type="button" id="btn-export">匯出 JSON</button>
+            <button type="button" id="btn-export">匯出地圖 JSON</button>
+            <button type="button" id="btn-export-aimap" class="topbar-btn-accent" title="依據所有方塊與 GLB 真實包圍盒高度，一鍵烘焙 .ai-map.json">烘焙 AI Map</button>
             <input type="file" id="file-import" accept="application/json,.json" hidden>
         </div>
     </header>
 
     <aside class="toolbar">
-        <button type="button" class="tool-btn is-active" data-tool="select" title="選取">選取</button>
-        <button type="button" class="tool-btn" data-tool="box" title="放置方塊">方塊</button>
-        <button type="button" class="tool-btn" data-tool="move" title="拖曳移動 XZ">移動</button>
-        <button type="button" id="btn-add-glb" title="加入 GLB">+ GLB</button>
+        <button type="button" class="tool-btn is-active" data-tool="select" title="選取 (V)">選取</button>
+        <button type="button" class="tool-btn" data-tool="box" title="放置方塊 (B)">方塊</button>
+        <button type="button" class="tool-btn" data-tool="move" title="拖曳移動 XZ (G)">移動</button>
+        <button type="button" class="tool-btn" data-tool="target" title="放置對地目標 (T)">+ 目標</button>
+        <button type="button" id="btn-add-glb" title="從建築元件庫加入 GLB">+ GLB</button>
         <button type="button" id="btn-duplicate" title="複製選取">複製</button>
-        <button type="button" id="btn-delete" title="刪除選取">刪除</button>
+        <button type="button" id="btn-delete" title="刪除選取 (Del)">刪除</button>
         <div class="asset-picker" id="asset-picker" hidden>
-            <label for="asset-select">模型</label>
-            <select id="asset-select"></select>
-            <label for="asset-custom">或路徑</label>
-            <input type="text" id="asset-custom" placeholder="assets/models/city1.glb">
-            <button type="button" id="btn-place-glb">放置</button>
-            <button type="button" id="btn-cancel-glb">取消</button>
+            <label for="asset-filter">篩選建築（如 tower / bs / factory）</label>
+            <input type="text" id="asset-filter" placeholder="輸入關鍵字篩選...">
+            <label for="asset-select">建築元件庫</label>
+            <select id="asset-select" size="10"></select>
+            <label for="asset-custom">或自訂路徑</label>
+            <input type="text" id="asset-custom" placeholder="assets/models/buildings/bldg_tower_01.glb">
+            <div class="asset-picker-actions">
+                <button type="button" id="btn-place-glb" class="topbar-btn-accent">放置到視角中心</button>
+                <button type="button" id="btn-cancel-glb">關閉</button>
+            </div>
         </div>
     </aside>
 
     <main class="viewport-wrap">
         <canvas id="viewport"></canvas>
-        <div class="viewport-hint">左鍵選取／放置 · 右鍵旋轉視角 · 滾輪縮放 · 移動工具拖曳 XZ</div>
+        <div class="viewport-hint">左鍵選取／放置 · 右鍵旋轉視角 · 滾輪縮放 · V 選取 / B 方塊 / G 移動 / T 目標 / Q,E 旋轉 90°</div>
     </main>
 
     <aside class="inspector" id="inspector">
@@ -48,6 +56,14 @@
         <label>中心 X <input type="number" id="ground-cx" step="1"></label>
         <label>中心 Z <input type="number" id="ground-cz" step="1"></label>
         <label>顏色 <input type="color" id="ground-color"></label>
+
+        <h3>空域包絡 (Envelope)</h3>
+        <label title="紅圈：硬空域直徑">直徑 (m) <input type="number" id="env-diameter" step="50" min="200"></label>
+        <label title="青圈：軟邊界內縮">軟邊界內縮 <input type="number" id="env-soft-margin" step="10" min="0"></label>
+        <label title="橘圈：警戒內縮">警戒內縮 <input type="number" id="env-warn-margin" step="10" min="0"></label>
+        <label title="綠青環：最低戰鬥高度帶">戰鬥帶下限 <input type="number" id="env-band-min" step="5" min="5"></label>
+        <label title="藍環：最高戰鬥高度帶">戰鬥帶上限 <input type="number" id="env-band-max" step="5" min="10"></label>
+        <label>極限高度 <input type="number" id="env-band-hard-max" step="5" min="20"></label>
 
         <h3>光線</h3>
         <label>天空光 <input type="color" id="light-hemi-sky"></label>
@@ -72,15 +88,41 @@
         <label>霧色 <input type="color" id="sky-fog-color"></label>
         <label>霧近 <input type="number" id="sky-fog-near" step="5"></label>
         <label>霧遠 <input type="number" id="sky-fog-far" step="10"></label>
-        <label>天幕路徑 <input type="text" id="sky-texture" placeholder="assets/sky/sky.jpg"></label>
+        <label>天幕路徑 <input type="text" id="sky-texture" placeholder="assets/sky/panoramic.jpg"></label>
         <label>天幕半徑 <input type="number" id="sky-radius" step="50" min="100"></label>
         <button type="button" id="btn-sky-browse" style="width:100%;margin-bottom:8px;">選擇天幕圖檔路徑提示</button>
 
-        <h2>物件</h2>
+        <h2>對地目標 (Ground Targets)</h2>
+        <div id="target-list" class="object-list"></div>
+        <div id="target-props" class="object-props" hidden>
+            <h3>目標屬性</h3>
+            <label>ID <input type="text" id="gt-id" readonly></label>
+            <label>名稱 <input type="text" id="gt-name"></label>
+            <label>類型
+                <select id="gt-kind">
+                    <option value="radar">雷達站 (radar)</option>
+                    <option value="depot">彈藥庫 (depot)</option>
+                    <option value="aaa">防空陣地 (aaa)</option>
+                    <option value="default">一般目標 (default)</option>
+                </select>
+            </label>
+            <label>X <input type="number" id="gt-x" step="1"></label>
+            <label>Z <input type="number" id="gt-z" step="1"></label>
+            <label>半徑 <input type="number" id="gt-radius" step="1" min="2"></label>
+            <label>HP <input type="number" id="gt-hp" step="10" min="1"></label>
+            <button type="button" id="btn-delete-gt" style="width:100%;margin-top:4px;color:#f0c0c0;border-color:#6a4040;">刪除此目標</button>
+        </div>
+
+        <h2>建築物件</h2>
         <div id="object-list" class="object-list"></div>
 
         <div id="object-props" class="object-props" hidden>
-            <h3>屬性</h3>
+            <h3>物件屬性</h3>
+            <div class="inline-btn-row">
+                <button type="button" id="btn-rot-ccw" title="逆時針轉 90° (Q)">↺ -90°</button>
+                <button type="button" id="btn-rot-cw" title="順時針轉 90° (E)">↻ +90°</button>
+                <button type="button" id="btn-snap-ground" title="將 Y 歸零落地">接地 Y=0</button>
+            </div>
             <label>ID <input type="text" id="obj-id" readonly></label>
             <label>類型 <input type="text" id="obj-kind" readonly></label>
             <label>X <input type="number" id="obj-x" step="0.5"></label>
@@ -93,9 +135,9 @@
                 <label>高 H <input type="number" id="obj-h" step="0.5" min="0.1"></label>
             </div>
             <div id="glb-dims" hidden>
-                <label>縮放 X <input type="number" id="obj-sx" step="0.01" min="0.001"></label>
-                <label>縮放 Y <input type="number" id="obj-sy" step="0.01" min="0.001"></label>
-                <label>縮放 Z <input type="number" id="obj-sz" step="0.01" min="0.001"></label>
+                <label>縮放 X <input type="number" id="obj-sx" step="0.05" min="0.001"></label>
+                <label>縮放 Y <input type="number" id="obj-sy" step="0.05" min="0.001"></label>
+                <label>縮放 Z <input type="number" id="obj-sz" step="0.05" min="0.001"></label>
                 <label>來源 <input type="text" id="obj-src"></label>
             </div>
             <label>顏色 <input type="color" id="obj-color"> <button type="button" id="btn-clear-color" title="清除染色">清除</button></label>
@@ -107,6 +149,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="../js/ai/ai-map.js"></script>
     <script src="js/asset-library.js"></script>
     <script src="js/document.js"></script>
     <script src="js/scene.js"></script>

@@ -1,14 +1,18 @@
 // ============================================================================
-// scene.js - Three.js viewport, ground, object meshes, picking
+// scene.js - Three.js viewport, ground, objects, guides, groundTargets, AI bake
 // ============================================================================
 
 window.MapEditorScene = (function () {
     const meshById = new Map();
+    const targetMeshById = new Map();
     const gltfCache = new Map();
     let renderer, scene, camera, controls, groundMesh, gridHelper;
     let hemiLight, ambientLight, dirLight, sunVisual;
     let canvas, raycaster, pointer;
     let selectionHelper = null;
+    let refOverlayGroup = null;
+    let migRefSceneCache = null;
+    let guidesVisible = true;
     let animId = 0;
     const skyDomeHolder = { mesh: null };
     const battlefieldCenter = new THREE.Vector3(10, 0, 20);
@@ -32,6 +36,135 @@ window.MapEditorScene = (function () {
                 });
             }
         });
+    }
+
+    function createRingLine(radius, y, color, segments = 96) {
+        const pts = [];
+        for (let i = 0; i <= segments; i++) {
+            const a = (i / segments) * Math.PI * 2;
+            pts.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.78, fog: false });
+        return new THREE.Line(geo, mat);
+    }
+
+    function attachMigReferenceJets(group, cx, cz, bandMin) {
+        const placeJets = (srcScene) => {
+            if (!group || !group.parent) return;
+            const makeJet = (x, y, z) => {
+                const clone = srcScene.clone(true);
+                const box = new THREE.Box3().setFromObject(clone);
+                const sz = box.getSize(new THREE.Vector3());
+                const maxAxis = Math.max(sz.x, sz.y, sz.z, 0.001);
+                const s = 1.2 / maxAxis; // exact scale from js/game.js
+                clone.scale.set(s, s, s);
+                clone.position.set(x, y, z);
+                clone.traverse((c) => {
+                    if (c.isMesh) c.raycast = () => {};
+                });
+                return clone;
+            };
+            // Ground-level reference jet + street-canyon altitude (28m) + combat bandMin jet
+            group.add(makeJet(cx, 1.8, cz + 6));
+            group.add(makeJet(cx, 28, cz));
+            group.add(makeJet(cx, bandMin, cz - 6));
+
+            // Vertical scale pole at center (0 -> bandMin)
+            const poleGeo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(cx, 0, cz),
+                new THREE.Vector3(cx, bandMin, cz)
+            ]);
+            const pole = new THREE.Line(
+                poleGeo,
+                new THREE.LineBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.65, fog: false })
+            );
+            group.add(pole);
+        };
+
+        if (migRefSceneCache) {
+            placeJets(migRefSceneCache);
+            return;
+        }
+        const url = window.MapEditorAssets.resolveUrl('assets/models/mig21_red.glb');
+        new THREE.GLTFLoader().load(
+            url,
+            (gltf) => {
+                migRefSceneCache = gltf.scene;
+                placeJets(gltf.scene);
+            },
+            undefined,
+            () => {
+                // Fallback 1.2m marker cone if MiG GLB unavailable
+                const marker = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.4, 1.2, 8),
+                    new THREE.MeshBasicMaterial({ color: 0xff4444 })
+                );
+                marker.rotation.x = Math.PI / 2;
+                marker.position.set(cx, 28, cz);
+                marker.raycast = () => {};
+                group.add(marker);
+            }
+        );
+    }
+
+    function rebuildGuides(doc) {
+        if (refOverlayGroup) {
+            scene.remove(refOverlayGroup);
+            disposeObject3D(refOverlayGroup);
+            refOverlayGroup = null;
+        }
+        const env = (doc && doc.envelope) || window.MapDocument.defaultEnvelope(doc && doc.ground);
+        const cx = Number(env.centerX != null ? env.centerX : (doc.ground && doc.ground.centerX) || 10);
+        const cz = Number(env.centerZ != null ? env.centerZ : (doc.ground && doc.ground.centerZ) || 20);
+        const hardR = Math.max(50, (Number(env.diameter) || 900) * 0.5);
+        const warnR = Math.max(10, hardR - (Number(env.warnMargin) || 0));
+        const softR = Math.max(10, hardR - (Number(env.softMargin) || 0));
+        const alt = env.altitude || {};
+        const bandMin = Number(alt.bandMin != null ? alt.bandMin : 35);
+        const bandMax = Number(alt.bandMax != null ? alt.bandMax : 92);
+
+        const g = new THREE.Group();
+        g.name = 'EDITOR_REF_GUIDES';
+        g.visible = guidesVisible;
+
+        const hardRing = createRingLine(hardR, 0.3, 0xff5555, 128);
+        hardRing.position.set(cx, 0, cz);
+        g.add(hardRing);
+
+        if (warnR < hardR) {
+            const warnRing = createRingLine(warnR, 0.25, 0xffaa33, 96);
+            warnRing.position.set(cx, 0, cz);
+            g.add(warnRing);
+        }
+        if (softR < warnR) {
+            const softRing = createRingLine(softR, 0.2, 0x3d9ead, 96);
+            softRing.position.set(cx, 0, cz);
+            g.add(softRing);
+        }
+
+        // Altitude band rings (bandMin & bandMax)
+        const bandR = Math.min(softR, 140);
+        const minAltRing = createRingLine(bandR, bandMin, 0x4de6a8, 72);
+        minAltRing.position.set(cx, 0, cz);
+        g.add(minAltRing);
+
+        const maxAltRing = createRingLine(bandR, bandMax, 0x66aaff, 72);
+        maxAltRing.position.set(cx, 0, cz);
+        g.add(maxAltRing);
+
+        scene.add(g);
+        refOverlayGroup = g;
+        attachMigReferenceJets(g, cx, cz, bandMin);
+    }
+
+    function setGuidesVisible(on) {
+        guidesVisible = !!on;
+        if (refOverlayGroup) refOverlayGroup.visible = guidesVisible;
+    }
+
+    function getGuidesVisible() {
+        return guidesVisible;
     }
 
     function applyEnvironment(lighting, sky, ground) {
@@ -175,6 +308,7 @@ window.MapEditorScene = (function () {
     function loadGlb(obj) {
         const group = new THREE.Group();
         group.userData.mapObjectId = obj.id;
+        group.userData.glbLoaded = false;
         group.position.set(obj.x, obj.y, obj.z);
         group.rotation.y = obj.rotY || 0;
         group.scale.set(obj.scaleX, obj.scaleY, obj.scaleZ);
@@ -192,6 +326,10 @@ window.MapEditorScene = (function () {
             tintObject(clone, obj.color);
             group.clear();
             group.add(clone);
+            group.userData.glbLoaded = true;
+            if (window.MapDocument.selectedId === obj.id) {
+                updateSelectionVisual();
+            }
         };
 
         if (gltfCache.has(url)) {
@@ -217,6 +355,7 @@ window.MapEditorScene = (function () {
                     new THREE.MeshStandardMaterial({ color: 0xaa4444, wireframe: true })
                 );
                 placeholder.userData.mapObjectId = obj.id;
+                placeholder.userData.isErrorPlaceholder = true;
                 group.clear();
                 group.add(placeholder);
             }
@@ -224,18 +363,50 @@ window.MapEditorScene = (function () {
         return group;
     }
 
-    function clearMeshes() {
-        meshById.forEach((mesh) => {
-            scene.remove(mesh);
-            mesh.traverse((c) => {
-                if (c.geometry) c.geometry.dispose();
-                if (c.material) {
-                    const mats = Array.isArray(c.material) ? c.material : [c.material];
-                    mats.forEach((m) => m && m.dispose && m.dispose());
-                }
-            });
+    function buildGroundTargetMesh(gt) {
+        const group = new THREE.Group();
+        group.userData.groundTargetId = gt.id;
+        group.position.set(gt.x, gt.y || 0, gt.z);
+
+        const r = Math.max(2, Number(gt.radius) || 7);
+        const colorByKind = { radar: 0xff6b35, depot: 0xffb703, aaa: 0xff3b5c, default: 0xff7b42 };
+        const col = colorByKind[gt.kind] || 0xff7b42;
+
+        const disc = new THREE.Mesh(
+            new THREE.CylinderGeometry(r, r, 0.5, 24),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35 })
+        );
+        disc.position.y = 0.25;
+        disc.userData.groundTargetId = gt.id;
+        group.add(disc);
+
+        const core = new THREE.Mesh(
+            new THREE.CylinderGeometry(Math.min(2.2, r * 0.35), Math.min(2.2, r * 0.35), 4, 12),
+            new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })
+        );
+        core.position.y = 2;
+        core.userData.groundTargetId = gt.id;
+        group.add(core);
+
+        const ring = createRingLine(r, 0.55, col, 48);
+        group.add(ring);
+
+        return group;
+    }
+
+    function syncGroundTargets(doc) {
+        targetMeshById.forEach((m) => {
+            scene.remove(m);
+            disposeObject3D(m);
         });
-        meshById.clear();
+        targetMeshById.clear();
+
+        const list = (doc && Array.isArray(doc.groundTargets)) ? doc.groundTargets : [];
+        list.forEach((gt) => {
+            const mesh = buildGroundTargetMesh(gt);
+            targetMeshById.set(gt.id, mesh);
+            scene.add(mesh);
+        });
     }
 
     function applyObjectTransform(obj) {
@@ -244,7 +415,6 @@ window.MapEditorScene = (function () {
         if (obj.kind === 'box') {
             mesh.position.set(obj.x, obj.y + obj.h / 2, obj.z);
             mesh.rotation.y = obj.rotY || 0;
-            // rebuild geometry if size changed
             const params = mesh.geometry && mesh.geometry.parameters;
             if (!params || params.width !== obj.w || params.height !== obj.h || params.depth !== obj.d) {
                 mesh.geometry.dispose();
@@ -258,7 +428,14 @@ window.MapEditorScene = (function () {
             mesh.rotation.y = obj.rotY || 0;
             mesh.scale.set(obj.scaleX, obj.scaleY, obj.scaleZ);
         }
-        updateSelectionVisual(window.MapDocument.selectedId);
+        updateSelectionVisual();
+    }
+
+    function applyGroundTargetTransform(gt) {
+        const mesh = targetMeshById.get(gt.id);
+        if (!mesh) return;
+        mesh.position.set(gt.x, gt.y || 0, gt.z);
+        updateSelectionVisual();
     }
 
     function syncFromDoc(doc, reason) {
@@ -267,11 +444,27 @@ window.MapEditorScene = (function () {
             if (obj) applyObjectTransform(obj);
             return;
         }
+        if (reason === 'live-target') {
+            const gt = window.MapDocument.getGroundTarget(window.MapDocument.selectedTargetId);
+            if (gt) applyGroundTargetTransform(gt);
+            return;
+        }
         if (reason === 'select') {
-            updateSelectionVisual(window.MapDocument.selectedId);
+            updateSelectionVisual();
             return;
         }
         if (reason === 'meta') return;
+
+        if (reason === 'envelope') {
+            rebuildGuides(doc);
+            return;
+        }
+
+        if (reason === 'target') {
+            syncGroundTargets(doc);
+            updateSelectionVisual();
+            return;
+        }
 
         if (reason === 'env' || reason === 'ground' || reason === 'load' || reason === 'set' || reason === 'import' || reason === 'undo' || !reason) {
             applyEnvironment(doc.lighting, doc.sky, doc.ground);
@@ -280,6 +473,9 @@ window.MapEditorScene = (function () {
         if (reason === 'env') return;
 
         createGround(doc.ground);
+        rebuildGuides(doc);
+        syncGroundTargets(doc);
+
         const keep = new Set(doc.objects.map((o) => o.id));
         meshById.forEach((mesh, id) => {
             if (!keep.has(id)) {
@@ -297,42 +493,70 @@ window.MapEditorScene = (function () {
             meshById.set(obj.id, mesh);
             scene.add(mesh);
         });
-        updateSelectionVisual(window.MapDocument.selectedId);
+        updateSelectionVisual();
     }
 
-    function updateSelectionVisual(id) {
+    function updateSelectionVisual() {
         if (selectionHelper) {
             scene.remove(selectionHelper);
             selectionHelper = null;
         }
-        if (!id || !meshById.has(id)) return;
-        const target = meshById.get(id);
+        let target = null;
+        let color = 0x3d9ead;
+        if (window.MapDocument.selectedId && meshById.has(window.MapDocument.selectedId)) {
+            target = meshById.get(window.MapDocument.selectedId);
+        } else if (window.MapDocument.selectedTargetId && targetMeshById.has(window.MapDocument.selectedTargetId)) {
+            target = targetMeshById.get(window.MapDocument.selectedTargetId);
+            color = 0xff9c5a;
+        }
+        if (!target) return;
+        target.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(target);
+        if (box.isEmpty()) return;
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const helper = new THREE.Box3Helper(box, 0x3d9ead);
+        const helper = new THREE.Box3Helper(box, color);
         selectionHelper = helper;
         scene.add(helper);
-        // keep reference center for drag
         helper.userData.center = center.clone();
         helper.userData.size = size.clone();
     }
 
-    function pickObjectId(clientX, clientY) {
+    function pickItem(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
         pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
+
+        const targetRoots = Array.from(targetMeshById.values());
+        const tHits = raycaster.intersectObjects(targetRoots, true);
+        for (let i = 0; i < tHits.length; i++) {
+            let o = tHits[i].object;
+            while (o) {
+                if (o.userData && o.userData.groundTargetId) {
+                    return { kind: 'target', id: o.userData.groundTargetId };
+                }
+                o = o.parent;
+            }
+        }
+
         const roots = Array.from(meshById.values());
         const hits = raycaster.intersectObjects(roots, true);
         for (let i = 0; i < hits.length; i++) {
             let o = hits[i].object;
             while (o) {
-                if (o.userData && o.userData.mapObjectId) return o.userData.mapObjectId;
+                if (o.userData && o.userData.mapObjectId) {
+                    return { kind: 'object', id: o.userData.mapObjectId };
+                }
                 o = o.parent;
             }
         }
         return null;
+    }
+
+    function pickObjectId(clientX, clientY) {
+        const hit = pickItem(clientX, clientY);
+        return hit && hit.kind === 'object' ? hit.id : null;
     }
 
     function pickGroundPoint(clientX, clientY) {
@@ -344,6 +568,94 @@ window.MapEditorScene = (function () {
         const target = new THREE.Vector3();
         if (raycaster.ray.intersectPlane(plane, target)) return target;
         return null;
+    }
+
+    /**
+     * Bake an AirArenaAiMap JSON sidecar using true Three.js world bounding boxes
+     * of BOTH box objects AND loaded GLB meshes (fixes offline bake skipping GLBs).
+     */
+    function bakeAiMapFromScene(doc, cellSize = 10) {
+        if (!window.AirArenaAiMap || typeof window.AirArenaAiMap.bakeFromRoofBoxes !== 'function') {
+            throw new Error('AirArenaAiMap 未載入');
+        }
+        const g = (doc && doc.ground) || {};
+        const width = Number(g.width) || 900;
+        const depth = Number(g.depth) || 900;
+        const centerX = Number(g.centerX != null ? g.centerX : 0);
+        const centerZ = Number(g.centerZ != null ? g.centerZ : 0);
+
+        const roofBoxes = [];
+        let boxCount = 0;
+        let glbCount = 0;
+        let pendingGlbs = 0;
+        let maxRoofY = 0;
+
+        (doc.objects || []).forEach((obj) => {
+            if (!obj || obj.collision === false) return;
+            const mesh = meshById.get(obj.id);
+            if (obj.kind === 'glb') {
+                if (!mesh || !mesh.userData.glbLoaded) {
+                    pendingGlbs += 1;
+                    return;
+                }
+                mesh.updateMatrixWorld(true);
+                let added = false;
+                mesh.traverse((child) => {
+                    if (!child.isMesh || child.userData.isErrorPlaceholder) return;
+                    const b = new THREE.Box3().setFromObject(child);
+                    if (b.isEmpty() || b.max.y <= 0.1) return;
+                    roofBoxes.push({
+                        minX: b.min.x,
+                        maxX: b.max.x,
+                        minZ: b.min.z,
+                        maxZ: b.max.z,
+                        roofY: b.max.y
+                    });
+                    if (b.max.y > maxRoofY) maxRoofY = b.max.y;
+                    added = true;
+                });
+                if (added) glbCount += 1;
+            } else {
+                if (mesh) {
+                    mesh.updateMatrixWorld(true);
+                    const b = new THREE.Box3().setFromObject(mesh);
+                    if (!b.isEmpty() && b.max.y > 0.1) {
+                        roofBoxes.push({
+                            minX: b.min.x,
+                            maxX: b.max.x,
+                            minZ: b.min.z,
+                            maxZ: b.max.z,
+                            roofY: b.max.y
+                        });
+                        if (b.max.y > maxRoofY) maxRoofY = b.max.y;
+                        boxCount += 1;
+                    }
+                } else {
+                    const roofY = (Number(obj.y) || 0) + Math.max(0.1, Number(obj.h) || 10);
+                    roofBoxes.push({
+                        minX: obj.x - obj.w * 0.5,
+                        maxX: obj.x + obj.w * 0.5,
+                        minZ: obj.z - obj.d * 0.5,
+                        maxZ: obj.z + obj.d * 0.5,
+                        roofY
+                    });
+                    if (roofY > maxRoofY) maxRoofY = roofY;
+                    boxCount += 1;
+                }
+            }
+        });
+
+        const baked = window.AirArenaAiMap.bakeFromRoofBoxes(roofBoxes, {
+            mapId: doc.name || 'map',
+            source: 'editor-glb-bake',
+            cellSize,
+            originX: centerX - width * 0.5,
+            originZ: centerZ - depth * 0.5,
+            width,
+            depth
+        });
+        const json = window.AirArenaAiMap.toJSON ? window.AirArenaAiMap.toJSON(baked) : baked;
+        return { json, boxCount, glbCount, pendingGlbs, maxRoofY: Number(maxRoofY.toFixed(1)), cols: baked.cols, rows: baked.rows };
     }
 
     function getMesh(id) {
@@ -360,13 +672,12 @@ window.MapEditorScene = (function () {
         scene.background = new THREE.Color(0x8eb4d4);
         scene.fog = new THREE.Fog(0x8eb4d4, 120, 420);
 
-        camera = new THREE.PerspectiveCamera(55, 1, 0.5, 2000);
+        camera = new THREE.PerspectiveCamera(55, 1, 0.5, 2500);
         camera.position.set(40, 55, 80);
 
         controls = new THREE.OrbitControls(camera, canvas);
         controls.target.set(10, 0, 20);
         controls.enableDamping = true;
-        // Left click = editor tools; right = orbit; wheel/middle = zoom
         controls.mouseButtons = {
             LEFT: -1,
             MIDDLE: THREE.MOUSE.DOLLY,
@@ -393,6 +704,7 @@ window.MapEditorScene = (function () {
         pointer = new THREE.Vector2();
 
         createGround(window.MapDocument.doc.ground);
+        rebuildGuides(window.MapDocument.doc);
         applyEnvironment(
             window.MapDocument.doc.lighting,
             window.MapDocument.doc.sky,
@@ -428,10 +740,14 @@ window.MapEditorScene = (function () {
         resize,
         syncFromDoc,
         updateSelectionVisual,
+        pickItem,
         pickObjectId,
         pickGroundPoint,
         getMesh,
         setOrbitEnabled,
+        setGuidesVisible,
+        getGuidesVisible,
+        bakeAiMapFromScene,
         get camera() { return camera; },
         get controls() { return controls; },
         get scene() { return scene; }

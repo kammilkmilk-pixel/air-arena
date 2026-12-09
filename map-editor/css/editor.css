@@ -85,17 +85,69 @@ button:hover {
 }
 
 .asset-picker {
+    position: fixed;
+    left: 96px;
+    top: 58px;
+    width: 300px;
+    z-index: 50;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.asset-picker[hidden] {
+    display: none;
+}
+
+.asset-picker select {
+    width: 100%;
+    max-width: 100%;
+}
+
+.asset-picker-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.asset-picker-actions button {
+    flex: 1;
 }
 
 .asset-picker label {
     color: var(--muted);
     font-size: 11px;
+}
+
+.topbar-btn-accent {
+    border-color: var(--accent);
+    background: #23414c;
+}
+
+.topbar-btn-active {
+    border-color: #63c79e;
+    background: #214037;
+}
+
+.inline-btn-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.inline-btn-row button {
+    flex: 1;
+    padding: 4px 6px;
+    font-size: 12px;
+}
+
+.gt-badge {
+    color: #ff9c5a;
 }
 
 .viewport-wrap {

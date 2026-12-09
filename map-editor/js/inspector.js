@@ -1,5 +1,5 @@
 // ============================================================================
-// inspector.js - property panel binding
+// inspector.js - property panel binding (map, envelope, objects, groundTargets)
 // ============================================================================
 
 window.MapEditorInspector = (function () {
@@ -20,18 +20,36 @@ window.MapEditorInspector = (function () {
 
     function refreshList() {
         const list = el('object-list');
-        if (!list) return;
-        const doc = window.MapDocument.doc;
-        const sel = window.MapDocument.selectedId;
-        list.innerHTML = '';
-        doc.objects.forEach((o) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.textContent = `${o.kind === 'glb' ? 'GLB' : 'BOX'} · ${o.id}`;
-            if (o.id === sel) btn.classList.add('is-selected');
-            btn.addEventListener('click', () => window.MapDocument.select(o.id));
-            list.appendChild(btn);
-        });
+        if (list) {
+            const doc = window.MapDocument.doc;
+            const sel = window.MapDocument.selectedId;
+            list.innerHTML = '';
+            doc.objects.forEach((o) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const shortSrc = o.kind === 'glb' && o.src ? o.src.split('/').pop().replace(/\.glb$/i, '') : o.id;
+                btn.textContent = o.kind === 'glb' ? `GLB · ${shortSrc}` : `BOX · ${o.id}`;
+                btn.title = o.kind === 'glb' ? `${o.id} (${o.src})` : o.id;
+                if (o.id === sel) btn.classList.add('is-selected');
+                btn.addEventListener('click', () => window.MapDocument.select(o.id));
+                list.appendChild(btn);
+            });
+        }
+
+        const gtList = el('target-list');
+        if (gtList) {
+            const targets = window.MapDocument.doc.groundTargets || [];
+            const selGt = window.MapDocument.selectedTargetId;
+            gtList.innerHTML = '';
+            targets.forEach((gt) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.innerHTML = `<span class="gt-badge">◎</span> ${gt.name} [${gt.kind}]`;
+                if (gt.id === selGt) btn.classList.add('is-selected');
+                btn.addEventListener('click', () => window.MapDocument.selectTarget(gt.id));
+                gtList.appendChild(btn);
+            });
+        }
     }
 
     function refresh() {
@@ -43,6 +61,15 @@ window.MapEditorInspector = (function () {
         el('ground-cx').value = doc.ground.centerX;
         el('ground-cz').value = doc.ground.centerZ;
         el('ground-color').value = hexToInput(doc.ground.color);
+
+        const E = doc.envelope || window.MapDocument.defaultEnvelope(doc.ground);
+        const A = E.altitude || {};
+        if (el('env-diameter')) el('env-diameter').value = E.diameter;
+        if (el('env-soft-margin')) el('env-soft-margin').value = E.softMargin;
+        if (el('env-warn-margin')) el('env-warn-margin').value = E.warnMargin;
+        if (el('env-band-min')) el('env-band-min').value = A.bandMin;
+        if (el('env-band-max')) el('env-band-max').value = A.bandMax;
+        if (el('env-band-hard-max')) el('env-band-hard-max').value = A.bandHardMax;
 
         const L = doc.lighting || {};
         el('light-hemi-sky').value = hexToInput(L.hemiSky);
@@ -67,6 +94,25 @@ window.MapEditorInspector = (function () {
 
         refreshList();
 
+        // Ground target inspector
+        const gt = window.MapDocument.getGroundTarget(window.MapDocument.selectedTargetId);
+        const gtProps = el('target-props');
+        if (gtProps) {
+            if (!gt) {
+                gtProps.hidden = true;
+            } else {
+                gtProps.hidden = false;
+                el('gt-id').value = gt.id;
+                el('gt-name').value = gt.name;
+                el('gt-kind').value = gt.kind;
+                el('gt-x').value = gt.x;
+                el('gt-z').value = gt.z;
+                el('gt-radius').value = gt.radius;
+                el('gt-hp').value = gt.hp;
+            }
+        }
+
+        // Object inspector
         const obj = window.MapDocument.getObject(window.MapDocument.selectedId);
         const props = el('object-props');
         if (!obj) {
@@ -130,6 +176,32 @@ window.MapEditorInspector = (function () {
         el('ground-color').addEventListener('input', () => {
             if (suppress) return;
             window.MapDocument.updateGround({ color: inputToHex(el('ground-color').value) });
+        });
+
+        // Envelope bindings
+        const envTopFields = [
+            ['env-diameter', 'diameter'],
+            ['env-soft-margin', 'softMargin'],
+            ['env-warn-margin', 'warnMargin']
+        ];
+        envTopFields.forEach(([id, key]) => {
+            if (!el(id)) return;
+            el(id).addEventListener('change', () => {
+                if (suppress) return;
+                window.MapDocument.updateEnvelope({ [key]: Number(el(id).value) });
+            });
+        });
+        const envAltFields = [
+            ['env-band-min', 'bandMin'],
+            ['env-band-max', 'bandMax'],
+            ['env-band-hard-max', 'bandHardMax']
+        ];
+        envAltFields.forEach(([id, key]) => {
+            if (!el(id)) return;
+            el(id).addEventListener('change', () => {
+                if (suppress) return;
+                window.MapDocument.updateEnvelope({ altitude: { [key]: Number(el(id).value) } });
+            });
         });
 
         el('light-hemi-sky').addEventListener('input', () => {
@@ -205,8 +277,36 @@ window.MapEditorInspector = (function () {
             window.MapDocument.updateSky({ radius: Number(el('sky-radius').value) });
         });
         el('btn-sky-browse').addEventListener('click', () => {
-            window.MapEditorTools.setStatus('請把天幕圖放到 assets/sky/，路徑例：assets/sky/my_sky.jpg（等距柱狀／橫向全景）');
+            window.MapEditorTools.setStatus('請把天幕圖放到 assets/sky/，路徑例：assets/sky/panoramic.jpg');
         });
+
+        // Ground target bindings
+        function patchTarget(builder) {
+            if (suppress) return;
+            const id = window.MapDocument.selectedTargetId;
+            if (!id) return;
+            window.MapDocument.updateGroundTarget(id, builder(window.MapDocument.getGroundTarget(id)));
+        }
+        ['gt-name', 'gt-kind', 'gt-x', 'gt-z', 'gt-radius', 'gt-hp'].forEach((id) => {
+            if (!el(id)) return;
+            el(id).addEventListener('change', () => {
+                patchTarget(() => ({
+                    name: el('gt-name').value.trim() || '目標',
+                    kind: el('gt-kind').value,
+                    x: Number(el('gt-x').value),
+                    z: Number(el('gt-z').value),
+                    radius: Number(el('gt-radius').value),
+                    hp: Number(el('gt-hp').value)
+                }));
+            });
+        });
+        if (el('btn-delete-gt')) {
+            el('btn-delete-gt').addEventListener('click', () => {
+                if (window.MapDocument.selectedTargetId) {
+                    window.MapDocument.removeGroundTarget(window.MapDocument.selectedTargetId);
+                }
+            });
+        }
 
         function patchSelected(builder) {
             if (suppress) return;
@@ -229,6 +329,21 @@ window.MapEditorInspector = (function () {
                 rotY: Number(el('obj-roty').value) * Math.PI / 180
             }));
         });
+        if (el('btn-rot-ccw')) {
+            el('btn-rot-ccw').addEventListener('click', () => {
+                patchSelected((o) => ({ rotY: (o.rotY || 0) - Math.PI / 2 }));
+            });
+        }
+        if (el('btn-rot-cw')) {
+            el('btn-rot-cw').addEventListener('click', () => {
+                patchSelected((o) => ({ rotY: (o.rotY || 0) + Math.PI / 2 }));
+            });
+        }
+        if (el('btn-snap-ground')) {
+            el('btn-snap-ground').addEventListener('click', () => {
+                patchSelected(() => ({ y: 0 }));
+            });
+        }
         ['obj-w', 'obj-d', 'obj-h'].forEach((id) => {
             el(id).addEventListener('change', () => {
                 patchSelected(() => ({

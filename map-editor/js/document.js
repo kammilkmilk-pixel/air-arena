@@ -1,5 +1,5 @@
 // ============================================================================
-// document.js - MapDocument CRUD + undo + localStorage draft
+// document.js - MapDocument CRUD + envelope + groundTargets + undo + draft
 // ============================================================================
 
 window.MapDocument = (function () {
@@ -11,17 +11,42 @@ window.MapDocument = (function () {
         return `${prefix}_${Date.now().toString(36)}_${uid}`;
     }
 
+    function defaultEnvelope(ground) {
+        const g = ground || {};
+        const diameter = Math.max(200, Math.round(Math.max(Number(g.width) || 900, Number(g.depth) || 900)));
+        return {
+            diameter,
+            softMargin: Math.round(diameter * 0.36),
+            warnMargin: Math.round(diameter * 0.32),
+            centerX: Number(g.centerX != null ? g.centerX : 10),
+            centerZ: Number(g.centerZ != null ? g.centerZ : 20),
+            altitude: {
+                bandMin: 35,
+                bandMax: 92,
+                bandHardMax: 108,
+                mandatoryClimbAlt: 36
+            },
+            score: {
+                radialWeight: 1,
+                altitudeWeight: 1,
+                highAltFox1Scale: 0.35
+            }
+        };
+    }
+
     function emptyDoc() {
+        const ground = {
+            width: 900,
+            depth: 900,
+            color: 0x4a5440,
+            centerX: 10,
+            centerZ: 20
+        };
         return {
             version: 1,
             name: 'untitled',
-            ground: {
-                width: 900,
-                depth: 900,
-                color: 0x4a5440,
-                centerX: 10,
-                centerZ: 20
-            },
+            ground,
+            envelope: defaultEnvelope(ground),
             lighting: {
                 hemiSky: 0xc4d8ef,
                 hemiGround: 0x5a564c,
@@ -43,7 +68,8 @@ window.MapDocument = (function () {
                 texture: '',
                 radius: 800
             },
-            objects: []
+            objects: [],
+            groundTargets: []
         };
     }
 
@@ -84,22 +110,65 @@ window.MapDocument = (function () {
         return o;
     }
 
+    function normalizeEnvelope(raw, ground) {
+        const d = defaultEnvelope(ground);
+        const E = raw || {};
+        const A = E.altitude || {};
+        const S = E.score || {};
+        return {
+            diameter: Math.max(100, Number(E.diameter != null ? E.diameter : d.diameter)),
+            softMargin: Math.max(0, Number(E.softMargin != null ? E.softMargin : d.softMargin)),
+            warnMargin: Math.max(0, Number(E.warnMargin != null ? E.warnMargin : d.warnMargin)),
+            centerX: Number(E.centerX != null ? E.centerX : d.centerX),
+            centerZ: Number(E.centerZ != null ? E.centerZ : d.centerZ),
+            altitude: {
+                bandMin: Number(A.bandMin != null ? A.bandMin : d.altitude.bandMin),
+                bandMax: Number(A.bandMax != null ? A.bandMax : d.altitude.bandMax),
+                bandHardMax: Number(A.bandHardMax != null ? A.bandHardMax : d.altitude.bandHardMax),
+                mandatoryClimbAlt: Number(A.mandatoryClimbAlt != null ? A.mandatoryClimbAlt : d.altitude.mandatoryClimbAlt)
+            },
+            score: {
+                radialWeight: Number(S.radialWeight != null ? S.radialWeight : d.score.radialWeight),
+                altitudeWeight: Number(S.altitudeWeight != null ? S.altitudeWeight : d.score.altitudeWeight),
+                highAltFox1Scale: Number(S.highAltFox1Scale != null ? S.highAltFox1Scale : d.score.highAltFox1Scale)
+            }
+        };
+    }
+
+    function normalizeGroundTarget(raw, idx) {
+        const t = raw || {};
+        const allowedKinds = ['radar', 'depot', 'aaa', 'default'];
+        const kind = allowedKinds.includes(t.kind) ? t.kind : 'default';
+        return {
+            id: String(t.id || nextId('gt')),
+            name: String(t.name || `目標 ${(idx != null ? idx + 1 : 1)}`),
+            x: Number(t.x) || 0,
+            y: Number(t.y) || 0,
+            z: Number(t.z) || 0,
+            radius: Math.max(2, Number(t.radius) || 7),
+            hp: Math.max(1, Number(t.hp) || 100),
+            kind
+        };
+    }
+
     function normalizeDoc(raw) {
         const base = emptyDoc();
         if (!raw || typeof raw !== 'object') return base;
         const g = raw.ground || {};
+        const ground = {
+            width: Number(g.width) || 900,
+            depth: Number(g.depth) || 900,
+            color: Number(g.color != null ? g.color : 0x4a5440),
+            centerX: Number(g.centerX != null ? g.centerX : 10),
+            centerZ: Number(g.centerZ != null ? g.centerZ : 20)
+        };
         const L = raw.lighting || {};
         const S = raw.sky || {};
         return {
             version: 1,
             name: String(raw.name || 'untitled'),
-            ground: {
-                width: Number(g.width) || 900,
-                depth: Number(g.depth) || 900,
-                color: Number(g.color != null ? g.color : 0x4a5440),
-                centerX: Number(g.centerX != null ? g.centerX : 10),
-                centerZ: Number(g.centerZ != null ? g.centerZ : 20)
-            },
+            ground,
+            envelope: normalizeEnvelope(raw.envelope || raw.combatAirspace, ground),
             lighting: {
                 hemiSky: Number(L.hemiSky != null ? L.hemiSky : base.lighting.hemiSky) >>> 0,
                 hemiGround: Number(L.hemiGround != null ? L.hemiGround : base.lighting.hemiGround) >>> 0,
@@ -121,7 +190,8 @@ window.MapDocument = (function () {
                 texture: String(S.texture || ''),
                 radius: Math.max(100, Number(S.radius != null ? S.radius : base.sky.radius))
             },
-            objects: Array.isArray(raw.objects) ? raw.objects.map(normalizeObject) : []
+            objects: Array.isArray(raw.objects) ? raw.objects.map(normalizeObject) : [],
+            groundTargets: Array.isArray(raw.groundTargets) ? raw.groundTargets.map(normalizeGroundTarget) : []
         };
     }
 
@@ -142,6 +212,7 @@ window.MapDocument = (function () {
     const api = {
         doc: emptyDoc(),
         selectedId: null,
+        selectedTargetId: null,
         _undo: [],
         _listeners: [],
 
@@ -163,6 +234,7 @@ window.MapDocument = (function () {
             if (!this._undo.length) return false;
             this.doc = this._undo.pop();
             if (this.selectedId && !this.getObject(this.selectedId)) this.selectedId = null;
+            if (this.selectedTargetId && !this.getGroundTarget(this.selectedTargetId)) this.selectedTargetId = null;
             this._emit('undo');
             return true;
         },
@@ -171,12 +243,14 @@ window.MapDocument = (function () {
             this.pushUndo();
             this.doc = normalizeDoc(raw);
             if (this.selectedId && !this.getObject(this.selectedId)) this.selectedId = null;
+            if (this.selectedTargetId && !this.getGroundTarget(this.selectedTargetId)) this.selectedTargetId = null;
             this._emit(reason || 'set');
         },
 
         loadQuiet(raw) {
             this.doc = normalizeDoc(raw);
             this.selectedId = null;
+            this.selectedTargetId = null;
             this._undo = [];
             this._emit('load');
         },
@@ -185,8 +259,19 @@ window.MapDocument = (function () {
             return this.doc.objects.find((o) => o.id === id) || null;
         },
 
+        getGroundTarget(id) {
+            return (this.doc.groundTargets || []).find((t) => t.id === id) || null;
+        },
+
         select(id) {
             this.selectedId = id;
+            if (id) this.selectedTargetId = null;
+            this._emit('select');
+        },
+
+        selectTarget(id) {
+            this.selectedTargetId = id;
+            if (id) this.selectedId = null;
             this._emit('select');
         },
 
@@ -194,7 +279,10 @@ window.MapDocument = (function () {
             this.pushUndo();
             const obj = normalizeObject(partial);
             this.doc.objects.push(obj);
-            if (select !== false) this.selectedId = obj.id;
+            if (select !== false) {
+                this.selectedId = obj.id;
+                this.selectedTargetId = null;
+            }
             this._emit('add');
             return obj;
         },
@@ -225,20 +313,81 @@ window.MapDocument = (function () {
             this._emit('remove');
         },
 
+        addGroundTarget(partial, select) {
+            this.pushUndo();
+            if (!Array.isArray(this.doc.groundTargets)) this.doc.groundTargets = [];
+            const gt = normalizeGroundTarget(partial, this.doc.groundTargets.length);
+            this.doc.groundTargets.push(gt);
+            if (select !== false) {
+                this.selectedTargetId = gt.id;
+                this.selectedId = null;
+            }
+            this._emit('target');
+            return gt;
+        },
+
+        updateGroundTarget(id, patch) {
+            const gt = this.getGroundTarget(id);
+            if (!gt) return;
+            this.pushUndo();
+            Object.assign(gt, patch);
+            const idx = this.doc.groundTargets.findIndex((t) => t.id === id);
+            this.doc.groundTargets[idx] = normalizeGroundTarget(gt, idx);
+            this._emit('target');
+        },
+
+        updateGroundTargetLive(id, patch) {
+            const gt = this.getGroundTarget(id);
+            if (!gt) return;
+            Object.assign(gt, patch);
+            this._emit('live-target');
+        },
+
+        removeGroundTarget(id) {
+            const list = this.doc.groundTargets || [];
+            const idx = list.findIndex((t) => t.id === id);
+            if (idx < 0) return;
+            this.pushUndo();
+            list.splice(idx, 1);
+            if (this.selectedTargetId === id) this.selectedTargetId = null;
+            this._emit('target');
+        },
+
         duplicateSelected() {
             const src = this.getObject(this.selectedId);
-            if (!src) return null;
-            const copy = clone(src);
-            delete copy.id;
-            copy.x += 2;
-            copy.z += 2;
-            return this.addObject(copy);
+            if (src) {
+                const copy = clone(src);
+                delete copy.id;
+                copy.x += 6;
+                copy.z += 6;
+                return this.addObject(copy);
+            }
+            const gt = this.getGroundTarget(this.selectedTargetId);
+            if (gt) {
+                const copy = clone(gt);
+                delete copy.id;
+                copy.x += 8;
+                copy.z += 8;
+                return this.addGroundTarget(copy);
+            }
+            return null;
         },
 
         updateGround(patch) {
             this.pushUndo();
             Object.assign(this.doc.ground, patch);
             this._emit('ground');
+        },
+
+        updateEnvelope(patch) {
+            this.pushUndo();
+            const cur = this.doc.envelope || defaultEnvelope(this.doc.ground);
+            const merged = Object.assign({}, cur, patch);
+            if (patch && patch.altitude) {
+                merged.altitude = Object.assign({}, cur.altitude || {}, patch.altitude);
+            }
+            this.doc.envelope = normalizeEnvelope(merged, this.doc.ground);
+            this._emit('envelope');
         },
 
         updateLighting(patch) {
@@ -280,6 +429,7 @@ window.MapDocument = (function () {
         },
 
         emptyDoc,
+        defaultEnvelope,
         fromLegacyBuildings,
         normalizeDoc,
         nextId
