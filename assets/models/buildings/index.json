@@ -149,7 +149,7 @@
       "label": "bldg_bs_13_flatfacade_3",
       "category": "brownstone",
       "path": "assets/models/buildings/bldg_bs_13_flatfacade_3.glb",
-      "width": 13.0,
+      "width": 13,
       "depth": 13.94,
       "height": 13.77,
       "polys": 3593,
@@ -171,7 +171,7 @@
       "label": "bldg_bs_15_flatfacade_5",
       "category": "brownstone",
       "path": "assets/models/buildings/bldg_bs_15_flatfacade_5.glb",
-      "width": 13.0,
+      "width": 13,
       "depth": 13.96,
       "height": 14.2,
       "polys": 3378,
@@ -204,7 +204,7 @@
       "label": "bldg_bs_18_flatfacade_7",
       "category": "brownstone",
       "path": "assets/models/buildings/bldg_bs_18_flatfacade_7.glb",
-      "width": 13.0,
+      "width": 13,
       "depth": 13.94,
       "height": 13.68,
       "polys": 3456,
@@ -215,7 +215,7 @@
       "label": "bldg_bs_19_flatfacade_7_b",
       "category": "brownstone",
       "path": "assets/models/buildings/bldg_bs_19_flatfacade_7_b.glb",
-      "width": 13.0,
+      "width": 13,
       "depth": 13.93,
       "height": 8.74,
       "polys": 1856,
@@ -321,28 +321,6 @@
       "bytes": 308084
     },
     {
-      "id": "bldg_factory_01",
-      "label": "bldg_factory_01",
-      "category": "landmark",
-      "path": "assets/models/buildings/bldg_factory_01.glb",
-      "width": 59.07,
-      "depth": 33.22,
-      "height": 7.96,
-      "polys": 11141,
-      "bytes": 1461728
-    },
-    {
-      "id": "bldg_highrise_01",
-      "label": "bldg_highrise_01",
-      "category": "landmark",
-      "path": "assets/models/buildings/bldg_highrise_01.glb",
-      "width": 14.74,
-      "depth": 13.44,
-      "height": 25.59,
-      "polys": 17977,
-      "bytes": 5336144
-    },
-    {
       "id": "bldg_rowblock_01",
       "label": "bldg_rowblock_01",
       "category": "landmark",
@@ -371,7 +349,7 @@
       "path": "assets/models/buildings/bldg_tower_02.glb",
       "width": 8.55,
       "depth": 8.55,
-      "height": 41.0,
+      "height": 41,
       "polys": 476,
       "bytes": 436608
     },
@@ -572,127 +550,6 @@
       "height": 4.67,
       "polys": 292,
       "bytes": 415900
-    },
-    {
-      "id": "prop_airbase_01",
-      "label": "prop_airbase_01",
-      "category": "military",
-      "path": "assets/models/buildings/prop_airbase_01.glb",
-      "width": 178.91,
-      "depth": 55.5,
-      "height": 3.22,
-      "polys": 19786,
-      "bytes": 3456176
-    },
-    {
-      "id": "prop_bridge_01",
-      "label": "prop_bridge_01",
-      "category": "bridge",
-      "path": "assets/models/buildings/prop_bridge_01.glb",
-      "width": 137.62,
-      "depth": 15.94,
-      "height": 29.89,
-      "polys": 2947,
-      "bytes": 548552
-    },
-    {
-      "id": "prop_central_park_01",
-      "label": "prop_central_park_01",
-      "category": "park",
-      "path": "assets/models/buildings/prop_central_park_01.glb",
-      "width": 95.21,
-      "depth": 53.58,
-      "height": 7.71,
-      "polys": 18812,
-      "bytes": 5790840
-    },
-    {
-      "id": "prop_mil_hangar_01",
-      "label": "prop_mil_hangar_01",
-      "category": "military",
-      "path": "assets/models/buildings/prop_mil_hangar_01.glb",
-      "width": 55.52,
-      "depth": 57.99,
-      "height": 8.3,
-      "polys": 31824,
-      "bytes": 6442068
-    },
-    {
-      "id": "prop_road_01",
-      "label": "prop_road_01",
-      "category": "road",
-      "path": "assets/models/buildings/prop_road_01.glb",
-      "width": 11.91,
-      "depth": 17.85,
-      "height": 0.0,
-      "polys": 2,
-      "bytes": 25768
-    },
-    {
-      "id": "prop_road_02",
-      "label": "prop_road_02",
-      "category": "road",
-      "path": "assets/models/buildings/prop_road_02.glb",
-      "width": 11.91,
-      "depth": 17.85,
-      "height": 0.0,
-      "polys": 2,
-      "bytes": 44192
-    },
-    {
-      "id": "prop_road_03",
-      "label": "prop_road_03",
-      "category": "road",
-      "path": "assets/models/buildings/prop_road_03.glb",
-      "width": 11.91,
-      "depth": 17.85,
-      "height": 0.1,
-      "polys": 18,
-      "bytes": 40744
-    },
-    {
-      "id": "prop_road_04",
-      "label": "prop_road_04",
-      "category": "road",
-      "path": "assets/models/buildings/prop_road_04.glb",
-      "width": 11.91,
-      "depth": 17.85,
-      "height": 0.0,
-      "polys": 2,
-      "bytes": 26628
-    },
-    {
-      "id": "prop_structure_01",
-      "label": "prop_structure_01",
-      "category": "landmark",
-      "path": "assets/models/buildings/prop_structure_01.glb",
-      "width": 4.69,
-      "depth": 32.13,
-      "height": 9.77,
-      "polys": 6481,
-      "bytes": 629468
-    },
-    {
-      "id": "prop_tree_autumn_01",
-      "label": "prop_tree_autumn_01",
-      "category": "park",
-      "path": "assets/models/buildings/prop_tree_autumn_01.glb",
-      "width": 7.63,
-      "depth": 5.62,
-      "height": 7.97,
-      "polys": 1797,
-      "bytes": 329492
-    },
-    {
-      "id": "prop_tree_summer_01",
-      "label": "prop_tree_summer_01",
-      "category": "park",
-      "path": "assets/models/buildings/prop_tree_summer_01.glb",
-      "width": 8.42,
-      "depth": 5.63,
-      "height": 7.97,
-      "polys": 1798,
-      "bytes": 339264
     }
   ]
 }
