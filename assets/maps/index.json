@@ -7,6 +7,12 @@
       "aiMapPath": "assets/maps/citymap.ai-map.json"
     },
     {
+      "id": "nyc_theater",
+      "name": "紐約雙基地 (NYC PvP)",
+      "path": "assets/maps/nyc_theater.json",
+      "aiMapPath": "assets/maps/nyc_theater.ai-map.json"
+    },
+    {
       "id": "open-sky",
       "name": "空域（無建築）",
       "path": "assets/maps/open-sky.json",

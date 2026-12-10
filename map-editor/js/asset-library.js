@@ -22,6 +22,10 @@ window.MapEditorAssets = (function () {
         tower: '摩天大樓 (Towers)',
         brownstone: '褐石街屋 (Brownstones)',
         landmark: '地標／特殊建築 (Landmarks)',
+        military: '軍事基地設施 (Military)',
+        park: '公園／綠植 (Park)',
+        bridge: '橋樑 (Bridge)',
+        road: '道路元件 (Road)',
         builtin: '內建／舊版模型 (Built-in)'
     };
 
@@ -72,7 +76,7 @@ window.MapEditorAssets = (function () {
                 || (item.category && item.category.toLowerCase().includes(q));
         });
 
-        const order = ['tower', 'brownstone', 'landmark', 'builtin'];
+        const order = ['tower', 'brownstone', 'landmark', 'military', 'park', 'bridge', 'road', 'builtin'];
         order.forEach((cat) => {
             const groupItems = items.filter((it) => (it.category || 'builtin') === cat);
             if (!groupItems.length) return;

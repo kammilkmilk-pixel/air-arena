@@ -5,6 +5,7 @@
 window.MapEditorIO = (function () {
     const DEFAULT_URL = '../assets/maps/default.json';
     const CITYMAP_URL = '../assets/maps/citymap.json';
+    const NYC_URL = '../assets/maps/nyc_theater.json';
 
     function setStatus(msg) {
         if (window.MapEditorTools) window.MapEditorTools.setStatus(msg);
@@ -61,6 +62,10 @@ window.MapEditorIO = (function () {
         return loadFromUrl(CITYMAP_URL);
     }
 
+    function loadNycMap() {
+        return loadFromUrl(NYC_URL);
+    }
+
     function bind() {
         document.getElementById('btn-export').addEventListener('click', () => {
             downloadJson(window.MapDocument.toJSON());
@@ -79,6 +84,13 @@ window.MapEditorIO = (function () {
         if (btnCity) {
             btnCity.addEventListener('click', () => {
                 loadCityMap().catch((err) => setStatus(`載入 City Map 失敗：${err.message}`));
+            });
+        }
+
+        const btnNyc = document.getElementById('btn-load-nyc');
+        if (btnNyc) {
+            btnNyc.addEventListener('click', () => {
+                loadNycMap().catch((err) => setStatus(`載入紐約戰區失敗：${err.message}`));
             });
         }
 
@@ -102,5 +114,5 @@ window.MapEditorIO = (function () {
         });
     }
 
-    return { bind, loadDefault, loadCityMap, downloadJson, exportAiMap };
+    return { bind, loadDefault, loadCityMap, loadNycMap, downloadJson, exportAiMap };
 })();
