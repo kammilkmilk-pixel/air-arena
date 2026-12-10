@@ -104,6 +104,15 @@ window.MapLoader = (function () {
             objects: Array.isArray(raw && raw.objects)
                 ? raw.objects.map((o, i) => normalizeObject(o, i))
                 : [],
+            terrain: (typeof AirArenaMapFeatures !== 'undefined' && AirArenaMapFeatures.normalizeTerrain)
+                ? AirArenaMapFeatures.normalizeTerrain(raw && raw.terrain)
+                : null,
+            trees: (Array.isArray(raw && raw.trees) && typeof AirArenaMapFeatures !== 'undefined' && AirArenaMapFeatures.normalizeTree)
+                ? raw.trees.map(AirArenaMapFeatures.normalizeTree)
+                : [],
+            roads: (Array.isArray(raw && raw.roads) && typeof AirArenaMapFeatures !== 'undefined' && AirArenaMapFeatures.normalizeRoad)
+                ? raw.roads.map(AirArenaMapFeatures.normalizeRoad)
+                : [],
             /** Phase B A2G objectives (optional). Runtime seeds defaults when empty. */
             groundTargets: Array.isArray(raw && raw.groundTargets)
                 ? raw.groundTargets.map((t, i) => {
@@ -410,6 +419,34 @@ window.MapLoader = (function () {
 
         const root = new THREE.Group();
         root.name = 'AUTHORED_MAP_MESH';
+
+        const MF = typeof AirArenaMapFeatures !== 'undefined' ? AirArenaMapFeatures : null;
+        if (MF && map.terrain && map.terrain.enabled) {
+            if (groundMesh) groundMesh.visible = false;
+            const terrainGroup = MF.buildTerrainGroup(map.terrain, map.ground);
+            if (terrainGroup) {
+                root.add(terrainGroup);
+                const tMesh = terrainGroup.userData && terrainGroup.userData.terrainMesh;
+                if (tMesh) {
+                    if (typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.installMeshBvh) {
+                        AirArenaObstacleBvh.installMeshBvh(tMesh);
+                    }
+                    obstaclesOut.push(tMesh);
+                }
+            }
+        } else if (groundMesh) {
+            groundMesh.visible = true;
+        }
+
+        if (MF && map.roads && map.roads.length) {
+            const roadsGroup = MF.buildRoadsGroup(map.roads, map.terrain, map.ground);
+            if (roadsGroup) root.add(roadsGroup);
+        }
+
+        if (MF && map.trees && map.trees.length) {
+            const treesGroup = MF.buildTreesGroup(map.trees, map.terrain, map.ground);
+            if (treesGroup) root.add(treesGroup);
+        }
 
         const glbJobs = [];
         map.objects.forEach((obj) => {

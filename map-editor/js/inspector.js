@@ -50,6 +50,29 @@ window.MapEditorInspector = (function () {
                 gtList.appendChild(btn);
             });
         }
+
+        const roadList = el('road-list');
+        if (roadList) {
+            const roads = window.MapDocument.doc.roads || [];
+            const selRoad = window.MapDocument.selectedRoadId;
+            roadList.innerHTML = '';
+            roads.forEach((r) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = `${r.bridge ? '🌉' : '🛣'} ${r.name} (${(r.points || []).length}點 · ${r.width}m)`;
+                if (r.id === selRoad) btn.classList.add('is-selected');
+                btn.addEventListener('click', () => {
+                    window.MapDocument.selectRoad(r.id);
+                    if (window.MapEditorTools) window.MapEditorTools.setTool('road');
+                });
+                roadList.appendChild(btn);
+            });
+        }
+
+        const treeCountEl = el('tree-total-count');
+        if (treeCountEl) {
+            treeCountEl.textContent = String((window.MapDocument.doc.trees || []).length);
+        }
     }
 
     function refresh() {
@@ -70,6 +93,17 @@ window.MapEditorInspector = (function () {
         if (el('env-band-min')) el('env-band-min').value = A.bandMin;
         if (el('env-band-max')) el('env-band-max').value = A.bandMax;
         if (el('env-band-hard-max')) el('env-band-hard-max').value = A.bandHardMax;
+
+        const T = doc.terrain || {};
+        if (el('sculpt-water-on')) el('sculpt-water-on').checked = T.waterEnabled !== false;
+        if (el('sculpt-water-level')) el('sculpt-water-level').value = T.waterLevel != null ? T.waterLevel : -1.5;
+
+        const selRoad = window.MapDocument.getRoad(window.MapDocument.selectedRoadId);
+        if (selRoad) {
+            if (el('road-width')) el('road-width').value = selRoad.width;
+            if (el('road-bridge')) el('road-bridge').checked = !!selRoad.bridge;
+            if (el('road-clearance')) el('road-clearance').value = selRoad.deckClearance != null ? selRoad.deckClearance : 8;
+        }
 
         const L = doc.lighting || {};
         el('light-hemi-sky').value = hexToInput(L.hemiSky);
@@ -341,7 +375,7 @@ window.MapEditorInspector = (function () {
         }
         if (el('btn-snap-ground')) {
             el('btn-snap-ground').addEventListener('click', () => {
-                patchSelected(() => ({ y: 0 }));
+                patchSelected((o) => ({ y: Number(window.MapDocument.sampleTerrainY(o.x, o.z).toFixed(2)) }));
             });
         }
         ['obj-w', 'obj-d', 'obj-h'].forEach((id) => {

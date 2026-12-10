@@ -23,14 +23,18 @@
 
     <aside class="toolbar">
         <button type="button" class="tool-btn is-active" data-tool="select" title="選取 (V)">選取</button>
-        <button type="button" class="tool-btn" data-tool="box" title="放置方塊 (B)">方塊</button>
         <button type="button" class="tool-btn" data-tool="move" title="拖曳移動 XZ (G)">移動</button>
+        <button type="button" class="tool-btn" data-tool="sculpt" title="地形雕塑：隆起/挖河/平整/平滑 (S)">雕塑</button>
+        <button type="button" class="tool-btn" data-tool="trees" title="隨機樹木生成器 (F)">樹木</button>
+        <button type="button" class="tool-btn" data-tool="road" title="貝茲曲線道路/高架橋 (R)">道路</button>
+        <button type="button" class="tool-btn" data-tool="box" title="放置方塊 (B)">方塊</button>
         <button type="button" class="tool-btn" data-tool="target" title="放置對地目標 (T)">+ 目標</button>
         <button type="button" id="btn-add-glb" title="從建築元件庫加入 GLB">+ GLB</button>
         <button type="button" id="btn-duplicate" title="複製選取">複製</button>
         <button type="button" id="btn-delete" title="刪除選取 (Del)">刪除</button>
+
         <div class="asset-picker" id="asset-picker" hidden>
-            <label for="asset-filter">篩選建築（如 tower / bs / factory）</label>
+            <label for="asset-filter">篩選建築（如 tower / bs）</label>
             <input type="text" id="asset-filter" placeholder="輸入關鍵字篩選...">
             <label for="asset-select">建築元件庫</label>
             <select id="asset-select" size="10"></select>
@@ -41,11 +45,74 @@
                 <button type="button" id="btn-cancel-glb">關閉</button>
             </div>
         </div>
+
+        <div class="asset-picker tool-popover" id="sculpt-panel" hidden>
+            <div class="popover-title">地形雕塑 (S)</div>
+            <div class="inline-btn-row">
+                <button type="button" class="sculpt-mode-btn is-active" data-sculpt-mode="raise">隆起</button>
+                <button type="button" class="sculpt-mode-btn" data-sculpt-mode="lower">下挖/河</button>
+                <button type="button" class="sculpt-mode-btn" data-sculpt-mode="flatten">平整</button>
+                <button type="button" class="sculpt-mode-btn" data-sculpt-mode="smooth">平滑</button>
+            </div>
+            <label>筆刷半徑 (m) <input type="number" id="sculpt-radius" value="48" min="8" max="180" step="4"></label>
+            <label>筆刷強度 <input type="number" id="sculpt-strength" value="2.5" min="0.2" max="10" step="0.3"></label>
+            <label>平整目標高度 Y <input type="number" id="sculpt-target-y" value="0" min="-20" max="80" step="1"></label>
+            <label class="checkbox"><input type="checkbox" id="sculpt-water-on" checked> 啟用水面（下挖自動露河）</label>
+            <label>水面高度 Y <input type="number" id="sculpt-water-level" value="-1.5" min="-20" max="20" step="0.5"></label>
+            <div class="asset-picker-actions">
+                <button type="button" id="btn-snap-all-terrain">物件全貼地</button>
+                <button type="button" id="btn-reset-terrain">重設平坦</button>
+            </div>
+            <button type="button" id="btn-close-sculpt">完成雕塑</button>
+        </div>
+
+        <div class="asset-picker tool-popover" id="tree-panel" hidden>
+            <div class="popover-title">隨機樹木生成器 (F) · 目前 <span id="tree-total-count">0</span> 棵</div>
+            <div class="inline-btn-row">
+                <button type="button" class="tree-mode-btn is-active" data-tree-mode="paint">筆刷種樹</button>
+                <button type="button" class="tree-mode-btn" data-tree-mode="erase">筆刷清除</button>
+            </div>
+            <label>樹種
+                <select id="tree-style">
+                    <option value="mixed">自然混合（松+闊葉+秋葉）</option>
+                    <option value="pine">針葉松林 (Pine)</option>
+                    <option value="broadleaf">夏季闊葉林 (Broadleaf)</option>
+                    <option value="autumn">秋季楓林 (Autumn)</option>
+                </select>
+            </label>
+            <label>撒樹半徑 (m) <input type="number" id="tree-radius" value="55" min="10" max="220" step="5"></label>
+            <label>每次生成數 <input type="number" id="tree-count" value="28" min="2" max="150" step="4"></label>
+            <label>最小間距 (m) <input type="number" id="tree-spacing" value="5" min="2" max="25" step="1"></label>
+            <label>最小縮放 <input type="number" id="tree-min-scale" value="0.8" min="0.4" max="2.5" step="0.1"></label>
+            <label>最大縮放 <input type="number" id="tree-max-scale" value="1.5" min="0.5" max="3.0" step="0.1"></label>
+            <div class="asset-picker-actions">
+                <button type="button" id="btn-scatter-global-trees" class="topbar-btn-accent">全圖造林 +250</button>
+                <button type="button" id="btn-clear-trees">清空樹木</button>
+            </div>
+            <button type="button" id="btn-close-trees">完成種樹</button>
+        </div>
+
+        <div class="asset-picker tool-popover" id="road-panel" hidden>
+            <div class="popover-title">貝茲曲線道路生成器 (R)</div>
+            <div class="popover-hint">左鍵點擊地面延伸道路；拖曳青色節點改位置、黃色把手調彎度。</div>
+            <label>道路寬度 (m) <input type="number" id="road-width" value="14" min="4" max="50" step="1"></label>
+            <label class="checkbox"><input type="checkbox" id="road-bridge"> 高架橋模式（跨河自動生橋墩）</label>
+            <label>橋面淨高 (m) <input type="number" id="road-clearance" value="8" min="2" max="30" step="1"></label>
+            <div class="asset-picker-actions">
+                <button type="button" id="btn-new-road" class="topbar-btn-accent">開始新道路</button>
+                <button type="button" id="btn-road-pop">退回一點</button>
+            </div>
+            <div class="asset-picker-actions">
+                <button type="button" id="btn-road-smooth">平滑曲線</button>
+                <button type="button" id="btn-road-delete" style="color:#f0c0c0;border-color:#6a4040;">刪除此路</button>
+            </div>
+            <button type="button" id="btn-close-road">完成繪路</button>
+        </div>
     </aside>
 
     <main class="viewport-wrap">
         <canvas id="viewport"></canvas>
-        <div class="viewport-hint">左鍵選取／放置 · 右鍵旋轉視角 · 滾輪縮放 · V 選取 / B 方塊 / G 移動 / T 目標 / Q,E 旋轉 90°</div>
+        <div class="viewport-hint">左鍵工具 · 右鍵旋轉 · 滾輪縮放 · V 選取 / G 移動 / S 雕塑 / F 樹木 / R 貝茲道路 / Q,E 旋轉 90°</div>
     </main>
 
     <aside class="inspector" id="inspector">
@@ -114,6 +181,9 @@
             <button type="button" id="btn-delete-gt" style="width:100%;margin-top:4px;color:#f0c0c0;border-color:#6a4040;">刪除此目標</button>
         </div>
 
+        <h2>貝茲道路 (Roads)</h2>
+        <div id="road-list" class="object-list"></div>
+
         <h2>建築物件</h2>
         <div id="object-list" class="object-list"></div>
 
@@ -151,6 +221,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="../js/ai/ai-map.js"></script>
+    <script src="../js/core/map-features.js"></script>
     <script src="js/asset-library.js"></script>
     <script src="js/document.js"></script>
     <script src="js/scene.js"></script>

@@ -151,6 +151,7 @@ function restoreOriginalEnvironment() {
     if (!window.MapLoader || !ORIGINAL_ENV.lighting) return;
     window.MapLoader.applyEnvironment(getMapEnvContext(), ORIGINAL_ENV.lighting, ORIGINAL_ENV.sky);
     window.MapLoader.applyGround(ground, ORIGINAL_ENV.ground);
+    if (ground) ground.visible = true;
 }
 
 const collisionProxyMaterial = new THREE.MeshBasicMaterial({

@@ -1,5 +1,6 @@
 // ============================================================================
-// scene.js - Three.js viewport, ground, objects, guides, groundTargets, AI bake
+// scene.js - Three.js viewport: terrain heightfield, instanced trees,
+// Bezier roads + gizmos, brush cursor, GLB buildings, guides, AI-map bake
 // ============================================================================
 
 window.MapEditorScene = (function () {
@@ -8,6 +9,12 @@ window.MapEditorScene = (function () {
     const gltfCache = new Map();
     const gltfPending = new Map();
     let renderer, scene, camera, controls, groundMesh, gridHelper;
+    let terrainGroup = null;
+    let terrainMesh = null;
+    let treesGroup = null;
+    let roadsGroup = null;
+    let roadGizmoGroup = null;
+    let brushCursorMesh = null;
     let hemiLight, ambientLight, dirLight, sunVisual;
     let canvas, raycaster, pointer;
     let selectionHelper = null;
@@ -17,6 +24,10 @@ window.MapEditorScene = (function () {
     let animId = 0;
     const skyDomeHolder = { mesh: null };
     const battlefieldCenter = new THREE.Vector3(10, 0, 20);
+
+    function MF() {
+        return window.AirArenaMapFeatures || null;
+    }
 
     function colorHex(n) {
         const c = new THREE.Color();
@@ -46,10 +57,181 @@ window.MapEditorScene = (function () {
             pts.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius));
         }
         const geo = new THREE.BufferGeometry().setFromPoints(pts);
-        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.78, fog: false });
+        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8, fog: false });
         return new THREE.Line(geo, mat);
     }
 
+    // ---- LIVE BRUSH CURSOR (Terrain Sculpt & Tree Scatter) ----
+    function ensureBrushCursor() {
+        if (brushCursorMesh) return brushCursorMesh;
+        const pts = [];
+        const segs = 48;
+        for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            pts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({ color: 0x4de6a8, transparent: true, opacity: 0.95, depthTest: false, fog: false });
+        brushCursorMesh = new THREE.Line(geo, mat);
+        brushCursorMesh.renderOrder = 999;
+        brushCursorMesh.visible = false;
+        scene.add(brushCursorMesh);
+        return brushCursorMesh;
+    }
+
+    function updateBrushCursor(visible, x, z, radius, color) {
+        const cur = ensureBrushCursor();
+        cur.visible = !!visible;
+        if (!visible) return;
+        const y = window.MapDocument.sampleTerrainY(x, z);
+        cur.position.set(x, y + 0.45, z);
+        cur.scale.set(radius, 1, radius);
+        if (color != null && cur.material && cur.material.color) {
+            cur.material.color.setHex(color >>> 0);
+        }
+    }
+
+    // ---- TERRAIN HEIGHTFIELD ----
+    function rebuildTerrain(doc) {
+        if (terrainGroup) {
+            scene.remove(terrainGroup);
+            disposeObject3D(terrainGroup);
+            terrainGroup = null;
+            terrainMesh = null;
+        }
+        const mf = MF();
+        const t = doc && doc.terrain;
+        if (mf && t && t.enabled) {
+            terrainGroup = mf.buildTerrainGroup(t, doc.ground);
+            if (terrainGroup) {
+                scene.add(terrainGroup);
+                terrainMesh = terrainGroup.userData.terrainMesh || null;
+                if (groundMesh) groundMesh.visible = false;
+                if (gridHelper) gridHelper.visible = false;
+                return;
+            }
+        }
+        if (groundMesh) groundMesh.visible = true;
+        if (gridHelper) gridHelper.visible = true;
+    }
+
+    function updateTerrainLive(doc) {
+        const mf = MF();
+        if (!mf || !doc || !doc.terrain || !doc.terrain.enabled) return;
+        if (!terrainMesh) {
+            rebuildTerrain(doc);
+            return;
+        }
+        mf.updateTerrainGeometry(terrainMesh, doc.terrain, doc.ground);
+    }
+
+    // ---- INSTANCED PROCEDURAL TREES ----
+    function rebuildTrees(doc) {
+        if (treesGroup) {
+            scene.remove(treesGroup);
+            disposeObject3D(treesGroup);
+            treesGroup = null;
+        }
+        const mf = MF();
+        if (!mf || !doc || !Array.isArray(doc.trees) || !doc.trees.length) return;
+        treesGroup = mf.buildTreesGroup(doc.trees, doc.terrain, doc.ground);
+        if (treesGroup) {
+            // Trees shouldn't intercept building/terrain raycast
+            treesGroup.traverse((c) => {
+                if (c.isMesh) c.raycast = () => {};
+            });
+            scene.add(treesGroup);
+        }
+    }
+
+    // ---- BEZIER ROADS + INTERACTIVE HANDLES ----
+    function rebuildRoadGizmos(doc) {
+        if (roadGizmoGroup) {
+            scene.remove(roadGizmoGroup);
+            disposeObject3D(roadGizmoGroup);
+            roadGizmoGroup = null;
+        }
+        const selId = window.MapDocument.selectedRoadId;
+        if (!selId) return;
+        const road = window.MapDocument.getRoad(selId);
+        if (!road || !Array.isArray(road.points) || !road.points.length) return;
+
+        const g = new THREE.Group();
+        g.name = 'EDITOR_ROAD_GIZMOS';
+        const nodeGeo = new THREE.SphereGeometry(2.1, 14, 10);
+        const handleGeo = new THREE.SphereGeometry(1.35, 10, 8);
+        const nodeMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff, depthTest: false, fog: false });
+        const lastNodeMat = new THREE.MeshBasicMaterial({ color: 0x55ff88, depthTest: false, fog: false });
+        const handleMat = new THREE.MeshBasicMaterial({ color: 0xffd166, depthTest: false, fog: false });
+        const lineMat = new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, depthTest: false, fog: false });
+
+        const wl = doc.terrain && doc.terrain.enabled && doc.terrain.waterEnabled
+            ? Number(doc.terrain.waterLevel) || -1.5
+            : -999;
+
+        road.points.forEach((p, idx) => {
+            const gy = window.MapDocument.sampleTerrainY(p.x, p.z);
+            const deckY = road.bridge
+                ? Math.max(gy + 1.0, (wl > -900 ? wl : 0) + (road.deckClearance || 8) + 0.9)
+                : Math.max(gy + 1.0, wl > -900 ? wl + 2.0 : gy + 1.0);
+
+            const sphere = new THREE.Mesh(nodeGeo, idx === road.points.length - 1 ? lastNodeMat : nodeMat);
+            sphere.position.set(p.x, deckY, p.z);
+            sphere.renderOrder = 995;
+            sphere.userData.roadHandle = { roadId: road.id, ptIndex: idx, kind: 'node' };
+            g.add(sphere);
+
+            if (road.points.length >= 2) {
+                const hx = Number(p.hx) || 0;
+                const hz = Number(p.hz) || 0;
+                const ox = p.x + hx;
+                const oz = p.z + hz;
+                const ix = p.x - hx;
+                const iz = p.z - hz;
+
+                if (idx < road.points.length - 1) {
+                    const outH = new THREE.Mesh(handleGeo, handleMat);
+                    outH.position.set(ox, deckY, oz);
+                    outH.renderOrder = 996;
+                    outH.userData.roadHandle = { roadId: road.id, ptIndex: idx, kind: 'out' };
+                    g.add(outH);
+                }
+                if (idx > 0) {
+                    const inH = new THREE.Mesh(handleGeo, handleMat);
+                    inH.position.set(ix, deckY, iz);
+                    inH.renderOrder = 996;
+                    inH.userData.roadHandle = { roadId: road.id, ptIndex: idx, kind: 'in' };
+                    g.add(inH);
+                }
+                const lGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(idx > 0 ? ix : p.x, deckY, idx > 0 ? iz : p.z),
+                    new THREE.Vector3(idx < road.points.length - 1 ? ox : p.x, deckY, idx < road.points.length - 1 ? oz : p.z)
+                ]);
+                const line = new THREE.Line(lGeo, lineMat);
+                line.renderOrder = 994;
+                g.add(line);
+            }
+        });
+
+        scene.add(g);
+        roadGizmoGroup = g;
+    }
+
+    function rebuildRoads(doc) {
+        if (roadsGroup) {
+            scene.remove(roadsGroup);
+            disposeObject3D(roadsGroup);
+            roadsGroup = null;
+        }
+        const mf = MF();
+        if (mf && doc && Array.isArray(doc.roads) && doc.roads.length) {
+            roadsGroup = mf.buildRoadsGroup(doc.roads, doc.terrain, doc.ground);
+            if (roadsGroup) scene.add(roadsGroup);
+        }
+        rebuildRoadGizmos(doc);
+    }
+
+    // ---- MIG-21 & ENVELOPE REFERENCE GUIDES ----
     function attachMigReferenceJets(group, cx, cz, bandMin) {
         const placeJets = (srcScene) => {
             if (!group || !group.parent) return;
@@ -58,7 +240,7 @@ window.MapEditorScene = (function () {
                 const box = new THREE.Box3().setFromObject(clone);
                 const sz = box.getSize(new THREE.Vector3());
                 const maxAxis = Math.max(sz.x, sz.y, sz.z, 0.001);
-                const s = 1.2 / maxAxis; // exact scale from js/game.js
+                const s = 1.2 / maxAxis;
                 clone.scale.set(s, s, s);
                 clone.position.set(x, y, z);
                 clone.traverse((c) => {
@@ -66,12 +248,10 @@ window.MapEditorScene = (function () {
                 });
                 return clone;
             };
-            // Ground-level reference jet + street-canyon altitude (28m) + combat bandMin jet
             group.add(makeJet(cx, 1.8, cz + 6));
             group.add(makeJet(cx, 28, cz));
             group.add(makeJet(cx, bandMin, cz - 6));
 
-            // Vertical scale pole at center (0 -> bandMin)
             const poleGeo = new THREE.BufferGeometry().setFromPoints([
                 new THREE.Vector3(cx, 0, cz),
                 new THREE.Vector3(cx, bandMin, cz)
@@ -95,17 +275,7 @@ window.MapEditorScene = (function () {
                 placeJets(gltf.scene);
             },
             undefined,
-            () => {
-                // Fallback 1.2m marker cone if MiG GLB unavailable
-                const marker = new THREE.Mesh(
-                    new THREE.ConeGeometry(0.4, 1.2, 8),
-                    new THREE.MeshBasicMaterial({ color: 0xff4444 })
-                );
-                marker.rotation.x = Math.PI / 2;
-                marker.position.set(cx, 28, cz);
-                marker.raycast = () => {};
-                group.add(marker);
-            }
+            () => {}
         );
     }
 
@@ -129,22 +299,21 @@ window.MapEditorScene = (function () {
         g.name = 'EDITOR_REF_GUIDES';
         g.visible = guidesVisible;
 
-        const hardRing = createRingLine(hardR, 0.3, 0xff5555, 128);
+        const hardRing = createRingLine(hardR, 0.4, 0xff5555, 128);
         hardRing.position.set(cx, 0, cz);
         g.add(hardRing);
 
         if (warnR < hardR) {
-            const warnRing = createRingLine(warnR, 0.25, 0xffaa33, 96);
+            const warnRing = createRingLine(warnR, 0.35, 0xffaa33, 96);
             warnRing.position.set(cx, 0, cz);
             g.add(warnRing);
         }
         if (softR < warnR) {
-            const softRing = createRingLine(softR, 0.2, 0x3d9ead, 96);
+            const softRing = createRingLine(softR, 0.3, 0x3d9ead, 96);
             softRing.position.set(cx, 0, cz);
             g.add(softRing);
         }
 
-        // Altitude band rings (bandMin & bandMax)
         const bandR = Math.min(softR, 140);
         const minAltRing = createRingLine(bandR, bandMin, 0x4de6a8, 72);
         minAltRing.position.set(cx, 0, cz);
@@ -277,10 +446,10 @@ window.MapEditorScene = (function () {
         scene.add(gridHelper);
     }
 
-    function tintObject(root, color) {
+    function tintObject(rootObj, color) {
         if (color == null) return;
         const c = colorHex(color);
-        root.traverse((child) => {
+        rootObj.traverse((child) => {
             if (!child.isMesh || !child.material) return;
             const mats = Array.isArray(child.material) ? child.material : [child.material];
             mats.forEach((m) => {
@@ -477,8 +646,33 @@ window.MapEditorScene = (function () {
             if (gt) applyGroundTargetTransform(gt);
             return;
         }
+        if (reason === 'terrain-live') {
+            updateTerrainLive(doc);
+            return;
+        }
+        if (reason === 'terrain-done') {
+            updateTerrainLive(doc);
+            rebuildTrees(doc);
+            rebuildRoads(doc);
+            return;
+        }
+        if (reason === 'terrain') {
+            rebuildTerrain(doc);
+            rebuildTrees(doc);
+            rebuildRoads(doc);
+            return;
+        }
+        if (reason === 'trees') {
+            rebuildTrees(doc);
+            return;
+        }
+        if (reason === 'roads' || reason === 'live-road') {
+            rebuildRoads(doc);
+            return;
+        }
         if (reason === 'select') {
             updateSelectionVisual();
+            rebuildRoadGizmos(doc);
             return;
         }
         if (reason === 'meta') return;
@@ -501,7 +695,10 @@ window.MapEditorScene = (function () {
         if (reason === 'env') return;
 
         createGround(doc.ground);
+        rebuildTerrain(doc);
         rebuildGuides(doc);
+        rebuildTrees(doc);
+        rebuildRoads(doc);
         syncGroundTargets(doc);
 
         const keep = new Set(doc.objects.map((o) => o.id));
@@ -561,7 +758,25 @@ window.MapEditorScene = (function () {
         helper.userData.size = size.clone();
     }
 
+    function pickRoadHandle(clientX, clientY) {
+        if (!roadGizmoGroup) return null;
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(roadGizmoGroup.children, true);
+        for (let i = 0; i < hits.length; i++) {
+            if (hits[i].object && hits[i].object.userData && hits[i].object.userData.roadHandle) {
+                return hits[i].object.userData.roadHandle;
+            }
+        }
+        return null;
+    }
+
     function pickItem(clientX, clientY) {
+        const rh = pickRoadHandle(clientX, clientY);
+        if (rh) return { kind: 'road-handle', handle: rh };
+
         const rect = canvas.getBoundingClientRect();
         pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -590,6 +805,19 @@ window.MapEditorScene = (function () {
                 o = o.parent;
             }
         }
+
+        if (roadsGroup) {
+            const rHits = raycaster.intersectObjects(roadsGroup.children, true);
+            for (let i = 0; i < rHits.length; i++) {
+                let o = rHits[i].object;
+                while (o) {
+                    if (o.userData && o.userData.roadId) {
+                        return { kind: 'road', id: o.userData.roadId };
+                    }
+                    o = o.parent;
+                }
+            }
+        }
         return null;
     }
 
@@ -603,16 +831,17 @@ window.MapEditorScene = (function () {
         pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
+
+        if (terrainMesh) {
+            const hits = raycaster.intersectObject(terrainMesh, false);
+            if (hits.length) return hits[0].point.clone();
+        }
         const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
         const target = new THREE.Vector3();
         if (raycaster.ray.intersectPlane(plane, target)) return target;
         return null;
     }
 
-    /**
-     * Bake an AirArenaAiMap JSON sidecar using true Three.js world bounding boxes
-     * of BOTH box objects AND loaded GLB meshes (fixes offline bake skipping GLBs).
-     */
     function bakeAiMapFromScene(doc, cellSize = 10) {
         if (!window.AirArenaAiMap || typeof window.AirArenaAiMap.bakeFromRoofBoxes !== 'function') {
             throw new Error('AirArenaAiMap 未載入');
@@ -626,8 +855,20 @@ window.MapEditorScene = (function () {
         const roofBoxes = [];
         let boxCount = 0;
         let glbCount = 0;
+        let terrainCells = 0;
         let pendingGlbs = 0;
         let maxRoofY = 0;
+
+        // Include sculpted terrain hills/mountains in AI spatial OS!
+        const mf = MF();
+        if (mf && doc.terrain && doc.terrain.enabled) {
+            const tBoxes = mf.collectTerrainRoofBoxes(doc.terrain, doc.ground);
+            tBoxes.forEach((tb) => {
+                roofBoxes.push(tb);
+                if (tb.roofY > maxRoofY) maxRoofY = tb.roofY;
+                terrainCells += 1;
+            });
+        }
 
         (doc.objects || []).forEach((obj) => {
             if (!obj || obj.collision === false) return;
@@ -686,7 +927,7 @@ window.MapEditorScene = (function () {
 
         const baked = window.AirArenaAiMap.bakeFromRoofBoxes(roofBoxes, {
             mapId: doc.name || 'map',
-            source: 'editor-glb-bake',
+            source: 'editor-glb-terrain-bake',
             cellSize,
             originX: centerX - width * 0.5,
             originZ: centerZ - depth * 0.5,
@@ -694,7 +935,7 @@ window.MapEditorScene = (function () {
             depth
         });
         const json = window.AirArenaAiMap.toJSON ? window.AirArenaAiMap.toJSON(baked) : baked;
-        return { json, boxCount, glbCount, pendingGlbs, maxRoofY: Number(maxRoofY.toFixed(1)), cols: baked.cols, rows: baked.rows };
+        return { json, boxCount, glbCount, terrainCells, pendingGlbs, maxRoofY: Number(maxRoofY.toFixed(1)), cols: baked.cols, rows: baked.rows };
     }
 
     function getMesh(id) {
@@ -743,6 +984,7 @@ window.MapEditorScene = (function () {
         pointer = new THREE.Vector2();
 
         createGround(window.MapDocument.doc.ground);
+        rebuildTerrain(window.MapDocument.doc);
         rebuildGuides(window.MapDocument.doc);
         applyEnvironment(
             window.MapDocument.doc.lighting,
@@ -779,7 +1021,9 @@ window.MapEditorScene = (function () {
         resize,
         syncFromDoc,
         updateSelectionVisual,
+        updateBrushCursor,
         pickItem,
+        pickRoadHandle,
         pickObjectId,
         pickGroundPoint,
         getMesh,

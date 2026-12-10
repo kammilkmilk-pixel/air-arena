@@ -13,14 +13,16 @@
 
     window.MapDocument.onChange((doc, reason) => {
         window.MapEditorScene.syncFromDoc(doc, reason);
-        if (reason !== 'live' && reason !== 'live-target') {
+        if (reason !== 'live' && reason !== 'live-target' && reason !== 'terrain-live' && reason !== 'live-road') {
             window.MapEditorInspector.refresh();
         } else if (reason === 'live') {
             const obj = window.MapDocument.getObject(window.MapDocument.selectedId);
             if (obj) {
                 const x = document.getElementById('obj-x');
+                const y = document.getElementById('obj-y');
                 const z = document.getElementById('obj-z');
                 if (x) x.value = obj.x;
+                if (y) y.value = obj.y;
                 if (z) z.value = obj.z;
             }
         } else if (reason === 'live-target') {
@@ -37,6 +39,9 @@
                 window.MapEditorTools.setStatus(`已選取物件 ${window.MapDocument.selectedId}`);
             } else if (window.MapDocument.selectedTargetId) {
                 window.MapEditorTools.setStatus(`已選取對地目標 ${window.MapDocument.selectedTargetId}`);
+            } else if (window.MapDocument.selectedRoadId) {
+                const r = window.MapDocument.getRoad(window.MapDocument.selectedRoadId);
+                window.MapEditorTools.setStatus(`已選取貝茲道路 ${r ? r.name : window.MapDocument.selectedRoadId}`);
             } else {
                 window.MapEditorTools.setStatus('未選取');
             }

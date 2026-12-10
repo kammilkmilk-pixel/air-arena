@@ -1,10 +1,14 @@
 // ============================================================================
-// document.js - MapDocument CRUD + envelope + groundTargets + undo + draft
+// document.js - MapDocument CRUD + envelope + groundTargets + terrain + trees + roads
 // ============================================================================
 
 window.MapDocument = (function () {
     const DRAFT_KEY = 'airArenaMapEditorDraft';
     let uid = 0;
+
+    function MF() {
+        return window.AirArenaMapFeatures || null;
+    }
 
     function nextId(prefix) {
         uid += 1;
@@ -47,6 +51,7 @@ window.MapDocument = (function () {
             name: 'untitled',
             ground,
             envelope: defaultEnvelope(ground),
+            terrain: MF() ? MF().defaultTerrain() : { enabled: false, segX: 64, segZ: 64, heights: [], waterEnabled: true, waterLevel: -1.5, waterColor: 0x1a4d6e },
             lighting: {
                 hemiSky: 0xc4d8ef,
                 hemiGround: 0x5a564c,
@@ -69,7 +74,9 @@ window.MapDocument = (function () {
                 radius: 800
             },
             objects: [],
-            groundTargets: []
+            groundTargets: [],
+            trees: [],
+            roads: []
         };
     }
 
@@ -164,11 +171,13 @@ window.MapDocument = (function () {
         };
         const L = raw.lighting || {};
         const S = raw.sky || {};
+        const mf = MF();
         return {
             version: 1,
             name: String(raw.name || 'untitled'),
             ground,
             envelope: normalizeEnvelope(raw.envelope || raw.combatAirspace, ground),
+            terrain: mf ? mf.normalizeTerrain(raw.terrain) : base.terrain,
             lighting: {
                 hemiSky: Number(L.hemiSky != null ? L.hemiSky : base.lighting.hemiSky) >>> 0,
                 hemiGround: Number(L.hemiGround != null ? L.hemiGround : base.lighting.hemiGround) >>> 0,
@@ -191,7 +200,9 @@ window.MapDocument = (function () {
                 radius: Math.max(100, Number(S.radius != null ? S.radius : base.sky.radius))
             },
             objects: Array.isArray(raw.objects) ? raw.objects.map(normalizeObject) : [],
-            groundTargets: Array.isArray(raw.groundTargets) ? raw.groundTargets.map(normalizeGroundTarget) : []
+            groundTargets: Array.isArray(raw.groundTargets) ? raw.groundTargets.map(normalizeGroundTarget) : [],
+            trees: (Array.isArray(raw.trees) && mf) ? raw.trees.map(mf.normalizeTree) : [],
+            roads: (Array.isArray(raw.roads) && mf) ? raw.roads.map(mf.normalizeRoad) : []
         };
     }
 
@@ -213,6 +224,7 @@ window.MapDocument = (function () {
         doc: emptyDoc(),
         selectedId: null,
         selectedTargetId: null,
+        selectedRoadId: null,
         _undo: [],
         _listeners: [],
 
@@ -222,12 +234,14 @@ window.MapDocument = (function () {
 
         _emit(reason) {
             this._listeners.forEach((fn) => fn(this.doc, reason));
-            this.saveDraft();
+            if (reason !== 'terrain-live' && reason !== 'live' && reason !== 'live-target' && reason !== 'live-road') {
+                this.saveDraft();
+            }
         },
 
         pushUndo() {
             this._undo.push(clone(this.doc));
-            if (this._undo.length > 40) this._undo.shift();
+            if (this._undo.length > 30) this._undo.shift();
         },
 
         undo() {
@@ -235,6 +249,7 @@ window.MapDocument = (function () {
             this.doc = this._undo.pop();
             if (this.selectedId && !this.getObject(this.selectedId)) this.selectedId = null;
             if (this.selectedTargetId && !this.getGroundTarget(this.selectedTargetId)) this.selectedTargetId = null;
+            if (this.selectedRoadId && !this.getRoad(this.selectedRoadId)) this.selectedRoadId = null;
             this._emit('undo');
             return true;
         },
@@ -244,6 +259,7 @@ window.MapDocument = (function () {
             this.doc = normalizeDoc(raw);
             if (this.selectedId && !this.getObject(this.selectedId)) this.selectedId = null;
             if (this.selectedTargetId && !this.getGroundTarget(this.selectedTargetId)) this.selectedTargetId = null;
+            if (this.selectedRoadId && !this.getRoad(this.selectedRoadId)) this.selectedRoadId = null;
             this._emit(reason || 'set');
         },
 
@@ -251,6 +267,7 @@ window.MapDocument = (function () {
             this.doc = normalizeDoc(raw);
             this.selectedId = null;
             this.selectedTargetId = null;
+            this.selectedRoadId = null;
             this._undo = [];
             this._emit('load');
         },
@@ -263,15 +280,30 @@ window.MapDocument = (function () {
             return (this.doc.groundTargets || []).find((t) => t.id === id) || null;
         },
 
+        getRoad(id) {
+            return (this.doc.roads || []).find((r) => r.id === id) || null;
+        },
+
+        sampleTerrainY(x, z) {
+            const mf = MF();
+            return mf ? mf.sampleTerrainHeight(this.doc.terrain, this.doc.ground, x, z) : 0;
+        },
+
         select(id) {
             this.selectedId = id;
-            if (id) this.selectedTargetId = null;
+            if (id) { this.selectedTargetId = null; this.selectedRoadId = null; }
             this._emit('select');
         },
 
         selectTarget(id) {
             this.selectedTargetId = id;
-            if (id) this.selectedId = null;
+            if (id) { this.selectedId = null; this.selectedRoadId = null; }
+            this._emit('select');
+        },
+
+        selectRoad(id) {
+            this.selectedRoadId = id;
+            if (id) { this.selectedId = null; this.selectedTargetId = null; }
             this._emit('select');
         },
 
@@ -282,6 +314,7 @@ window.MapDocument = (function () {
             if (select !== false) {
                 this.selectedId = obj.id;
                 this.selectedTargetId = null;
+                this.selectedRoadId = null;
             }
             this._emit('add');
             return obj;
@@ -321,6 +354,7 @@ window.MapDocument = (function () {
             if (select !== false) {
                 this.selectedTargetId = gt.id;
                 this.selectedId = null;
+                this.selectedRoadId = null;
             }
             this._emit('target');
             return gt;
@@ -353,6 +387,208 @@ window.MapDocument = (function () {
             this._emit('target');
         },
 
+        // ---- TERRAIN SCULPTING ----
+        enableTerrain(on) {
+            const mf = MF();
+            if (!mf) return;
+            this.pushUndo();
+            if (!this.doc.terrain) this.doc.terrain = mf.defaultTerrain();
+            if (on) {
+                mf.ensureTerrainHeights(this.doc.terrain);
+            } else {
+                this.doc.terrain.enabled = false;
+            }
+            this._emit('terrain');
+        },
+
+        resetTerrain() {
+            const mf = MF();
+            if (!mf) return;
+            this.pushUndo();
+            const prev = this.doc.terrain || mf.defaultTerrain();
+            this.doc.terrain = mf.normalizeTerrain({
+                enabled: true,
+                segX: prev.segX || 64,
+                segZ: prev.segZ || 64,
+                heights: [],
+                waterEnabled: prev.waterEnabled,
+                waterLevel: prev.waterLevel,
+                waterColor: prev.waterColor
+            });
+            mf.ensureTerrainHeights(this.doc.terrain);
+            this._emit('terrain');
+        },
+
+        updateTerrainMeta(patch) {
+            const mf = MF();
+            if (!mf) return;
+            this.pushUndo();
+            if (!this.doc.terrain) this.doc.terrain = mf.defaultTerrain();
+            Object.assign(this.doc.terrain, patch);
+            this._emit('terrain');
+        },
+
+        sculptTerrainLive(opts) {
+            const mf = MF();
+            if (!mf) return 0;
+            const wasDisabled = !this.doc.terrain || !this.doc.terrain.enabled;
+            if (wasDisabled) {
+                if (!this.doc.terrain) this.doc.terrain = mf.defaultTerrain();
+                mf.ensureTerrainHeights(this.doc.terrain);
+            }
+            const touched = mf.applySculptBrush(this.doc.terrain, this.doc.ground, opts);
+            if (wasDisabled) {
+                this._emit('terrain');
+            } else if (touched > 0) {
+                this._emit('terrain-live');
+            }
+            return touched;
+        },
+
+        commitTerrainStroke() {
+            this._emit('terrain-done');
+        },
+
+        snapAllToTerrain() {
+            this.pushUndo();
+            (this.doc.objects || []).forEach((o) => {
+                o.y = Number(this.sampleTerrainY(o.x, o.z).toFixed(2));
+            });
+            (this.doc.groundTargets || []).forEach((gt) => {
+                gt.y = Number(this.sampleTerrainY(gt.x, gt.z).toFixed(2));
+            });
+            this._emit('update');
+        },
+
+        // ---- PROCEDURAL RANDOM TREES ----
+        scatterTrees(opts) {
+            const mf = MF();
+            if (!mf) return 0;
+            this.pushUndo();
+            if (!Array.isArray(this.doc.trees)) this.doc.trees = [];
+            const added = mf.scatterTreesInArea(this.doc.trees, Object.assign({
+                terrain: this.doc.terrain,
+                ground: this.doc.ground,
+                avoidObjects: this.doc.objects,
+                avoidRoads: this.doc.roads
+            }, opts));
+            if (added.length) {
+                this.doc.trees.push(...added);
+                this._emit('trees');
+            }
+            return added.length;
+        },
+
+        eraseTreesInRadius(x, z, radius) {
+            if (!Array.isArray(this.doc.trees) || !this.doc.trees.length) return 0;
+            const before = this.doc.trees.length;
+            const next = this.doc.trees.filter((t) => Math.hypot(t.x - x, t.z - z) > radius);
+            if (next.length === before) return 0;
+            this.pushUndo();
+            this.doc.trees = next;
+            this._emit('trees');
+            return before - next.length;
+        },
+
+        clearAllTrees() {
+            if (!Array.isArray(this.doc.trees) || !this.doc.trees.length) return;
+            this.pushUndo();
+            this.doc.trees = [];
+            this._emit('trees');
+        },
+
+        // ---- BEZIER SPLINE ROADS ----
+        addRoad(firstPt, opts) {
+            const mf = MF();
+            this.pushUndo();
+            if (!Array.isArray(this.doc.roads)) this.doc.roads = [];
+            const idx = this.doc.roads.length;
+            const raw = Object.assign({
+                id: nextId('road'),
+                name: `道路 ${idx + 1}`,
+                width: 14,
+                color: 0x2c3138,
+                stripeColor: 0xe6c85c,
+                bridge: false,
+                deckClearance: 8,
+                points: firstPt ? [{ x: firstPt.x, z: firstPt.z, hx: 0, hz: 0 }] : []
+            }, opts || {});
+            const road = mf ? mf.normalizeRoad(raw, idx) : raw;
+            this.doc.roads.push(road);
+            this.selectedRoadId = road.id;
+            this.selectedId = null;
+            this.selectedTargetId = null;
+            this._emit('roads');
+            return road;
+        },
+
+        appendRoadPoint(roadId, x, z) {
+            const mf = MF();
+            const road = this.getRoad(roadId);
+            if (!road) return null;
+            this.pushUndo();
+            road.points.push({
+                x: Number(x.toFixed(2)),
+                z: Number(z.toFixed(2)),
+                hx: 0,
+                hz: 0
+            });
+            if (mf) mf.autoSmoothRoadHandles(road.points, 0.30);
+            this._emit('roads');
+            return road;
+        },
+
+        popRoadPoint(roadId) {
+            const mf = MF();
+            const road = this.getRoad(roadId);
+            if (!road || !road.points.length) return;
+            this.pushUndo();
+            road.points.pop();
+            if (mf && road.points.length >= 2) mf.autoSmoothRoadHandles(road.points, 0.30);
+            this._emit('roads');
+        },
+
+        smoothRoad(roadId) {
+            const mf = MF();
+            const road = this.getRoad(roadId);
+            if (!road || !mf) return;
+            this.pushUndo();
+            mf.autoSmoothRoadHandles(road.points, 0.30);
+            this._emit('roads');
+        },
+
+        updateRoad(roadId, patch) {
+            const mf = MF();
+            const road = this.getRoad(roadId);
+            if (!road) return;
+            this.pushUndo();
+            Object.assign(road, patch);
+            const idx = this.doc.roads.findIndex((r) => r.id === roadId);
+            if (mf) this.doc.roads[idx] = mf.normalizeRoad(road, idx);
+            this._emit('roads');
+        },
+
+        updateRoadPointLive(roadId, ptIndex, patch) {
+            const road = this.getRoad(roadId);
+            if (!road || !road.points[ptIndex]) return;
+            Object.assign(road.points[ptIndex], patch);
+            this._emit('live-road');
+        },
+
+        commitRoadDrag() {
+            this._emit('roads');
+        },
+
+        removeRoad(roadId) {
+            const list = this.doc.roads || [];
+            const idx = list.findIndex((r) => r.id === roadId);
+            if (idx < 0) return;
+            this.pushUndo();
+            list.splice(idx, 1);
+            if (this.selectedRoadId === roadId) this.selectedRoadId = null;
+            this._emit('roads');
+        },
+
         duplicateSelected() {
             const src = this.getObject(this.selectedId);
             if (src) {
@@ -360,6 +596,7 @@ window.MapDocument = (function () {
                 delete copy.id;
                 copy.x += 6;
                 copy.z += 6;
+                copy.y = Number(this.sampleTerrainY(copy.x, copy.z).toFixed(2));
                 return this.addObject(copy);
             }
             const gt = this.getGroundTarget(this.selectedTargetId);
@@ -368,6 +605,7 @@ window.MapDocument = (function () {
                 delete copy.id;
                 copy.x += 8;
                 copy.z += 8;
+                copy.y = Number(this.sampleTerrainY(copy.x, copy.z).toFixed(2));
                 return this.addGroundTarget(copy);
             }
             return null;

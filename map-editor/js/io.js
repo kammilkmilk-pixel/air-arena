@@ -38,8 +38,9 @@ window.MapEditorIO = (function () {
             const fname = `${safeBaseName(doc)}.ai-map.json`;
             downloadFile(fname, res.json, false);
             const warn = res.pendingGlbs > 0 ? `（注意：尚有 ${res.pendingGlbs} 個 GLB 未載入完成）` : '';
+            const terrInfo = res.terrainCells > 0 ? ` + 地形 ${res.terrainCells} 格` : '';
             setStatus(
-                `已烘焙並匯出 ${fname}（${res.cols}×${res.rows} 格，BOX ${res.boxCount} + GLB ${res.glbCount}，最高屋頂 ${res.maxRoofY}m）${warn}`
+                `已烘焙並匯出 ${fname}（${res.cols}×${res.rows} 格，BOX ${res.boxCount} + GLB ${res.glbCount}${terrInfo}，最高屋頂 ${res.maxRoofY}m）${warn}`
             );
         } catch (err) {
             setStatus(`烘焙 AI Map 失敗：${err.message}`);
