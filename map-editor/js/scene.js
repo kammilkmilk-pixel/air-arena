@@ -6,6 +6,7 @@ window.MapEditorScene = (function () {
     const meshById = new Map();
     const targetMeshById = new Map();
     const gltfCache = new Map();
+    const gltfPending = new Map();
     let renderer, scene, camera, controls, groundMesh, gridHelper;
     let hemiLight, ambientLight, dirLight, sunVisual;
     let canvas, raycaster, pointer;
@@ -309,12 +310,16 @@ window.MapEditorScene = (function () {
         const group = new THREE.Group();
         group.userData.mapObjectId = obj.id;
         group.userData.glbLoaded = false;
+        group.userData.src = obj.src;
+        group.userData.color = obj.color;
+        group.userData.kind = 'glb';
         group.position.set(obj.x, obj.y, obj.z);
         group.rotation.y = obj.rotY || 0;
         group.scale.set(obj.scaleX, obj.scaleY, obj.scaleZ);
 
         const url = window.MapEditorAssets.resolveUrl(obj.src);
         const apply = (gltfScene) => {
+            if (!group.parent && meshById.get(obj.id) !== group) return;
             const clone = gltfScene.clone(true);
             clone.traverse((child) => {
                 if (child.isMesh) {
@@ -332,34 +337,57 @@ window.MapEditorScene = (function () {
             }
         };
 
+        const applyError = (err) => {
+            console.warn(`[MapEditor] GLB 載入失敗: ${url}`, err);
+            if (window.MapEditorTools) {
+                fetch('/health', { cache: 'no-store' })
+                    .then((r) => {
+                        if (r.ok) {
+                            window.MapEditorTools.setStatus(`GLB 載入失敗：${url}（檔案不存在或格式錯誤）`);
+                        } else {
+                            window.MapEditorTools.setStatus('本機伺服器異常，請雙擊桌面「啟動 Air Arena」後按 F5 重整');
+                        }
+                    })
+                    .catch(() => {
+                        window.MapEditorTools.setStatus('本機伺服器 (8080) 已停止！請先雙擊桌面「啟動 Air Arena」，再按 F5 重整');
+                    });
+            }
+            const placeholder = new THREE.Mesh(
+                new THREE.BoxGeometry(2, 2, 2),
+                new THREE.MeshStandardMaterial({ color: 0xaa4444, wireframe: true })
+            );
+            placeholder.userData.mapObjectId = obj.id;
+            placeholder.userData.isErrorPlaceholder = true;
+            group.clear();
+            group.add(placeholder);
+        };
+
         if (gltfCache.has(url)) {
             apply(gltfCache.get(url));
             return group;
         }
 
-        const loader = new THREE.GLTFLoader();
-        loader.load(
-            url,
-            (gltf) => {
-                gltfCache.set(url, gltf.scene);
-                apply(gltf.scene);
-            },
-            undefined,
-            (err) => {
-                console.warn(`[MapEditor] GLB 載入失敗: ${url}`, err);
-                if (window.MapEditorTools) {
-                    window.MapEditorTools.setStatus(`GLB 載入失敗：${url}（請用 assets/models/xxx.glb，勿用 C:\\ 路徑）`);
-                }
-                const placeholder = new THREE.Mesh(
-                    new THREE.BoxGeometry(2, 2, 2),
-                    new THREE.MeshStandardMaterial({ color: 0xaa4444, wireframe: true })
+        let promise = gltfPending.get(url);
+        if (!promise) {
+            promise = new Promise((resolve, reject) => {
+                const loader = new THREE.GLTFLoader();
+                loader.load(
+                    url,
+                    (gltf) => {
+                        gltfCache.set(url, gltf.scene);
+                        gltfPending.delete(url);
+                        resolve(gltf.scene);
+                    },
+                    undefined,
+                    (err) => {
+                        gltfPending.delete(url);
+                        reject(err);
+                    }
                 );
-                placeholder.userData.mapObjectId = obj.id;
-                placeholder.userData.isErrorPlaceholder = true;
-                group.clear();
-                group.add(placeholder);
-            }
-        );
+            });
+            gltfPending.set(url, promise);
+        }
+        promise.then(apply, applyError);
         return group;
     }
 
@@ -485,8 +513,19 @@ window.MapEditorScene = (function () {
         });
 
         doc.objects.forEach((obj) => {
-            if (meshById.has(obj.id)) {
-                scene.remove(meshById.get(obj.id));
+            const existing = meshById.get(obj.id);
+            const canReuse = existing
+                && ((obj.kind === 'box' && existing.isMesh)
+                    || (obj.kind === 'glb' && existing.userData.kind === 'glb'
+                        && existing.userData.src === obj.src
+                        && existing.userData.color === obj.color
+                        && existing.userData.glbLoaded));
+            if (canReuse) {
+                applyObjectTransform(obj);
+                return;
+            }
+            if (existing) {
+                scene.remove(existing);
                 meshById.delete(obj.id);
             }
             const mesh = obj.kind === 'glb' ? loadGlb(obj) : buildBoxMesh(obj);
