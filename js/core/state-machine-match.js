@@ -67,7 +67,11 @@ window.StateMachineMatchApi = {
                 red: { x: cx, y: altitude, z: cz - half, yaw: inbound.red + extra },
                 blue: { x: cx, y: altitude, z: cz + half, yaw: inbound.blue + extra },
                 red2: { x: cx - half, y: altitude, z: cz, yaw: inbound.red2 + extra },
-                blue2: { x: cx + half, y: altitude, z: cz, yaw: inbound.blue2 + extra }
+                blue2: { x: cx + half, y: altitude, z: cz, yaw: inbound.blue2 + extra },
+                red3: { x: cx + 10, y: altitude, z: cz - half - 6, yaw: inbound.red + extra },
+                red4: { x: cx - half - 6, y: altitude, z: cz + 10, yaw: inbound.red2 + extra },
+                blue3: { x: cx - 10, y: altitude, z: cz + half + 6, yaw: inbound.blue + extra },
+                blue4: { x: cx + half + 6, y: altitude, z: cz - 10, yaw: inbound.blue2 + extra }
             };
         } else if (facing === 'chase') {
             // Lab booth: red behind blue, same heading. Rotate by batchIndex (0/90/180/270).
@@ -93,18 +97,57 @@ window.StateMachineMatchApi = {
             spots = {
                 red: place(-half, 0),
                 red2: place(-half - 4, 8),
+                red3: place(-half - 8, -16),
+                red4: place(-half - 12, -8),
                 blue: place(half, 0),
-                blue2: place(half + 4, 8)
+                blue2: place(half + 4, 8),
+                blue3: place(half + 8, -16),
+                blue4: place(half + 12, -8)
             };
         } else {
+            const matchMode = GameContext.sanitizeMatchMode
+                ? GameContext.sanitizeMatchMode(opts.mode || (cfg && cfg.mode))
+                : ((cfg && cfg.mode) || '1v1');
             const wingX = 8;
             const wingZ = 4;
-            spots = {
-                red: { x: cx, y: altitude, z: -half, yaw: 0 },
-                red2: { x: cx + wingX, y: altitude, z: -half - wingZ, yaw: 0 },
-                blue: { x: cx, y: altitude, z: half, yaw: Math.PI },
-                blue2: { x: cx + wingX, y: altitude, z: half + wingZ, yaw: Math.PI }
-            };
+            if (matchMode === '4v4') {
+                // 4v4: Two distinct 2-ship elements per faction (Element 1: 1+2, Element 2: 3+4).
+                // Lateral separation (~28m between element leads) with echelon pair geometry.
+                spots = {
+                    red:   { x: cx - 12, y: altitude, z: -half,      yaw: 0 },
+                    red2:  { x: cx - 4,  y: altitude, z: -half - 5,  yaw: 0 },
+                    red3:  { x: cx + 16, y: altitude, z: -half - 8,  yaw: 0 },
+                    red4:  { x: cx + 24, y: altitude, z: -half - 13, yaw: 0 },
+                    blue:  { x: cx - 12, y: altitude, z: half,       yaw: Math.PI },
+                    blue2: { x: cx - 4,  y: altitude, z: half + 5,   yaw: Math.PI },
+                    blue3: { x: cx + 16, y: altitude, z: half + 8,   yaw: Math.PI },
+                    blue4: { x: cx + 24, y: altitude, z: half + 13,  yaw: Math.PI }
+                };
+            } else if (matchMode === '3v3') {
+                // 3v3: 3-ship Vic formation (Lead center, #2 right wing, #3 left wing).
+                spots = {
+                    red:   { x: cx,         y: altitude, z: -half,         yaw: 0 },
+                    red2:  { x: cx + wingX, y: altitude, z: -half - wingZ, yaw: 0 },
+                    red3:  { x: cx - wingX, y: altitude, z: -half - wingZ, yaw: 0 },
+                    red4:  { x: cx + 24,    y: altitude, z: -half - 12,    yaw: 0 },
+                    blue:  { x: cx,         y: altitude, z: half,          yaw: Math.PI },
+                    blue2: { x: cx + wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
+                    blue3: { x: cx - wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
+                    blue4: { x: cx + 24,    y: altitude, z: half + 12,     yaw: Math.PI }
+                };
+            } else {
+                // 1v1 / 2v2: preserve exact legacy coordinates.
+                spots = {
+                    red:   { x: cx,         y: altitude, z: -half,         yaw: 0 },
+                    red2:  { x: cx + wingX, y: altitude, z: -half - wingZ, yaw: 0 },
+                    red3:  { x: cx - wingX, y: altitude, z: -half - wingZ, yaw: 0 },
+                    red4:  { x: cx + 24,    y: altitude, z: -half - 12,    yaw: 0 },
+                    blue:  { x: cx,         y: altitude, z: half,          yaw: Math.PI },
+                    blue2: { x: cx + wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
+                    blue3: { x: cx - wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
+                    blue4: { x: cx + 24,    y: altitude, z: half + 12,     yaw: Math.PI }
+                };
+            }
         }
         Object.keys(spots).forEach((id) => {
             const t = this.getTeamOrNull(id);
@@ -143,7 +186,9 @@ window.StateMachineMatchApi = {
     applyMatchConfig(config) {
         const cfg = GameContext.setMatchConfig(config || GameContext.getMatchConfig());
         GameContext.state.matchReady = false;
-        const is2v2 = cfg.mode === '2v2';
+        const perSide = GameContext.getTeamSizeForMode
+            ? GameContext.getTeamSizeForMode(cfg.mode)
+            : (cfg.mode === '4v4' ? 4 : (cfg.mode === '3v3' ? 3 : (cfg.mode === '2v2' ? 2 : 1)));
         const usedPilots = [];
         if (typeof window.clearAircraftDebris === 'function') {
             try { window.clearAircraftDebris(); } catch (_) { /* ignore */ }
@@ -163,6 +208,7 @@ window.StateMachineMatchApi = {
 
         // Spawn altitude / separation before facing / AI enable.
         const laid = this.applySpawnLayout({
+            mode: cfg.mode,
             altitude: cfg.spawnAltitude,
             separation: cfg.spawnSeparation,
             formation: cfg.spawnFormation,
@@ -253,19 +299,34 @@ window.StateMachineMatchApi = {
             }
         };
 
-        setUnitActive('red', true);
-        setUnitActive('blue', true);
-        setUnitActive('red2', is2v2);
-        setUnitActive('blue2', is2v2);
+        const allSeatPairs = [
+            ['red-1', 'red', 1],
+            ['red-2', 'red2', 2],
+            ['red-3', 'red3', 3],
+            ['red-4', 'red4', 4],
+            ['blue-1', 'blue', 1],
+            ['blue-2', 'blue2', 2],
+            ['blue-3', 'blue3', 3],
+            ['blue-4', 'blue4', 4]
+        ];
+        allSeatPairs.forEach(([, teamId, slotNum]) => {
+            const active = slotNum <= perSide;
+            setUnitActive(teamId, active);
+            const t = this.getTeamOrNull(teamId);
+            if (t && GameContext.getElementInfo) {
+                const el = GameContext.getElementInfo(teamId, cfg.mode);
+                t.elementId = el.elementId;
+                t.elementRole = el.elementRole;
+                t.elementLeadId = el.elementLeadId;
+            }
+        });
 
+        const activeSeatIds = allSeatPairs.filter(([, , slotNum]) => slotNum <= perSide).map(([seatId]) => seatId);
         const lab = typeof AirArenaChallenges !== 'undefined'
             && AirArenaChallenges.isLab
             && AirArenaChallenges.isLab(cfg.challengeId);
         if (!lab && typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.assignCatalogPilots) {
-            AirArenaPilotRoster.assignCatalogPilots(
-                cfg.seats,
-                is2v2 ? ['red-1', 'red-2', 'blue-1', 'blue-2'] : ['red-1', 'blue-1']
-            );
+            AirArenaPilotRoster.assignCatalogPilots(cfg.seats, activeSeatIds);
         }
 
         const applySeat = (seatId, teamId) => {
@@ -368,38 +429,25 @@ window.StateMachineMatchApi = {
             }
         };
 
-        applySeat('red-1', 'red');
-        applySeat('blue-1', 'blue');
+        allSeatPairs.forEach(([seatId, teamId, slotNum]) => {
+            if (slotNum <= perSide) {
+                applySeat(seatId, teamId);
+            } else if (cfg.seats[seatId]) {
+                cfg.seats[seatId].teamId = teamId;
+                cfg.seats[seatId].deferred = true;
+            }
+        });
 
-        if (is2v2) {
-            applySeat('red-2', 'red2');
-            applySeat('blue-2', 'blue2');
-            if (typeof tryAttachAllPylons === 'function') {
-                try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
-            }
-            if (faceOnEnable) {
-                ['red', 'red2', 'blue', 'blue2'].forEach((id) => {
-                    const t = this.getTeamOrNull(id);
-                    if (!t || !t.matchActive) return;
-                    this.faceOpponent(id);
-                });
-            }
-        } else {
-            if (cfg.seats['red-2']) {
-                cfg.seats['red-2'].teamId = 'red2';
-                cfg.seats['red-2'].deferred = true;
-            }
-            if (cfg.seats['blue-2']) {
-                cfg.seats['blue-2'].teamId = 'blue2';
-                cfg.seats['blue-2'].deferred = true;
-            }
-            if (faceOnEnable) {
-                this.faceOpponent('red');
-                this.faceOpponent('blue');
-            }
-            if (typeof tryAttachAllPylons === 'function') {
-                try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
-            }
+        if (typeof tryAttachAllPylons === 'function') {
+            try { tryAttachAllPylons(); } catch (e) { /* ignore */ }
+        }
+        if (faceOnEnable) {
+            allSeatPairs.forEach(([, teamId, slotNum]) => {
+                if (slotNum > perSide) return;
+                const t = this.getTeamOrNull(teamId);
+                if (!t || !t.matchActive) return;
+                this.faceOpponent(teamId);
+            });
         }
 
         GameContext.state.matchReady = true;

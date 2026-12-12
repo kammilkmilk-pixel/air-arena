@@ -476,7 +476,7 @@
         const stepsPerTurn = (typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.stepsPerTurn)
             ? Number(CONFIG.rules.stepsPerTurn) : 100;
         const trackIdx = Math.min(stepsPerTurn, Math.floor(animProgress * stepsPerTurn));
-        const ids = Array.isArray(activeIds) ? activeIds : ['red', 'red2', 'blue', 'blue2'];
+        const ids = Array.isArray(activeIds) ? activeIds : ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
         const rounds = vcfg.roundsPerTurn;
         const maxFlight = vcfg.maxFlightTime;
 
@@ -833,7 +833,7 @@
     function warmup(teamIds) {
         ensurePools();
         if (!pools.ready) return null;
-        const ids = Array.isArray(teamIds) ? teamIds : ['red', 'red2', 'blue', 'blue2'];
+        const ids = Array.isArray(teamIds) ? teamIds : ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
         const rigMeshes = [];
         for (let i = 0; i < ids.length; i++) {
             const rig = ensureMuzzleRig(ids[i]);

@@ -130,6 +130,9 @@ function createTeamState(id, colorMain, matchActive = true) {
         combatKillsFox2: 0,
         missileShots: [],
         wingmanOrder: 'follow',
+        elementId: 1,
+        elementRole: 'lead',
+        elementLeadId: null,
         lockedTargetId: null,
         /** Phase B: designated ground-target id for strike / A2G HUD. */
         designatedGroundTargetId: null,
@@ -153,22 +156,30 @@ function createTeamState(id, colorMain, matchActive = true) {
 state.initialPositions = {
     red: { pos: new THREE.Vector3(10, 45, -50), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
     red2: { pos: new THREE.Vector3(18, 45, -54), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
+    red3: { pos: new THREE.Vector3(28, 45, -58), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
+    red4: { pos: new THREE.Vector3(36, 45, -62), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
     blue: { pos: new THREE.Vector3(10, 45, 50), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) },
-    blue2: { pos: new THREE.Vector3(18, 45, 54), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) }
+    blue2: { pos: new THREE.Vector3(18, 45, 54), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) },
+    blue3: { pos: new THREE.Vector3(28, 45, 58), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) },
+    blue4: { pos: new THREE.Vector3(36, 45, 62), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) }
 };
 
 state.teams = {
     red: createTeamState('red', '#ff0055', true),
     red2: createTeamState('red2', '#ff4488', false),
+    red3: createTeamState('red3', '#ff6644', false),
+    red4: createTeamState('red4', '#ff8866', false),
     blue: createTeamState('blue', '#00bcd4', true),
-    blue2: createTeamState('blue2', '#44d4e8', false)
+    blue2: createTeamState('blue2', '#44d4e8', false),
+    blue3: createTeamState('blue3', '#2998ff', false),
+    blue4: createTeamState('blue4', '#66b8ff', false)
 };
 
 state.activeTeamId = 'red';
 GameContext.view.trajectoryMeshes = state.trajectoryMeshes;
 GameContext.view.pastTrajectories = state.pastTrajectories;
 
-['red', 'red2', 'blue', 'blue2'].forEach(id => {
+['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'].forEach(id => {
     const team = state.teams[id];
 
     Object.defineProperty(team, 'wrapper', {

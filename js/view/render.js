@@ -981,7 +981,7 @@ function chaffCameraOcclusionFade(cloudPos, cloudRadius) {
     const ids =
         (typeof GameContext !== 'undefined' && GameContext.getRosterIds && GameContext.getRosterIds()) ||
         (typeof GameContext !== 'undefined' && GameContext.getActiveMatchIds && GameContext.getActiveMatchIds()) ||
-        ['red', 'red2', 'blue', 'blue2'];
+        ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
     const influenceR = Math.max(6, (Number(cloudRadius) || 12) * 0.9 + 3);
     let fade = 1;
     for (let i = 0; i < ids.length; i++) {
@@ -2790,7 +2790,7 @@ function ensurePylonCombatMeshes(p) {
  */
 function warmupCombatVfxAndShaders() {
     if (typeof THREE === 'undefined' || typeof scene === 'undefined' || !scene) return null;
-    const teamIds = (GameContext && GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'blue', 'blue2'];
+    const teamIds = (GameContext && GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
     const teamsRef = (typeof teams !== 'undefined' && teams) ? teams : (GameContext && GameContext.teams) || null;
 
     const texList = [

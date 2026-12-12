@@ -177,6 +177,19 @@ html { touch-action: none; overscroll-behavior: none; height: 100%; width: 100%;
     border-top: 1px solid rgba(85, 85, 85, 0.7);
     box-sizing: border-box;
 }
+.replay-team-roster[data-visible-count="1"] {
+    grid-template-columns: minmax(0, 260px);
+    justify-content: center;
+}
+.replay-team-roster[data-visible-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.replay-team-roster[data-visible-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.replay-team-roster[data-visible-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .replay-team-roster .team-seat-col {
     display: flex;
     flex-direction: column;
@@ -188,11 +201,15 @@ html { touch-action: none; overscroll-behavior: none; height: 100%; width: 100%;
 .replay-team-roster .team-seat-col .cockpit-rect-btn {
     margin-top: auto;
 }
-/* 缺席仍佔一格，維持四等分寬度 */
+/* 只顯示己方啟用席位，敵方與未啟用席位完全隱藏不佔位 */
 .replay-team-roster .team-seat-col[hidden] {
-    display: flex !important;
-    visibility: hidden;
-    pointer-events: none;
+    display: none !important;
+}
+/* 4v4 兩組雙機編隊分組分隔線（Element 2 首機左側分隔） */
+.replay-team-roster.is-4v4 .team-seat-col[data-team-id="red3"],
+.replay-team-roster.is-4v4 .team-seat-col[data-team-id="blue3"] {
+    padding-left: 8px;
+    border-left: 2px solid rgba(255, 255, 255, 0.28);
 }
 .replay-team-roster .team-sel-btn {
     padding: 5px 6px;
@@ -748,12 +765,23 @@ html.startup-lock body {
     font-size: 11px; letter-spacing: 2px; color: #8a8a8a;
     margin-bottom: 8px; text-transform: uppercase;
 }
-.match-mode-row { display: flex; gap: 8px; }
+.match-mode-row { display: flex; gap: 6px; }
 .match-mode-btn {
-    flex: 1; font-family: inherit; font-size: 13px; font-weight: bold;
-    letter-spacing: 1px; padding: 10px 8px; cursor: pointer;
+    flex: 1; font-family: inherit; font-size: 12px; font-weight: bold;
+    letter-spacing: 0.6px; padding: 9px 6px; cursor: pointer;
     color: #ccc; background: #1a1a1a; border: 1px solid #444;
+    white-space: nowrap;
 }
+.match-seat-element-hdr {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    color: #8fb8d8;
+    padding: 5px 6px 2px;
+    margin-top: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.match-seat-element-hdr:first-child { margin-top: 0; }
 .match-mode-btn.is-active {
     color: #0c0c0c; background: #d8d8d8; border-color: #f0f0f0;
 }

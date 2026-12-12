@@ -29,7 +29,10 @@ window.GameContext = {
         isAnimating: false,
         animProgress: 0,
         pastTrajectories: [],
-        trajectoryMeshes: { red: null, red2: null, blue: null, blue2: null },
+        trajectoryMeshes: {
+            red: null, red2: null, red3: null, red4: null,
+            blue: null, blue2: null, blue3: null, blue4: null
+        },
         replayMode: false,
         mslVisOffset: null,
         virtualReplayTime: undefined,
@@ -47,7 +50,7 @@ window.GameContext = {
         arenaMode: 'dense-urban',
         matchConfig: null,
         matchReady: false,
-        rosterIds: ['red', 'red2', 'blue', 'blue2']
+        rosterIds: ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4']
     },
     services: {},
 
@@ -55,8 +58,12 @@ window.GameContext = {
         teams: {
             red: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
             red2: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
+            red3: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
+            red4: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
             blue: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
-            blue2: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} }
+            blue2: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
+            blue3: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} },
+            blue4: { wrapper: null, userData: {}, realBeam: null, gunPreview: null, pylonViews: {} }
         },
         trajectoryMeshes: null,
         pastTrajectories: null
@@ -103,7 +110,42 @@ window.GameContext = {
     },
 
     sanitizeMatchMode(mode) {
-        return mode === '2v2' ? '2v2' : '1v1';
+        if (mode === '2v2' || mode === '3v3' || mode === '4v4') return mode;
+        return '1v1';
+    },
+
+    getTeamSizeForMode(mode) {
+        const m = this.sanitizeMatchMode(mode);
+        if (m === '4v4') return 4;
+        if (m === '3v3') return 3;
+        if (m === '2v2') return 2;
+        return 1;
+    },
+
+    /**
+     * In 4v4 each faction is composed of two 2-ship elements:
+     * Element 1: red + red2 (lead: red), Element 2: red3 + red4 (lead: red3).
+     * Same for blue (blue + blue2, blue3 + blue4).
+     */
+    getElementInfo(teamId, mode) {
+        const m = this.sanitizeMatchMode(mode || (this.state.matchConfig && this.state.matchConfig.mode));
+        const fac = this.getFaction(teamId);
+        if (!fac) return { elementId: 1, elementRole: 'lead', elementLeadId: teamId };
+        const lead1 = fac === 'blue' ? 'blue' : 'red';
+        const wing1 = fac === 'blue' ? 'blue2' : 'red2';
+        const lead2 = fac === 'blue' ? 'blue3' : 'red3';
+        const wing2 = fac === 'blue' ? 'blue4' : 'red4';
+        if (m === '4v4') {
+            if (teamId === lead2) return { elementId: 2, elementRole: 'lead', elementLeadId: lead2 };
+            if (teamId === wing2) return { elementId: 2, elementRole: 'wing', elementLeadId: lead2 };
+            if (teamId === wing1) return { elementId: 1, elementRole: 'wing', elementLeadId: lead1 };
+            return { elementId: 1, elementRole: 'lead', elementLeadId: lead1 };
+        }
+        return {
+            elementId: 1,
+            elementRole: teamId === lead1 ? 'lead' : 'wing',
+            elementLeadId: lead1
+        };
     },
 
     sanitizeMatchControl(control) {
@@ -154,6 +196,7 @@ window.GameContext = {
 
     createDefaultMatchConfig(mode = '1v1') {
         const matchMode = this.sanitizeMatchMode(mode);
+        const perSide = this.getTeamSizeForMode(matchMode);
         const defaultPylons = this.sanitizePylonLoadout(null);
         return {
             mode: matchMode,
@@ -165,20 +208,27 @@ window.GameContext = {
             challengeId: 'skirmish',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red', pilotId: 'nori' },
-                'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: matchMode !== '2v2', pilotId: 'hawk' },
+                'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: perSide < 2, pilotId: 'hawk' },
+                'red-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red3', deferred: perSide < 3, pilotId: 'viper' },
+                'red-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red4', deferred: perSide < 4, pilotId: 'nova' },
                 'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue', pilotId: 'fox' },
-                'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue2', deferred: matchMode !== '2v2', pilotId: 'kite' }
+                'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue2', deferred: perSide < 2, pilotId: 'kite' },
+                'blue-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue3', deferred: perSide < 3, pilotId: 'echo' },
+                'blue-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue4', deferred: perSide < 4, pilotId: 'apex' }
             }
         };
     },
 
     seatIdToTeamId(seatId) {
-        const map = { 'red-1': 'red', 'red-2': 'red2', 'blue-1': 'blue', 'blue-2': 'blue2' };
+        const map = {
+            'red-1': 'red', 'red-2': 'red2', 'red-3': 'red3', 'red-4': 'red4',
+            'blue-1': 'blue', 'blue-2': 'blue2', 'blue-3': 'blue3', 'blue-4': 'blue4'
+        };
         return map[seatId] || null;
     },
 
     getRosterIds() {
-        return (this.state.rosterIds || ['red', 'red2', 'blue', 'blue2']).slice();
+        return (this.state.rosterIds || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4']).slice();
     },
 
     getFaction(teamId) {

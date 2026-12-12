@@ -254,8 +254,12 @@ let uiMatchSetupState = {
     seats: {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
         'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
+        'red-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
+        'red-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
         'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
-        'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' }
+        'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
+        'blue-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
+        'blue-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
     }
 };
 let uiMatchSetupBound = false;
@@ -285,19 +289,43 @@ function uiSyncSpawnSelects(altitude, separation) {
     });
 }
 
+function uiSanitizeMatchMode(mode) {
+    if (GameContext && GameContext.sanitizeMatchMode) return GameContext.sanitizeMatchMode(mode);
+    return (mode === '2v2' || mode === '3v3' || mode === '4v4') ? mode : '1v1';
+}
+
+function uiTeamSizeForMode(mode) {
+    const m = uiSanitizeMatchMode(mode);
+    if (m === '4v4') return 4;
+    if (m === '3v3') return 3;
+    if (m === '2v2') return 2;
+    return 1;
+}
+
 function uiMatchSeatDefs(mode) {
-    if (mode === '2v2') {
-        return [
-            { id: 'red-1', label: 'RED-1', faction: 'red', live: true },
-            { id: 'red-2', label: 'RED-2', faction: 'red', live: true },
-            { id: 'blue-1', label: 'BLUE-1', faction: 'blue', live: true },
-            { id: 'blue-2', label: 'BLUE-2', faction: 'blue', live: true }
-        ];
+    const perSide = uiTeamSizeForMode(mode);
+    const out = [];
+    for (let i = 1; i <= perSide; i++) {
+        out.push({
+            id: `red-${i}`,
+            label: `RED-${i}`,
+            faction: 'red',
+            slot: i,
+            elementId: (perSide === 4 && i >= 3) ? 2 : 1,
+            live: true
+        });
     }
-    return [
-        { id: 'red-1', label: 'RED-1', faction: 'red', live: true },
-        { id: 'blue-1', label: 'BLUE-1', faction: 'blue', live: true }
-    ];
+    for (let i = 1; i <= perSide; i++) {
+        out.push({
+            id: `blue-${i}`,
+            label: `BLUE-${i}`,
+            faction: 'blue',
+            slot: i,
+            elementId: (perSide === 4 && i >= 3) ? 2 : 1,
+            live: true
+        });
+    }
+    return out;
 }
 
 /** Catalog rows: Lab = all seats + AI brains; PVP/PVE = player faction loadout only. */
@@ -327,17 +355,17 @@ function uiMirrorCoopDuoAiLoadout(seats) {
 function uiMirrorPveEnemyLoadout(seats, mode, playerFaction) {
     const fac = playerFaction === 'blue' ? 'blue' : 'red';
     const opp = fac === 'blue' ? 'red' : 'blue';
-    const slots = mode === '2v2' ? [1, 2] : [1];
-    slots.forEach((n) => {
+    const perSide = uiTeamSizeForMode(mode);
+    for (let n = 1; n <= perSide; n++) {
         const srcId = `${fac}-${n}`;
         const dstId = `${opp}-${n}`;
         const src = seats[srcId];
-        if (!src || !seats[dstId]) return;
+        if (!src || !seats[dstId]) continue;
         seats[dstId].loadout = src.loadout;
         seats[dstId].pylons = (src.pylons || []).slice();
         seats[dstId].control = 'ai';
         seats[dstId].aiModel = 'test_01';
-    });
+    }
 }
 
 function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, labCatalog) {
@@ -354,8 +382,9 @@ function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, lab
         }
         if (pm === 'pve') {
             if (def.faction === fac) {
-                seat.control = def.id.endsWith('-2') ? 'ai' : 'human';
-                seat.aiModel = def.id.endsWith('-2') ? 'test_01' : null;
+                const isLead = def.id.endsWith('-1');
+                seat.control = isLead ? 'human' : 'ai';
+                seat.aiModel = isLead ? null : 'test_01';
             }
         }
         if (pm === 'coop') {
@@ -689,7 +718,7 @@ function uiUpdateMapDeleteButton() {
 
 function uiReadMatchSetupFromDom() {
     const modeBtn = document.querySelector('.match-mode-btn.is-active');
-    let mode = (modeBtn && modeBtn.getAttribute('data-mode') === '2v2') ? '2v2' : '1v1';
+    let mode = uiSanitizeMatchMode(modeBtn ? modeBtn.getAttribute('data-mode') : uiMatchSetupState.mode);
     const mapSelect = document.getElementById('match-map-select');
     const mapId = (mapSelect && mapSelect.value) || (window.MapCatalog && window.MapCatalog.ORIGINAL_ID) || 'original';
     const altEl = document.getElementById('match-spawn-alt');
@@ -714,8 +743,12 @@ function uiReadMatchSetupFromDom() {
     const seats = {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
         'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
+        'red-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
+        'red-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
         'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
-        'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' }
+        'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
+        'blue-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
+        'blue-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
     };
     const labCatalog = playMode === 'lab' || (typeof AirArenaChallenges !== 'undefined'
         && AirArenaChallenges.isLab && AirArenaChallenges.isLab(challengeId));
@@ -836,6 +869,7 @@ function uiRenderMatchSeatList() {
     const playMode = uiSanitizePlayMode(uiMatchSetupState.playMode);
     const defs = uiCatalogVisibleSeatDefs(mode, playMode, lab);
     const showControlSelect = lab;
+    let lastElementKey = '';
     list.innerHTML = defs.map((def) => {
         const seat = uiMatchSetupState.seats[def.id] || {
             control: 'ai',
@@ -852,9 +886,7 @@ function uiRenderMatchSeatList() {
         const controlValue = (window.AirArenaAIRegistry && window.AirArenaAIRegistry.controlSelectValue)
             ? window.AirArenaAIRegistry.controlSelectValue(seat)
             : (seat.control === 'ai' ? (seat.aiModel || 'test_01') : 'human');
-        const playerAiValue = (controlValue === 'human') ? 'test_01' : controlValue;
         const humanLabel = uiT('seat.human');
-        const aiLabel = uiT('seat.ai');
         const controlSelect = showControlSelect
             ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
                     <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
@@ -863,6 +895,16 @@ function uiRenderMatchSeatList() {
                 </select>`
             : '';
         const pilotSelect = '';
+        let elementHdr = '';
+        if (mode === '4v4') {
+            const elKey = `${def.faction}-el-${def.elementId}`;
+            if (elKey !== lastElementKey) {
+                lastElementKey = elKey;
+                const facTag = lab ? (def.faction === 'blue' ? 'BLUE · ' : 'RED · ') : '';
+                const elLabel = def.elementId === 2 ? uiT('seat.element2') : uiT('seat.element1');
+                elementHdr = `<div class="match-seat-element-hdr">${facTag}${elLabel}</div>`;
+            }
+        }
         const pylonSelects = [0, 1, 2, 3].map((i) => {
             const raw = pylons[i];
             const w = (raw === 'fox1' || raw === 'fox2' || raw === 'bomb' || raw === 'rocket' || raw === 'empty')
@@ -876,7 +918,7 @@ function uiRenderMatchSeatList() {
                 <option value="bomb"${w === 'bomb' ? ' selected' : ''}>P${i + 1} ${uiT('seat.pylonBomb')}</option>
             </select>`;
         }).join('');
-        return `
+        return `${elementHdr}
             <div class="match-seat-row${disabled}${lab ? ' is-lab' : ''}" data-seat="${def.id}"${note}>
                 <div class="match-seat-name ${def.faction}">${def.label}</div>
                 ${pilotSelect}
@@ -896,18 +938,17 @@ function uiRenderMatchSeatList() {
     const hint = document.getElementById('match-mode-hint');
     if (hint) {
         hint.classList.remove('is-hidden');
+        const mKey = uiSanitizeMatchMode(mode);
         if (lab) {
-            hint.textContent = mode === '2v2' ? uiT('catalog.hintLab2v2') : uiT('catalog.hintLab1v1');
+            hint.textContent = uiT(`catalog.hintLab${mKey}`);
         } else if (playMode === 'pvp') {
-            hint.textContent = mode === '2v2' ? uiT('catalog.hintPvp2v2') : uiT('catalog.hintPvp1v1');
+            hint.textContent = uiT(`catalog.hintPvp${mKey}`);
         } else if (playMode === 'pve') {
-            hint.textContent = mode === '2v2' ? uiT('catalog.hintPve2v2') : uiT('catalog.hintPve1v1');
+            hint.textContent = uiT(`catalog.hintPve${mKey}`);
         } else if (playMode === 'coop') {
             hint.textContent = uiT('catalog.hintCoop2v2');
-        } else if (mode === '2v2') {
-            hint.textContent = uiT('catalog.hint2v2');
         } else {
-            hint.textContent = uiT('catalog.hint1v1');
+            hint.textContent = uiT(`catalog.hint${mKey}`);
         }
     }
 }
@@ -930,7 +971,7 @@ function uiBindMatchSetupOnce() {
         const modeBtn = e.target.closest('.match-mode-btn');
         if (modeBtn) {
             uiReadMatchSetupFromDom();
-            uiMatchSetupState.mode = modeBtn.getAttribute('data-mode') === '2v2' ? '2v2' : '1v1';
+            uiMatchSetupState.mode = uiSanitizeMatchMode(modeBtn.getAttribute('data-mode'));
             document.querySelectorAll('.match-mode-btn').forEach((btn) => {
                 btn.classList.toggle('is-active', btn === modeBtn);
             });
@@ -1569,8 +1610,12 @@ function uiConfirmMatchSetup() {
             const seatPick = [
                 ['red-1', 'red'],
                 ['red-2', 'red2'],
+                ['red-3', 'red3'],
+                ['red-4', 'red4'],
                 ['blue-1', 'blue'],
-                ['blue-2', 'blue2']
+                ['blue-2', 'blue2'],
+                ['blue-3', 'blue3'],
+                ['blue-4', 'blue4']
             ];
             for (let i = 0; i < seatPick.length; i++) {
                 const seatId = seatPick[i][0];
@@ -1609,7 +1654,7 @@ function uiConfirmMatchSetup() {
         }
 
         if (typeof showSMSAlert === 'function') {
-            const modeLabel = cfg.mode === '2v2' ? '2v2' : '1v1';
+            const modeLabel = uiSanitizeMatchMode(cfg.mode);
             let mapLabel = '原版';
             if (window.MapCatalog) {
                 const found = window.MapCatalog.list().find((m) => m.id === draft.mapId);
@@ -2208,8 +2253,16 @@ window.uiRefreshSeatVitals = uiRefreshSeatVitals;
 
 function uiTeamLabel(teamId) {
     const t = teams[teamId];
-    const seat = teamId === 'red2' ? 'RED-2' : teamId === 'blue2' ? 'BLUE-2'
-        : teamId === 'blue' ? 'BLUE-1' : 'RED-1';
+    const seatMap = {
+        red: 'RED-1', red2: 'RED-2', red3: 'RED-3', red4: 'RED-4',
+        blue: 'BLUE-1', blue2: 'BLUE-2', blue3: 'BLUE-3', blue4: 'BLUE-4'
+    };
+    const seat = seatMap[teamId] || String(teamId || 'RED-1').toUpperCase();
+    const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig)
+        ? GameContext.getMatchConfig() : null;
+    const elPrefix = (cfg && cfg.mode === '4v4')
+        ? ((t && t.elementId === 2) || String(teamId).endsWith('3') || String(teamId).endsWith('4') ? '[2隊] ' : '[1隊] ')
+        : '';
     let role = '玩家';
     if (t && t.aiEnabled) {
         role = t.aiModel === 'Rei_03' ? 'Rei_03' : 'AI';
@@ -2218,14 +2271,44 @@ function uiTeamLabel(teamId) {
         || (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.callsignForTeam
             ? AirArenaPilotRoster.callsignForTeam(t || { id: teamId })
             : '');
-    return cs ? `${seat} ${role} ${cs}` : `${seat} ${role}`;
+    return cs ? `${elPrefix}${seat} ${role} ${cs}` : `${elPrefix}${seat} ${role}`;
 }
 function uiSeatIds() {
-    return ['red', 'red2', 'blue', 'blue2'];
+    return ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
 }
 function uiIsSeatLive(teamId) {
     const t = teams[teamId];
     return !!(t && t.wrapper && t.matchActive !== false);
+}
+/**
+ * Top-bar team roster shows ONLY the player's own friendly faction.
+ * - Netplay: local seat's faction.
+ * - Single-player / hotseat PvP: active team's faction if human, else playerFaction from matchConfig.
+ * - All-AI spectator / lab: active team's faction (defaults to 'red').
+ */
+function uiVisibleRosterFaction() {
+    const net = window.AirArenaNetplay || window.AirArenaHostAuthority;
+    if (net && typeof net.isActive === 'function' && net.isActive() && typeof net.getLocalSeatId === 'function') {
+        const lid = net.getLocalSeatId();
+        const lfac = GameContext && GameContext.getFaction ? GameContext.getFaction(lid) : null;
+        if (lfac) return lfac;
+    }
+    const activeId = uiCurrentTeamId();
+    const activeTeam = teams[activeId];
+    if (activeTeam && !activeTeam.aiEnabled && GameContext && GameContext.getFaction) {
+        const afac = GameContext.getFaction(activeId);
+        if (afac) return afac;
+    }
+    const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig)
+        ? GameContext.getMatchConfig() : null;
+    const anyHuman = uiSeatIds().find((id) => uiIsSeatLive(id) && teams[id] && !teams[id].aiEnabled);
+    if (anyHuman && GameContext && GameContext.getFaction) {
+        return GameContext.getFaction(anyHuman) || (cfg && cfg.playerFaction) || 'red';
+    }
+    if (activeId && GameContext && GameContext.getFaction) {
+        return GameContext.getFaction(activeId) || 'red';
+    }
+    return (cfg && cfg.playerFaction === 'blue') ? 'blue' : 'red';
 }
 function uiSelectSeat(teamId) {
     if (!uiIsSeatLive(teamId)) return;
@@ -2258,25 +2341,31 @@ function uiSeatRowEl(teamId) {
 }
 function uiRefreshTeamModeButtons() {
     const activeId = uiCurrentTeamId();
+    const friendlyFaction = uiVisibleRosterFaction();
+    const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig)
+        ? GameContext.getMatchConfig() : null;
+    const is4v4 = !!(cfg && cfg.mode === '4v4');
+    let visibleCount = 0;
+
     uiSeatIds().forEach((id) => {
         const row = uiSeatRowEl(id);
         const btn = document.getElementById(`btn-sel-${id}`);
         const live = uiIsSeatLive(id);
+        const faction = (GameContext.getFaction && GameContext.getFaction(id)) || id;
+        const showInBar = live && faction === friendlyFaction;
+        if (showInBar) visibleCount += 1;
         if (row) {
-            // New roster uses [hidden] but still occupies a grid cell via CSS.
-            // Legacy seat rows toggle display when there is no #replay-team-roster.
-            if (row.classList.contains('team-seat-col')) row.hidden = !live;
-            else row.style.display = live ? '' : 'none';
+            if (row.classList.contains('team-seat-col')) row.hidden = !showInBar;
+            else row.style.display = showInBar ? '' : 'none';
         }
         if (!btn) return;
-        const faction = (GameContext.getFaction && GameContext.getFaction(id)) || id;
         const viewOpen = !!(window.AirArenaMultiView && window.AirArenaMultiView.isOpen(id));
         btn.classList.toggle('faction-red', faction === 'red');
         btn.classList.toggle('faction-blue', faction === 'blue');
-        btn.classList.toggle('is-active', live && activeId === id);
-        btn.classList.toggle('is-view-open', live && viewOpen);
+        btn.classList.toggle('is-active', showInBar && activeId === id);
+        btn.classList.toggle('is-view-open', showInBar && viewOpen);
         btn.innerText = uiTeamLabel(id);
-        btn.title = live
+        btn.title = showInBar
             ? (viewOpen
                 ? (activeId === id
                     ? (window.AirArenaMultiView && window.AirArenaMultiView.shouldHoldSplitForHuman && window.AirArenaMultiView.shouldHoldSplitForHuman()
@@ -2285,8 +2374,14 @@ function uiRefreshTeamModeButtons() {
                     : `左鍵聚焦 ${id.toUpperCase()}；再點一次可關閉視角；右鍵或雙擊切換 PLAYER/AI`)
                 : `左鍵加入交戰分屏／打開 ${id.toUpperCase()} 視角；右鍵或雙擊切換 PLAYER/AI`)
             : '座位未啟用';
-        btn.disabled = !live;
+        btn.disabled = !showInBar;
     });
+
+    const rosterEl = document.getElementById('replay-team-roster');
+    if (rosterEl) {
+        rosterEl.setAttribute('data-visible-count', String(Math.max(1, Math.min(4, visibleCount))));
+        rosterEl.classList.toggle('is-4v4', is4v4 && visibleCount === 4);
+    }
 }
 window.uiRefreshTeamModeButtons = uiRefreshTeamModeButtons;
 function uiBindSeatControls(teamId) {

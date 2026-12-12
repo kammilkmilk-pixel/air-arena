@@ -264,10 +264,14 @@ async function bootGame() {
 
         GameContext.registerTeamWrapper('red', setupModel(redGltf, 10, -50, 0));
         GameContext.registerTeamWrapper('red2', setupModel(redGltf, 18, -54, 0));
+        GameContext.registerTeamWrapper('red3', setupModel(redGltf, 28, -58, 0));
+        GameContext.registerTeamWrapper('red4', setupModel(redGltf, 36, -62, 0));
         GameContext.registerTeamWrapper('blue', setupModel(blueGltf, 10, 50, Math.PI));
         GameContext.registerTeamWrapper('blue2', setupModel(blueGltf, 18, 54, Math.PI));
-        // Wings stay invisible until Match Setup selects 2v2.
-        ['red2', 'blue2'].forEach((id) => {
+        GameContext.registerTeamWrapper('blue3', setupModel(blueGltf, 28, 58, Math.PI));
+        GameContext.registerTeamWrapper('blue4', setupModel(blueGltf, 36, 62, Math.PI));
+        // Wings stay invisible until Match Setup selects 2v2 / 3v3 / 4v4.
+        ['red2', 'red3', 'red4', 'blue2', 'blue3', 'blue4'].forEach((id) => {
             const t = GameContext.getTeam(id);
             if (t) t.matchActive = false;
             if (t && t.wrapper) t.wrapper.visible = false;
@@ -1094,7 +1098,7 @@ function beginCombatAnimationScene() {
     if (tagR) tagR.style.display = 'none';
     if (tagB) tagB.style.display = 'none';
 
-    ['red', 'red2', 'blue', 'blue2'].forEach(id => {
+    ((GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4']).forEach(id => {
         if (typeof trajectoryMeshes !== 'undefined' && trajectoryMeshes[id]) trajectoryMeshes[id].visible = false;
         if (teams[id] && teams[id].userData && teams[id].userData.gunPreview) teams[id].userData.gunPreview.visible = false;
         if (teams[id] && teams[id].pylons) teams[id].pylons.forEach(p => { if (p.lineMesh) p.lineMesh.visible = false; });
@@ -1522,7 +1526,7 @@ function enterReplayMode() {
         let rs = document.getElementById('replay-status');
         if (rs) { rs.innerText = "🔴 歷史回放中"; rs.style.color = "#ff3355"; }
         
-        ['red', 'red2', 'blue', 'blue2'].forEach(id => {
+        ((GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4']).forEach(id => {
             if (typeof trajectoryMeshes !== 'undefined' && trajectoryMeshes[id]) trajectoryMeshes[id].visible = false;
             if (teams[id] && teams[id].userData && teams[id].userData.gunPreview) teams[id].userData.gunPreview.visible = false;
             if (teams[id] && teams[id].pylons) teams[id].pylons.forEach(p => { if (p.lineMesh) p.lineMesh.visible = false; });
@@ -1592,7 +1596,7 @@ function exitReplayMode() {
 
     let sld = document.getElementById('replay-slider');
     if (sld) sld.value = sld.max; 
-    ['red', 'red2', 'blue', 'blue2'].forEach(id => {
+    ((GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4']).forEach(id => {
         const tm = (typeof trajectoryMeshes !== 'undefined') ? trajectoryMeshes[id] : null;
         if (tm && tm.geometry) {
             const total = Number(tm.userData && tm.userData.totalSteps) || 0;
@@ -1601,7 +1605,7 @@ function exitReplayMode() {
     }); 
 
     // Restore live poses & visibility for ALL seats (even if the active seat is destroyed).
-    const restoreIds = (GameContext.getActiveMatchIds && GameContext.getActiveMatchIds()) || ['red', 'red2', 'blue', 'blue2'];
+    const restoreIds = (GameContext.getActiveMatchIds && GameContext.getActiveMatchIds()) || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
     restoreIds.forEach((id) => {
         const t = teams[id];
         if (!t || !t.wrapper) return;

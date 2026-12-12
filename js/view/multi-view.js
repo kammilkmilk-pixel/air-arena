@@ -308,7 +308,7 @@
             lockLabel.classList.remove('is-on');
             lockLabel.hidden = true;
         }
-        ['red', 'red2', 'blue', 'blue2'].forEach((id) => {
+        ((GameContext.getRosterIds && GameContext.getRosterIds()) || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4']).forEach((id) => {
             const alt = document.getElementById(`alt-label-${id}`);
             if (alt) alt.style.display = 'none';
         });
@@ -620,7 +620,7 @@
     }
 
     function displayPaneIds() {
-        const rank = { red: 0, red2: 1, blue: 2, blue2: 3 };
+        const rank = { red: 0, red2: 1, red3: 2, red4: 3, blue: 4, blue2: 5, blue3: 6, blue4: 7 };
         return getOpenIds().slice().sort((a, b) => {
             const fa = factionOf(a) === 'blue' ? 1 : 0;
             const fb = factionOf(b) === 'blue' ? 1 : 0;
@@ -666,10 +666,11 @@
     }
 
     function paneSeatLabel(id) {
-        if (id === 'red2') return 'RED-2';
-        if (id === 'blue2') return 'BLUE-2';
-        if (id === 'blue') return 'BLUE-1';
-        return 'RED-1';
+        const map = {
+            red: 'RED-1', red2: 'RED-2', red3: 'RED-3', red4: 'RED-4',
+            blue: 'BLUE-1', blue2: 'BLUE-2', blue3: 'BLUE-3', blue4: 'BLUE-4'
+        };
+        return map[id] || String(id || 'RED-1').toUpperCase();
     }
 
     function paneCallsign(id) {

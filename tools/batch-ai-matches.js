@@ -48,7 +48,7 @@ function parseArgs(argv) {
         const next = argv[i + 1];
         if (a === '--brains' || a === '--brain') { out.brains = next; i++; }
         else if (a === '--n' || a === '--count') { out.n = Math.max(1, parseInt(next, 10) || 1); i++; }
-        else if (a === '--mode') { out.mode = next === '1v1' ? '1v1' : '2v2'; i++; }
+        else if (a === '--mode') { out.mode = (next === '1v1' || next === '2v2' || next === '3v3' || next === '4v4') ? next : '2v2'; i++; }
         else if (a === '--arena') { out.arena = next; i++; }
         else if (a === '--map') { out.map = next; i++; }
         else if (a === '--port') { out.port = parseInt(next, 10) || 8080; i++; }

@@ -33,7 +33,10 @@
         const ingest = sanitizeIngest(q.get('ingest'));
         const session = sanitizeToken(q.get('session'), 80) || '';
         const hasBatchHint = !!(q.get('batch') || q.get('brains') || q.get('brain') || flag('autoExport'));
-        const mode = q.get('mode') === '1v1' ? '1v1' : '2v2';
+        const rawMode = q.get('mode');
+        const mode = (rawMode === '1v1' || rawMode === '2v2' || rawMode === '3v3' || rawMode === '4v4')
+            ? rawMode
+            : '2v2';
         const spawnFormation = (q.get('spawnFormation') === 'pair' || q.get('formation') === 'pair')
             ? 'pair'
             : ((hasBatchHint && mode === '2v2') ? 'cross' : 'pair');
@@ -249,9 +252,10 @@
         cfg.spawnFacing = (o.spawnFacing === 'face' || o.spawnFacing === 'outbound' || o.spawnFacing === 'tangent' || o.spawnFacing === 'chase')
             ? o.spawnFacing
             : (cfg.spawnFormation === 'cross' ? 'tangent' : 'face');
-        const seatIds = mode === '2v2'
-            ? ['red-1', 'red-2', 'blue-1', 'blue-2']
-            : ['red-1', 'blue-1'];
+        const perSide = mode === '4v4' ? 4 : (mode === '3v3' ? 3 : (mode === '2v2' ? 2 : 1));
+        const seatIds = [];
+        for (let i = 1; i <= perSide; i++) seatIds.push(`red-${i}`);
+        for (let i = 1; i <= perSide; i++) seatIds.push(`blue-${i}`);
         const loadout = o.loadout || 'standard';
         const pylons = pylonsForLoadout(loadout);
         seatIds.forEach((seatId) => {

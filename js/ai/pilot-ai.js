@@ -8867,6 +8867,16 @@ window.AirArenaAI = {
         if (!self || !self.aiEnabled) return null;
         const faction = GameContext.getFaction(teamId);
         if (!faction) return null;
+        // In 4v4 (two 2-ship elements), Element 2 wing (red4/blue4) pairs with its own Element 2 lead (red3/blue3)
+        // when alive, preserving two distinct 2-ship elements even in PvE/PvP.
+        const cfg = GameContext.getMatchConfig ? GameContext.getMatchConfig() : null;
+        if (cfg && cfg.mode === '4v4' && (teamId === 'red4' || teamId === 'blue4')) {
+            const el2Lead = faction === 'blue' ? 'blue3' : 'red3';
+            const el2 = GameContext.getTeam(el2Lead);
+            if (el2 && el2.matchActive !== false && !el2.isDestroyed && !(typeof el2.hp === 'number' && el2.hp <= 0)) {
+                return el2Lead;
+            }
+        }
         const humans = GameContext.getLivingTeamIds().filter((id) => {
             if (id === teamId) return false;
             if (GameContext.getFaction(id) !== faction) return false;
@@ -8885,7 +8895,7 @@ window.AirArenaAI = {
         const faction = GameContext.getFaction(teamId);
         if (!faction) return false;
         const ids = (GameContext.getActiveMatchIds && GameContext.getActiveMatchIds())
-            || ['red', 'red2', 'blue', 'blue2'];
+            || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
         return ids.some((id) => {
             if (GameContext.getFaction(id) !== faction) return false;
             const t = GameContext.getTeam(id);
@@ -9088,17 +9098,28 @@ window.AirArenaAI = {
         let right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
         if (right.lengthSq() < 0.0001) right = new THREE.Vector3(1, 0, 0);
         else right.normalize();
-        const sideSign = String(teamId).endsWith('2') ? 1 : -1;
+        const tid = String(teamId || '');
+        const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig)
+            ? GameContext.getMatchConfig() : null;
+        const is4v4 = !!(cfg && cfg.mode === '4v4');
+        const isEl2Lead = tid.endsWith('3');
+        const isRightWing = tid.endsWith('2') || tid.endsWith('4');
+        const sideSign = isRightWing ? 1 : -1;
         if (mode === 'cover') {
+            const lat = (is4v4 && isEl2Lead) ? 20 : 7;
+            const aft = (is4v4 && isEl2Lead) ? -18 : -24;
             return leadPos.clone()
-                .add(right.multiplyScalar(sideSign * 7))
-                .add(fwd.multiplyScalar(-24))
+                .add(right.multiplyScalar(sideSign * lat))
+                .add(fwd.multiplyScalar(aft))
                 .add(new THREE.Vector3(0, 2.5, 0));
         }
-        // follow: tighter combat wing on lead's planned end pose
+        // follow: tighter combat wing on lead's planned end pose;
+        // in 4v4 Element 2 lead holds wider combat spread (-22m lateral) so both 2-ship elements stay distinct.
+        const lat = (is4v4 && isEl2Lead) ? 22 : (isEl2Lead ? 10 : 9);
+        const aft = (is4v4 && isEl2Lead) ? -10 : -12;
         return leadPos.clone()
-            .add(right.multiplyScalar(sideSign * 9))
-            .add(fwd.multiplyScalar(-12))
+            .add(right.multiplyScalar(sideSign * lat))
+            .add(fwd.multiplyScalar(aft))
             .add(new THREE.Vector3(0, 1.0, 0));
     },
 
@@ -13773,7 +13794,7 @@ window.AirArenaAI = {
                 || (String(teamId).startsWith('blue') ? 'blue' : 'red');
             const livingIds = (GameContext.getLivingTeamIds && GameContext.getLivingTeamIds())
                 || (GameContext.getRosterIds && GameContext.getRosterIds())
-                || ['red', 'red2', 'blue', 'blue2'];
+                || ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
             const otherTrajs = [];
             for (let k = 0; k < livingIds.length; k++) {
                 const oid = livingIds[k];

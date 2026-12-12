@@ -62,6 +62,8 @@
                         <div class="match-mode-row" role="group" data-i18n-aria="catalog.modeAria" aria-label="對戰模式">
                             <button type="button" class="match-mode-btn is-active" data-mode="1v1">1 vs 1</button>
                             <button type="button" class="match-mode-btn" data-mode="2v2">2 vs 2</button>
+                            <button type="button" class="match-mode-btn" data-mode="3v3">3 vs 3</button>
+                            <button type="button" class="match-mode-btn" data-mode="4v4">4 vs 4</button>
                         </div>
                         <div class="match-setup-section" data-catalog-modes="coop" id="catalog-coop-layout-section">
                             <div class="match-setup-label" data-i18n="catalog.coopLayoutLabel">協作陣型</div>
@@ -197,17 +199,8 @@
                     </div>
                 </div>
             </div>
-            <div id="replay-team-roster" class="replay-team-roster" aria-label="team seats">
-                <div class="team-seat-col" data-team-id="red2" hidden>
-                    <button id="btn-sel-red2" class="team-sel-btn" type="button">RED-2</button>
-                    <div class="team-seat-vitals" data-team-vitals="red2">
-                        <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-red2"></span></div>
-                        <div class="seat-bar seat-bar-ap" title="AP"><span class="seat-bar-fill" id="seat-ap-red2"></span></div>
-                        <div class="seat-pylons" id="seat-pylons-red2" title="掛架"></div>
-                    </div>
-                    <button id="btn-engage-red2" class="cockpit-rect-btn" type="button">規劃中</button>
-                </div>
-                <div class="team-seat-col" data-team-id="red">
+            <div id="replay-team-roster" class="replay-team-roster" data-visible-count="1" aria-label="friendly team seats">
+                <div class="team-seat-col" data-team-id="red" data-faction="red" data-element="1">
                     <button id="btn-sel-red" class="team-sel-btn" type="button">RED-1</button>
                     <div class="team-seat-vitals" data-team-vitals="red">
                         <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-red"></span></div>
@@ -216,7 +209,34 @@
                     </div>
                     <button id="btn-engage-red" class="cockpit-rect-btn" type="button">規劃中</button>
                 </div>
-                <div class="team-seat-col" data-team-id="blue">
+                <div class="team-seat-col" data-team-id="red2" data-faction="red" data-element="1" hidden>
+                    <button id="btn-sel-red2" class="team-sel-btn" type="button">RED-2</button>
+                    <div class="team-seat-vitals" data-team-vitals="red2">
+                        <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-red2"></span></div>
+                        <div class="seat-bar seat-bar-ap" title="AP"><span class="seat-bar-fill" id="seat-ap-red2"></span></div>
+                        <div class="seat-pylons" id="seat-pylons-red2" title="掛架"></div>
+                    </div>
+                    <button id="btn-engage-red2" class="cockpit-rect-btn" type="button">規劃中</button>
+                </div>
+                <div class="team-seat-col" data-team-id="red3" data-faction="red" data-element="2" hidden>
+                    <button id="btn-sel-red3" class="team-sel-btn" type="button">RED-3</button>
+                    <div class="team-seat-vitals" data-team-vitals="red3">
+                        <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-red3"></span></div>
+                        <div class="seat-bar seat-bar-ap" title="AP"><span class="seat-bar-fill" id="seat-ap-red3"></span></div>
+                        <div class="seat-pylons" id="seat-pylons-red3" title="掛架"></div>
+                    </div>
+                    <button id="btn-engage-red3" class="cockpit-rect-btn" type="button">規劃中</button>
+                </div>
+                <div class="team-seat-col" data-team-id="red4" data-faction="red" data-element="2" hidden>
+                    <button id="btn-sel-red4" class="team-sel-btn" type="button">RED-4</button>
+                    <div class="team-seat-vitals" data-team-vitals="red4">
+                        <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-red4"></span></div>
+                        <div class="seat-bar seat-bar-ap" title="AP"><span class="seat-bar-fill" id="seat-ap-red4"></span></div>
+                        <div class="seat-pylons" id="seat-pylons-red4" title="掛架"></div>
+                    </div>
+                    <button id="btn-engage-red4" class="cockpit-rect-btn" type="button">規劃中</button>
+                </div>
+                <div class="team-seat-col" data-team-id="blue" data-faction="blue" data-element="1" hidden>
                     <button id="btn-sel-blue" class="team-sel-btn" type="button">BLUE-1</button>
                     <div class="team-seat-vitals" data-team-vitals="blue">
                         <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-blue"></span></div>
@@ -225,7 +245,7 @@
                     </div>
                     <button id="btn-engage-blue" class="cockpit-rect-btn" type="button">規劃中</button>
                 </div>
-                <div class="team-seat-col" data-team-id="blue2" hidden>
+                <div class="team-seat-col" data-team-id="blue2" data-faction="blue" data-element="1" hidden>
                     <button id="btn-sel-blue2" class="team-sel-btn" type="button">BLUE-2</button>
                     <div class="team-seat-vitals" data-team-vitals="blue2">
                         <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-blue2"></span></div>
@@ -233,6 +253,24 @@
                         <div class="seat-pylons" id="seat-pylons-blue2" title="掛架"></div>
                     </div>
                     <button id="btn-engage-blue2" class="cockpit-rect-btn" type="button">規劃中</button>
+                </div>
+                <div class="team-seat-col" data-team-id="blue3" data-faction="blue" data-element="2" hidden>
+                    <button id="btn-sel-blue3" class="team-sel-btn" type="button">BLUE-3</button>
+                    <div class="team-seat-vitals" data-team-vitals="blue3">
+                        <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-blue3"></span></div>
+                        <div class="seat-bar seat-bar-ap" title="AP"><span class="seat-bar-fill" id="seat-ap-blue3"></span></div>
+                        <div class="seat-pylons" id="seat-pylons-blue3" title="掛架"></div>
+                    </div>
+                    <button id="btn-engage-blue3" class="cockpit-rect-btn" type="button">規劃中</button>
+                </div>
+                <div class="team-seat-col" data-team-id="blue4" data-faction="blue" data-element="2" hidden>
+                    <button id="btn-sel-blue4" class="team-sel-btn" type="button">BLUE-4</button>
+                    <div class="team-seat-vitals" data-team-vitals="blue4">
+                        <div class="seat-bar seat-bar-hp" title="HP"><span class="seat-bar-fill" id="seat-hp-blue4"></span></div>
+                        <div class="seat-bar seat-bar-ap" title="AP"><span class="seat-bar-fill" id="seat-ap-blue4"></span></div>
+                        <div class="seat-pylons" id="seat-pylons-blue4" title="掛架"></div>
+                    </div>
+                    <button id="btn-engage-blue4" class="cockpit-rect-btn" type="button">規劃中</button>
                 </div>
             </div>
         </div>

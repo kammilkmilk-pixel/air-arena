@@ -13,7 +13,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this), function () {
     'use strict';
 
-    const KNOWN_SEATS = ['red', 'red2', 'blue', 'blue2'];
+    const KNOWN_SEATS = ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
     const CAMERA_MODES = [
         'chase_cinematic',
         'over_shoulder',
@@ -88,7 +88,10 @@
 
     function seatLabel(id) {
         if (!id) return '全場';
-        const map = { red: 'RED-1', red2: 'RED-2', blue: 'BLUE-1', blue2: 'BLUE-2' };
+        const map = {
+            red: 'RED-1', red2: 'RED-2', red3: 'RED-3', red4: 'RED-4',
+            blue: 'BLUE-1', blue2: 'BLUE-2', blue3: 'BLUE-3', blue4: 'BLUE-4'
+        };
         return map[id] || String(id).toUpperCase();
     }
 

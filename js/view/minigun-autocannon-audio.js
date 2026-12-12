@@ -121,7 +121,7 @@ window.AirArenaMinigunAudio = (function () {
         const stepsPerTurn = (typeof CONFIG !== 'undefined' && CONFIG.rules && CONFIG.rules.stepsPerTurn)
             ? Number(CONFIG.rules.stepsPerTurn) : 100;
         const trackIdx = Math.min(stepsPerTurn, Math.floor(ap * stepsPerTurn));
-        const ids = Array.isArray(activeIds) ? activeIds : ['red', 'red2', 'blue', 'blue2'];
+        const ids = Array.isArray(activeIds) ? activeIds : ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
         const curLog = battleLogRef[turnIdx];
         if (!curLog) return false;
 

@@ -14,24 +14,36 @@
         { id: 'fox', callsign: 'FOX', portrait: null, voiceSetId: 'fox', color: '#d4a0ff' },
         { id: 'ember', callsign: 'EMBER', portrait: null, voiceSetId: 'ember', color: '#ff7a6e' },
         { id: 'kite', callsign: 'KITE', portrait: null, voiceSetId: 'kite', color: '#8fd4a8' },
-        { id: 'nori', callsign: 'NORI', portrait: null, voiceSetId: 'nori', color: '#c5d0dc' }
+        { id: 'nori', callsign: 'NORI', portrait: null, voiceSetId: 'nori', color: '#c5d0dc' },
+        { id: 'viper', callsign: 'VIPER', portrait: null, voiceSetId: 'hawk', color: '#ff9f68' },
+        { id: 'nova', callsign: 'NOVA', portrait: null, voiceSetId: 'ember', color: '#f7c873' },
+        { id: 'echo', callsign: 'ECHO', portrait: null, voiceSetId: 'fox', color: '#74d6ff' },
+        { id: 'apex', callsign: 'APEX', portrait: null, voiceSetId: 'kite', color: '#9ee6a8' }
     ];
 
     const PLAYER_PILOT_ID = 'nori';
-    const AI_PILOT_IDS = ['rei', 'hawk', 'fox', 'kite'];
+    const AI_PILOT_IDS = ['rei', 'hawk', 'fox', 'kite', 'viper', 'nova', 'echo', 'apex', 'ember'];
 
     const SEAT_DEFAULT = {
         'red-1': 'rei',
         'red-2': 'hawk',
+        'red-3': 'viper',
+        'red-4': 'nova',
         'blue-1': 'fox',
-        'blue-2': 'ember'
+        'blue-2': 'ember',
+        'blue-3': 'echo',
+        'blue-4': 'apex'
     };
 
     const CATALOG_SEAT_DEFAULT = {
         'red-1': 'rei',
         'red-2': 'hawk',
+        'red-3': 'viper',
+        'red-4': 'nova',
         'blue-1': 'fox',
-        'blue-2': 'kite'
+        'blue-2': 'kite',
+        'blue-3': 'echo',
+        'blue-4': 'apex'
     };
 
     let extra = [];

@@ -680,7 +680,8 @@
 
     function getExhaustMod(id, throttle, nowMs) {
         const sf = seatStallState[id] || 0;
-        const seed = (id === 'red2' ? 2.1 : id === 'blue' ? 4.3 : id === 'blue2' ? 6.7 : 0.8);
+        const seedMap = { red: 0.8, red2: 2.1, red3: 3.2, red4: 5.4, blue: 4.3, blue2: 6.7, blue3: 7.9, blue4: 9.1 };
+        const seed = seedMap[id] != null ? seedMap[id] : 0.8;
         return computeExhaustMod(sf, throttle, nowMs, seed);
     }
 
@@ -691,7 +692,7 @@
     function warmup(teamIds) {
         buildTextures();
         if (!sharedReady) return null;
-        const ids = Array.isArray(teamIds) ? teamIds : ['red', 'red2', 'blue', 'blue2'];
+        const ids = Array.isArray(teamIds) ? teamIds : ['red', 'red2', 'red3', 'red4', 'blue', 'blue2', 'blue3', 'blue4'];
         const meshes = [];
         for (let i = 0; i < ids.length; i++) {
             const p = ensureTeamPool(ids[i]);
