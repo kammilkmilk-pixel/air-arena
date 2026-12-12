@@ -1162,6 +1162,73 @@ function placeLcosPipperScreen(lcosPipper, px, py, ringDragging, lerpRate) {
     lcosPipper.style.top = `${window.lcosLastPos.y}px`;
 }
 
+function _pointToSegDist3D(px, py, pz, ax, ay, az, bx, by, bz) {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const abz = bz - az;
+    const lenSq = abx * abx + aby * aby + abz * abz;
+    if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay, pz - az);
+    let u = ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / lenSq;
+    if (u < 0) u = 0;
+    else if (u > 1) u = 1;
+    return Math.hypot(px - (ax + abx * u), py - (ay + aby * u), pz - (az + abz * u));
+}
+
+/**
+ * Computes enemy HUD box & telemetry opacity [0.12 .. 1.0] under active chaff clouds.
+ * Closer enemy aircraft (or radar LOS) to a chaff cloud → more transparent target box & numbers.
+ */
+function computeChaffHudOpacity(shooterPos, enemyPos, chaffList, chaffCfg) {
+    if (!enemyPos || !Array.isArray(chaffList) || !chaffList.length) return 1;
+    const cfg = chaffCfg || ((typeof CONFIG !== 'undefined' && CONFIG && CONFIG.weapons && CONFIG.weapons.chaff) || {});
+    const cloudR0 = Number(cfg.cloudRadius) || 10;
+    const cloudRMax = Number(cfg.cloudRadiusMax) || 32;
+    const lifeSteps = Math.max(50, Number(cfg.lifeSteps) || 500);
+    const minOpacity = Number.isFinite(Number(cfg.hudMinOpacity)) ? Math.max(0.05, Math.min(0.6, Number(cfg.hudMinOpacity))) : 0.12;
+
+    const ex = Number(enemyPos.x) || 0;
+    const ey = Number(enemyPos.y) || 0;
+    const ez = Number(enemyPos.z) || 0;
+    const hasShooter = !!(shooterPos && Number.isFinite(Number(shooterPos.x)));
+    const sx = hasShooter ? Number(shooterPos.x) : ex;
+    const sy = hasShooter ? Number(shooterPos.y) : ey;
+    const sz = hasShooter ? Number(shooterPos.z) : ez;
+
+    let maxAtten = 0;
+    for (let i = 0; i < chaffList.length; i++) {
+        const c = chaffList[i];
+        if (!c || !c.pos) continue;
+        const age = Number(c.ageSteps != null ? c.ageSteps : (c.age || 0)) || 0;
+        const ageFrac = Math.max(0, Math.min(1, age / lifeSteps));
+        if (ageFrac >= 1) continue;
+        const density = ageFrac < 0.72 ? 1 : Math.max(0, Math.min(1, (1 - ageFrac) / 0.28));
+        const rPhys = Number.isFinite(Number(c.radius))
+            ? Number(c.radius)
+            : (cloudR0 + (cloudRMax - cloudR0) * Math.min(1, age / 150));
+        const rOuter = Math.max(26, rPhys * 2.2 + 14);
+
+        const cx = Number(c.pos.x) || 0;
+        const cy = Number(c.pos.y) || 0;
+        const cz = Number(c.pos.z) || 0;
+
+        const distToEnemy = Math.hypot(cx - ex, cy - ey, cz - ez);
+        const distToLos = hasShooter
+            ? _pointToSegDist3D(cx, cy, cz, sx, sy, sz, ex, ey, ez)
+            : distToEnemy;
+        const effDist = Math.min(distToEnemy, distToLos * 1.15);
+        if (effDist >= rOuter) continue;
+
+        const t = Math.max(0, Math.min(1, 1 - effDist / rOuter));
+        const smooth = t * t * (3 - 2 * t);
+        const atten = smooth * density;
+        if (atten > maxAtten) maxAtten = atten;
+    }
+
+    const op = 1 - maxAtten * (1 - minOpacity);
+    return Number(Math.max(minOpacity, Math.min(1, op)).toFixed(3));
+}
+window.computeChaffHudOpacity = computeChaffHudOpacity;
+
 window.updateDynamicHUD = function() {
     let currentTeam = GameContext.getActiveTeamId();
     let t = teams[currentTeam];
@@ -1262,6 +1329,19 @@ window.updateDynamicHUD = function() {
         
         dynamicHud.style.left = `${x}px`;
         dynamicHud.style.top = `${y}px`;
+        const activeChaffList = (Array.isArray(window._activeChaffClouds) && window._activeChaffClouds.length)
+            ? window._activeChaffClouds
+            : ((GameContext.state && Array.isArray(GameContext.state.globalChaff) && GameContext.state.globalChaff.length)
+                ? GameContext.state.globalChaff
+                : (typeof globalChaff !== 'undefined' && Array.isArray(globalChaff) ? globalChaff : []));
+        const chaffHudOpacity = computeChaffHudOpacity(
+            t.wrapper.position,
+            enemyCurrentPos,
+            activeChaffList,
+            (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.weapons) ? CONFIG.weapons.chaff : null
+        );
+        dynamicHud.style.opacity = String(chaffHudOpacity);
+        dynamicHud.dataset.chaffOpacity = String(chaffHudOpacity);
 
         if (isObscured) {
             hudShape.style.borderColor = '#ff9800'; 

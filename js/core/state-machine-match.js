@@ -344,7 +344,7 @@ window.StateMachineMatchApi = {
                 else t.aiPolicyMode = 'hybrid';
                 const modelId = (typeof AirArenaAIRegistry !== 'undefined' && AirArenaAIRegistry.isKnownModel && AirArenaAIRegistry.isKnownModel(seat.aiModel))
                     ? seat.aiModel
-                    : ((typeof AirArenaAIRegistry !== 'undefined' && AirArenaAIRegistry.DEFAULT_MODEL) || 'test_01');
+                    : ((typeof AirArenaAIRegistry !== 'undefined' && AirArenaAIRegistry.DEFAULT_MODEL) || 'Asuke_01');
                 t.aiModel = modelId;
                 this.setAIEnabled(teamId, true);
                 if (seat.loadout === 'fox2-priority' || seat.loadout === 'fox1-priority') {

@@ -1094,6 +1094,7 @@ function applyChaffCloudVisual(entry, cloud, nowMs) {
 }
 
 function updateChaffVisuals(list, nowMs) {
+    window._activeChaffClouds = Array.isArray(list) ? list : [];
     visualChaffPool.forEach((e) => { if (e && e.group) e.group.visible = false; });
     if (!list || !list.length) return;
     const t = nowMs != null ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());

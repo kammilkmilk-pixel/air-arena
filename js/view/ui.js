@@ -253,13 +253,13 @@ let uiMatchSetupState = {
     lastCoopChallengeId: 'coop-2v2',
     seats: {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
-        'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
-        'red-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
-        'red-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
-        'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
-        'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
-        'blue-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
-        'blue-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
+        'red-2': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
+        'red-3': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
+        'red-4': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
+        'blue-1': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
+        'blue-2': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
+        'blue-3': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
+        'blue-4': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
     }
 };
 let uiMatchSetupBound = false;
@@ -348,7 +348,7 @@ function uiMirrorCoopDuoAiLoadout(seats) {
         seats[dstId].loadout = src.loadout;
         seats[dstId].pylons = (src.pylons || []).slice();
         seats[dstId].control = 'ai';
-        seats[dstId].aiModel = 'test_01';
+        seats[dstId].aiModel = 'Asuke_01';
     });
 }
 
@@ -364,7 +364,7 @@ function uiMirrorPveEnemyLoadout(seats, mode, playerFaction) {
         seats[dstId].loadout = src.loadout;
         seats[dstId].pylons = (src.pylons || []).slice();
         seats[dstId].control = 'ai';
-        seats[dstId].aiModel = 'test_01';
+        seats[dstId].aiModel = 'Asuke_01';
     }
 }
 
@@ -384,7 +384,7 @@ function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, lab
             if (def.faction === fac) {
                 const isLead = def.id.endsWith('-1');
                 seat.control = isLead ? 'human' : 'ai';
-                seat.aiModel = isLead ? null : 'test_01';
+                seat.aiModel = isLead ? null : 'Asuke_01';
             }
         }
         if (pm === 'coop') {
@@ -742,13 +742,13 @@ function uiReadMatchSetupFromDom() {
     const playerFaction = (facBtn && facBtn.getAttribute('data-faction') === 'blue') ? 'blue' : 'red';
     const seats = {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
-        'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
-        'red-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
-        'red-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
-        'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
-        'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
-        'blue-3': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
-        'blue-4': { control: 'ai', aiModel: 'test_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
+        'red-2': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
+        'red-3': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
+        'red-4': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
+        'blue-1': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
+        'blue-2': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
+        'blue-3': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
+        'blue-4': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
     };
     const labCatalog = playMode === 'lab' || (typeof AirArenaChallenges !== 'undefined'
         && AirArenaChallenges.isLab && AirArenaChallenges.isLab(challengeId));
@@ -873,7 +873,7 @@ function uiRenderMatchSeatList() {
     list.innerHTML = defs.map((def) => {
         const seat = uiMatchSetupState.seats[def.id] || {
             control: 'ai',
-            aiModel: 'test_01',
+            aiModel: 'Asuke_01',
             loadout: 'standard',
             pylons: ['fox1', 'fox2', 'fox2', 'fox1'],
             pilotId: 'random'
@@ -885,13 +885,14 @@ function uiRenderMatchSeatList() {
         const note = def.live ? '' : ` title="${uiT('seat.inactive')}"`;
         const controlValue = (window.AirArenaAIRegistry && window.AirArenaAIRegistry.controlSelectValue)
             ? window.AirArenaAIRegistry.controlSelectValue(seat)
-            : (seat.control === 'ai' ? (seat.aiModel || 'test_01') : 'human');
+            : (seat.control === 'ai' ? (seat.aiModel || 'Asuke_01') : 'human');
         const humanLabel = uiT('seat.human');
         const controlSelect = showControlSelect
             ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
                     <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
                     <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
-                    <option value="test_01"${controlValue === 'test_01' ? ' selected' : ''}>test_01</option>
+                    <option value="Rei_04"${controlValue === 'Rei_04' ? ' selected' : ''}>Rei_04</option>
+                    <option value="Asuke_01"${controlValue === 'Asuke_01' ? ' selected' : ''}>Asuke_01</option>
                 </select>`
             : '';
         const pilotSelect = '';
@@ -2265,7 +2266,7 @@ function uiTeamLabel(teamId) {
         : '';
     let role = '玩家';
     if (t && t.aiEnabled) {
-        role = t.aiModel === 'Rei_03' ? 'Rei_03' : 'AI';
+        role = (t.aiModel === 'Rei_03' || t.aiModel === 'Rei_04') ? t.aiModel : 'AI';
     }
     const cs = (t && t.callsign)
         || (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.callsignForTeam
