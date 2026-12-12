@@ -10,8 +10,8 @@
   },
   "envelope": {
     "diameter": 1000,
-    "softMargin": 300,
-    "warnMargin": 260,
+    "softMargin": 150,
+    "warnMargin": 100,
     "centerX": 10,
     "centerZ": 0,
     "altitude": {
