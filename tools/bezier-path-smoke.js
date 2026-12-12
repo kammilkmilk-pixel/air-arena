@@ -193,7 +193,7 @@ function finiteDiff(t, pts, quats) {
 
     const aiSrc = fs.readFileSync(path.join(ROOT, 'js/ai/pilot-ai.js'), 'utf8');
     assert.ok(/getPosAt\(ratio, pts, quats\)/.test(aiSrc), 'gun intercept flies the Bézier path');
-    assert.ok(/framesToImpact \/ 17\.4/.test(aiSrc), 'gun LCOS retuned for Bézier lag');
+    assert.ok(/getPosAt\(frac,\s*liveEnemy\.pathPoints,\s*liveEnemy\.pathQuats\)/.test(aiSrc), 'gun LCOS aligns with Bézier ballistics');
     assert.ok(/Bézier fillet sits inside the polyline chord/.test(aiSrc), 'safety filter probes Bézier midpoint');
     assert.ok(/predictLeadTurns: 1\.14/.test(aiSrc),
         'FOX-2 predict lead retuned for Bézier');

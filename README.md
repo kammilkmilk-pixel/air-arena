@@ -13,8 +13,8 @@
 - **連線 B／C／BaaS：** `npm start` = 同埠靜態 + LAN WebSocket。目錄可選 **雲端 BaaS（Supabase）**：匿名 Auth + Realtime Broadcast／Presence 私人房與排隊；「雲端設定」存 URL／anon key。協定仍為 `airarena-wego-v1` 房主權威。可選 SQL：`tools/supabase/schema.sql`。
 - **結算卡頓：** `window.AirArenaHitchLast`（decide／paths／resolve ms）；火花改 seed 不寫速度陣列。
 - **音訊：** 三軌 mixer（music／sfx／voice）。BGM 尚未掛檔。
-- **AI：** **階段 A（單機空戰）狀態凍結（2026-11-19，基準 `-pulloverclean`：building 0、combat 6）**；`CONFIG.weapons.rocket` 僅佔位，**不進 decide**。總序：**單機空戰完成 → 對地武器 → 編隊 AI**（下一步開階段 B 對地武器）。見 [`docs/Path-Cooperation-Roadmap.md`](./docs/Path-Cooperation-Roadmap.md)。
-- **對地：** 地圖地面目標 schema 仍未開；編隊契約 `strike_cover` 預留到對地開火之後。
+- **AI：** **階段 A（單機空戰）狀態凍結（2026-11-19）**；**階段 B（對地武器＋對地烘焙走廊）已關帳（2026-12-12）**。總序：**單機空戰完成 → 對地武器 → 編隊 AI**（下一步開階段 C 編隊 AI，首刀 `split` 分側）。見 [`docs/Path-Cooperation-Roadmap.md`](./docs/Path-Cooperation-Roadmap.md)。
+- **對地與地圖編輯器：** `groundTargets`（陣營過濾）、`findBakeCorridorToPoint` 對地烘焙走廊、CCIP 炸彈／火箭巢與 Map Editor v2（地形雕塑／樹林／貝茲曲線道路橋梁）皆已上線並通過 `nyc_theater` 實戰驗收；編隊契約 `strike_cover` 隨階段 C 實作。
 
 ### 已完成（v2.2 基礎）
 

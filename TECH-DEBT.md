@@ -46,14 +46,14 @@
 | Midair yield beside-tall (T9) | **Landed 2026-08-05** | `canYieldToMidairBreak` → `isTrueUnderRoof`（非裸 roof&lt;0） |
 | Undercroft stick P1 | **Landed 2026-08-05** | `P1 undercroftBoost` — dirt gate + lateral/skim（dump 待再驗） |
 | Arena envelope ≠ AI core | **Done** | `arena-envelope.js` + map `envelope` |
-| Map catalog / editor | **Landed (WIP)** | AI hazard tags deferred (M22) |
+| Map catalog / editor | **v2 Landed (2026-12-12)** | 動態 50 棟 GLB 建築庫＋高度場地形雕塑＋程式化樹林＋貝茲曲線道路橋梁＋GLB/地形 AI Map 烘焙；`nyc_theater` v2 驗收過關；AI hazard tags deferred (M22) |
 | Combat UX / CM (M23, M24) | **M23 已關** · **M24 已關** 2026-10-10 | 擋線 50%／一回合；不重開 |
 | Radio cues / ACMI 電台 | **Landed thin** | 凍結 6 事件；字幕＋2D 半身＋TTS 測試；錄音包後補 |
 | 起始頁目錄 | **Landed** | 玩家目錄＋「測試」；LAN／雲端連線模式；Host／Join／快速配對 |
 | 結算卡頓 | **Partial** | hitch marks（decide／paths／resolve）；火花改 seed 不進 log |
 | 序列化 B / 房主權威 | **Landed** | turn-log + transports（WS／BC／Supabase BaaS）；LAN `npm start`；雲端可選 |
 | 音訊 mixer | **Landed stub** | master／music／sfx／voice；BGM 尚未掛檔 |
-| 炸彈 / 火箭巢（A2G stores） | **Human SMS + AI soft overlay + Phase B GT** | CCIP 炸彈＋火箭巢（VT／Impact）；AI stores 覆蓋層；地圖 `groundTargets` schema＋`strike` 對地指令＋指定目標循環已上線；爆震可摧毀地面目標。編隊 `strike_cover` 仍待階段 C |
+| 炸彈 / 火箭巢（A2G stores） | **階段 B 關帳 (2026-12-12)** | CCIP 炸彈＋火箭巢（VT／Impact）；`groundTargets` 陣營過濾＋`findBakeCorridorToPoint` 對地烘焙走廊＋`planStrikeApproach` 四階段進場＋`a2g-corridor-smoke` 過關。下一步進階段 C 編隊 AI（`split` → … → `strike_cover`） |
 | Freeze / tag backup | **You are here** | 2026-08-25 下一波軌道落地 |
 
 ---

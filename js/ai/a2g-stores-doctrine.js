@@ -506,6 +506,204 @@
         return action;
     }
 
+    function clampNum(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    /**
+     * Phase B A2G bake approach planner (pure, zero-Three dependency).
+     * Routes transit through AirArenaAiMap.findBakeCorridorToPoint (low-roof corridor),
+     * aligns via the cleanest low-roof IP spoke, dives safely on final, and egresses cleanly.
+     */
+    function planStrikeApproach(selfPos, selfForward, groundTarget, aiMap, opts = {}) {
+        const sx = Number(selfPos && selfPos.x) || 0;
+        const sy = Number(selfPos && selfPos.y) || 40;
+        const sz = Number(selfPos && selfPos.z) || 0;
+        const gx = Number(groundTarget && groundTarget.x) || 0;
+        const gy = Number(groundTarget && groundTarget.y) || 0;
+        const gz = Number(groundTarget && groundTarget.z) || 0;
+
+        let fx = Number(selfForward && selfForward.x) || 0;
+        let fz = Number(selfForward && selfForward.z) || 1;
+        const flen = Math.hypot(fx, fz);
+        if (flen > 1e-4) {
+            fx /= flen;
+            fz /= flen;
+        } else {
+            fx = 0;
+            fz = 1;
+        }
+
+        const dx = gx - sx;
+        const dz = gz - sz;
+        const horiz = Math.hypot(dx, dz);
+        const toX = horiz > 1e-4 ? dx / horiz : fx;
+        const toZ = horiz > 1e-4 ? dz / horiz : fz;
+        const dotForward = fx * toX + fz * toZ;
+
+        const margin = Number(opts.margin) || 12;
+        const cruiseAltMin = Number(opts.cruiseAltMin) || 38;
+        const cruiseAltMax = Number(opts.cruiseAltMax) || 68;
+        const ipDist = Number(opts.ipDist) || 52;
+        const lookAhead = Number(opts.lookAhead) || 48;
+
+        const mapApi = (typeof AirArenaAiMap !== 'undefined' && AirArenaAiMap)
+            ? AirArenaAiMap
+            : (opts.aiMapApi || null);
+
+        let localRoof = 0;
+        if (aiMap && mapApi && typeof mapApi.queryRoofMaxInRadius === 'function') {
+            localRoof = Number(mapApi.queryRoofMaxInRadius(aiMap, sx, sz, 22)) || 0;
+        }
+
+        let corridor = null;
+        if (aiMap && mapApi && typeof mapApi.findBakeCorridorToPoint === 'function') {
+            corridor = mapApi.findBakeCorridorToPoint(aiMap, sx, sz, gx, gz, Math.max(sy, cruiseAltMin), {
+                ipDist,
+                margin
+            });
+        }
+
+        const ip = (corridor && corridor.ok && corridor.ipPoint)
+            ? corridor.ipPoint
+            : {
+                x: gx - toX * ipDist,
+                z: gz - toZ * ipDist,
+                maxRoof: localRoof,
+                headingX: toX,
+                headingZ: toZ
+            };
+
+        const waypoints = (corridor && corridor.ok && Array.isArray(corridor.waypoints))
+            ? corridor.waypoints
+            : [];
+        const corridorSource = (corridor && corridor.ok) ? corridor.source : 'geom-ip';
+
+        let phase = 'transit';
+        let aimPos = null;
+        let throttle = 4;
+        let diveCue = 0;
+        let maxRoofAhead = localRoof;
+
+        if (horiz < 18 && dotForward < 0.15) {
+            // Already over/past target: pull up and egress cleanly before looping back.
+            phase = 'egress';
+            const safeAlt = clampNum(Math.max(44, localRoof + margin + 6), 42, cruiseAltMax);
+            aimPos = { x: sx + fx * 65, y: safeAlt, z: sz + fz * 65 };
+            throttle = 5;
+            diveCue = 0;
+        } else if ((horiz <= 46 && dotForward >= 0.45) || horiz <= 28) {
+            // Final attack run: smooth shallow dive toward the ground objective.
+            phase = 'attack_run';
+            const gtRoof = (aiMap && mapApi && typeof mapApi.queryRoofMaxInRadius === 'function')
+                ? (Number(mapApi.queryRoofMaxInRadius(aiMap, gx, gz, 12)) || 0)
+                : 0;
+            maxRoofAhead = Math.max(localRoof, gtRoof);
+            const floorAlt = Math.max(gy + 4, gtRoof + 2, 8);
+            // Guard against diving into nearby obstacles if still above a tall roof.
+            const safeFloor = (localRoof > gy + 12 && horiz > 24)
+                ? Math.max(floorAlt, localRoof + 8)
+                : floorAlt;
+            aimPos = { x: gx, y: safeFloor, z: gz };
+            throttle = 3;
+            diveCue = (sy > safeFloor + 8 && horiz > 14) ? -0.22 : 0;
+        } else if (horiz <= 82) {
+            // Align onto the clearest low-roof IP spoke.
+            phase = 'ip_align';
+            maxRoofAhead = Math.max(localRoof, Number(ip.maxRoof) || 0);
+            const ipAlt = clampNum(Math.max(36, maxRoofAhead + margin), 36, 58);
+            aimPos = { x: ip.x, y: ipAlt, z: ip.z };
+            throttle = 4;
+            diveCue = (horiz < 56 && sy > ipAlt + 6) ? -0.10 : 0;
+        } else {
+            // Long transit: follow baked low-roof A* corridor to look-ahead waypoint.
+            phase = 'transit';
+            let chosen = { x: ip.x, z: ip.z, roofMax: Number(ip.maxRoof) || 0 };
+            let aheadRoof = localRoof;
+            if (waypoints.length) {
+                chosen = waypoints[waypoints.length - 1];
+                for (let i = 0; i < waypoints.length; i++) {
+                    const wp = waypoints[i];
+                    const d = Math.hypot(wp.x - sx, wp.z - sz);
+                    if (d <= lookAhead + 18 && wp.roofMax > aheadRoof) aheadRoof = wp.roofMax;
+                    if (d >= lookAhead) {
+                        chosen = wp;
+                        break;
+                    }
+                }
+            }
+            maxRoofAhead = Math.max(aheadRoof, Number(chosen.roofMax) || 0);
+            const transitAlt = clampNum(Math.max(cruiseAltMin, maxRoofAhead + margin), cruiseAltMin, cruiseAltMax);
+            aimPos = { x: chosen.x, y: transitAlt, z: chosen.z };
+            throttle = 5;
+            diveCue = 0;
+        }
+
+        const safeAlt = clampNum(Math.max(36, maxRoofAhead + margin), 36, cruiseAltMax);
+        const needle = `a2gCorridor: phase=${phase} src=${corridorSource} horiz=${horiz.toFixed(1)} safeAlt=${safeAlt.toFixed(0)} maxRoof=${maxRoofAhead.toFixed(0)} wp=${waypoints.length}`;
+
+        return {
+            phase,
+            aimPos,
+            throttle,
+            diveCue,
+            ipPoint: ip,
+            corridorSource,
+            maxRoofAhead: Number(maxRoofAhead.toFixed(1)),
+            safeAlt: Number(safeAlt.toFixed(1)),
+            targetAlt: Number(aimPos.y.toFixed(1)),
+            waypointsCount: waypoints.length,
+            horiz: Number(horiz.toFixed(1)),
+            dotForward: Number(dotForward.toFixed(2)),
+            needle
+        };
+    }
+
+    /**
+     * Solo A2G auto-strike predicate: true when a seat carries an explicit A2G bomb
+     * OR carries rockets with zero FOX A2A missiles remaining, enemy/neutral ground targets exist,
+     * and no air foe is within close dogfight threat range.
+     */
+    function shouldAutoStrikeGround(team, battleState, opts = {}) {
+        if (!team || team.isDestroyed) return false;
+        const hasBomb = teamBombReady(team);
+        const hasRocketOnly = teamRocketAmmo(team) > 0 && !teamHasFoxMissile(team);
+        if (!hasBomb && !hasRocketOnly) return false;
+
+        const gtApi = (typeof AirArenaGroundTargets !== 'undefined' && AirArenaGroundTargets)
+            ? AirArenaGroundTargets
+            : (opts.groundTargetsApi || null);
+        if (!gtApi || typeof gtApi.resolveStrikeTarget !== 'function') return false;
+        const selfPos = (team.wrapper && team.wrapper.position)
+            || (battleState && battleState.teams && battleState.teams[team.id] && battleState.teams[team.id].position)
+            || null;
+        if (!selfPos) return false;
+        const gt = gtApi.resolveStrikeTarget(team.id, null, selfPos);
+        if (!gt || gt.destroyed) return false;
+
+        // Yield to air defense if an enemy fighter is dangerously close (<= 75m).
+        const threatDist = Number(opts.airThreatDist) || 75;
+        const ownFaction = (gtApi.teamFaction && gtApi.teamFaction(team.id))
+            || (String(team.id || '').startsWith('red') ? 'red' : 'blue');
+        const teamsMap = battleState && battleState.teams;
+        if (teamsMap) {
+            const ids = Object.keys(teamsMap);
+            for (let i = 0; i < ids.length; i++) {
+                const other = teamsMap[ids[i]];
+                if (!other || other.isDestroyed || !other.position) continue;
+                const ofac = other.faction || (ids[i].startsWith('red') ? 'red' : 'blue');
+                if (ofac === ownFaction) continue;
+                const d = Math.hypot(
+                    (Number(other.position.x) || 0) - (Number(selfPos.x) || 0),
+                    (Number(other.position.y) || 0) - (Number(selfPos.y) || 0),
+                    (Number(other.position.z) || 0) - (Number(selfPos.z) || 0)
+                );
+                if (d <= threatDist) return false;
+            }
+        }
+        return true;
+    }
+
     return {
         weaponAiEnabled,
         teamRocketAmmo,
@@ -521,6 +719,8 @@
         pickStoresCommit,
         pickStrikeStoresCommit,
         applyStoresCommit,
+        planStrikeApproach,
+        shouldAutoStrikeGround,
         isSurvivalState,
         missileOutOfEnvelope,
         rocketVtCommitCpaMax,

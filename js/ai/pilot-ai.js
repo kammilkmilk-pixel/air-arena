@@ -8947,27 +8947,58 @@ window.AirArenaAI = {
             return null;
         }
 
-        const gtPos = AirArenaGroundTargets.positionOf(gt);
+        const aiMap = (typeof GameContext !== 'undefined' && GameContext.three)
+            ? GameContext.three.aiMap : null;
         const horiz = Math.hypot(selfPos.x - gt.x, selfPos.z - gt.z);
-        // Initial point: offset back along approach, hold attack alt ~42–55.
-        const toGt = new THREE.Vector3(gt.x - selfPos.x, 0, gt.z - selfPos.z);
-        if (toGt.lengthSq() < 1e-4) toGt.copy(selfForward.clone().setY(0));
-        toGt.normalize();
-        const ipDist = horiz > 55 ? 38 : Math.max(18, horiz * 0.55);
-        const ipAlt = this.clamp(Math.max(Number(selfPos.y) || 40, 38), 36, 58);
-        const aimPos = (horiz > 28)
-            ? new THREE.Vector3(gt.x, ipAlt, gt.z).addScaledVector(toGt, -ipDist)
-            : new THREE.Vector3(gt.x, Math.max(8, (Number(gt.y) || 0) + 4), gt.z);
-        const steer = this.steerTowardWorldPoint(selfPos, selfQuat, aimPos);
-        // Dive cue when close — soft pitch down toward the objective.
-        if (horiz < 55 && horiz > 12) {
-            steer.joyY = this.clamp(steer.joyY - 0.22, -0.55, 0.55);
+        const plan = (typeof AirArenaA2GStoresDoctrine !== 'undefined'
+            && typeof AirArenaA2GStoresDoctrine.planStrikeApproach === 'function')
+            ? AirArenaA2GStoresDoctrine.planStrikeApproach(selfPos, selfForward, gt, aiMap)
+            : null;
+
+        let aimPos;
+        let throttle;
+        let diveCue = 0;
+        if (plan && plan.aimPos) {
+            aimPos = new THREE.Vector3(plan.aimPos.x, plan.aimPos.y, plan.aimPos.z);
+            throttle = plan.throttle;
+            diveCue = Number(plan.diveCue) || 0;
+        } else {
+            const toGt = new THREE.Vector3(gt.x - selfPos.x, 0, gt.z - selfPos.z);
+            if (toGt.lengthSq() < 1e-4) toGt.copy(selfForward.clone().setY(0));
+            toGt.normalize();
+            const ipDist = horiz > 55 ? 38 : Math.max(18, horiz * 0.55);
+            const ipAlt = this.clamp(Math.max(Number(selfPos.y) || 40, 38), 36, 58);
+            aimPos = (horiz > 28)
+                ? new THREE.Vector3(gt.x, ipAlt, gt.z).addScaledVector(toGt, -ipDist)
+                : new THREE.Vector3(gt.x, Math.max(8, (Number(gt.y) || 0) + 4), gt.z);
+            throttle = horiz > 70 ? 5 : (horiz > 35 ? 4 : 3);
+            if (horiz < 55 && horiz > 12) diveCue = -0.22;
         }
+
+        const steer = this.steerTowardWorldPoint(selfPos, selfQuat, aimPos);
+        if (diveCue !== 0) {
+            steer.joyY = this.clamp(steer.joyY + diveCue, -0.55, 0.55);
+        }
+
+        // Survival guard: ensure transit clears tall roofs and never flies into buildings/ground.
+        const phaseLabel = plan ? plan.phase : 'approach';
+        if (plan && selfPos.y < Math.max(12, plan.maxRoofAhead + 4) && phaseLabel !== 'attack_run') {
+            steer.joyY = Math.max(steer.joyY, 0.45);
+        }
+        if (selfPos.y < 12 || (selfPos.y < 22 && selfForward.y < -0.4)) {
+            return null;
+        }
+
+        const phaseTag = phaseLabel === 'attack_run' ? '進入投彈'
+            : (phaseLabel === 'ip_align' ? '對準IP'
+                : (phaseLabel === 'egress' ? '脫離拉起' : '走廊進場'));
+        const treeLines = [`wingman: order=strike gt=${gt.id} horiz=${horiz.toFixed(1)}`];
+        if (plan && plan.needle) treeLines.push(plan.needle);
 
         const action = this.withDebug({
             state: 'wingmanStrike',
-            statusText: `NPC: 對地｜${gt.name || gt.id}`,
-            throttle: horiz > 70 ? 5 : (horiz > 35 ? 4 : 3),
+            statusText: `NPC: 對地(${phaseTag})｜${gt.name || gt.id}`,
+            throttle,
             joyX: steer.joyX,
             joyY: steer.joyY,
             roll: steer.roll,
@@ -8976,16 +9007,23 @@ window.AirArenaAI = {
             queueAction: 'none',
             powerPylons: false,
             ready: true,
-            reason: `Strike approach ${gt.id} horiz=${horiz.toFixed(1)}`
+            reason: `Strike ${phaseLabel} ${gt.id} horiz=${horiz.toFixed(1)}`
         }, {
             wingmanOrder: 'strike',
             leadId: leadId || null,
             groundTargetId: gt.id,
             groundTargetName: gt.name,
+            a2gPhase: phaseLabel,
+            a2gCorridor: plan ? plan.corridorSource : 'geom-ip',
             distance: Number(horiz.toFixed(1))
-        }, [
-            `wingman: order=strike gt=${gt.id} horiz=${horiz.toFixed(1)}`
-        ], 'wingmanStrike');
+        }, treeLines, 'wingmanStrike');
+
+        if (typeof this.evaluateActionSafety === 'function') {
+            const safety = this.evaluateActionSafety(teamId, action);
+            if (safety && (safety.buildingHit || safety.twoTurnBuildingHit || (safety.minAltitude != null && safety.minAltitude < 7))) {
+                return null;
+            }
+        }
 
         // Release when Impact / bomb window is good (simulate planned maneuver instead of stale pathPoints).
         if (typeof AirArenaA2GStoresDoctrine !== 'undefined') {
@@ -18714,8 +18752,12 @@ window.AirArenaAI = {
             if (wingmanAction) return wingmanAction;
         }
 
-        // Phase B: 對地攻擊 — lead or solo AI with strike order.
-        if (liveSelf && liveSelf.aiEnabled && wingmanOrder === 'strike') {
+        // Phase B: 對地攻擊 — explicit strike order OR solo A2G-only loadout (bomb/rocket, no FOX).
+        const autoStrike = !leadId && wingmanOrder !== 'break'
+            && typeof AirArenaA2GStoresDoctrine !== 'undefined'
+            && typeof AirArenaA2GStoresDoctrine.shouldAutoStrikeGround === 'function'
+            && AirArenaA2GStoresDoctrine.shouldAutoStrikeGround(liveSelf, battleState);
+        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || autoStrike)) {
             const strikeAction = this.tryDecideGate('wingmanStrike', () =>
                 this.decideWingmanStrike(teamId, battleState, leadId) || null
             );

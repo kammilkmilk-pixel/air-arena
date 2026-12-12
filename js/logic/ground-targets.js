@@ -208,12 +208,29 @@
         return Math.hypot((ax || 0) - (bx || 0), (az || 0) - (bz || 0));
     }
 
+    function teamFaction(teamId) {
+        if (!teamId) return null;
+        if (typeof GameContext !== 'undefined' && GameContext.getTeam) {
+            const team = GameContext.getTeam(teamId);
+            if (team && team.faction) return String(team.faction).toLowerCase();
+        }
+        const s = String(teamId).toLowerCase();
+        if (s.startsWith('red')) return 'red';
+        if (s.startsWith('blue')) return 'blue';
+        return null;
+    }
+
     function getNearest(worldPos, opts) {
         if (!worldPos) return null;
         const maxR = opts && Number.isFinite(opts.maxRange) ? Number(opts.maxRange) : Infinity;
+        const excludeFaction = opts && opts.excludeFaction ? String(opts.excludeFaction).toLowerCase() : null;
+        const onlyFaction = opts && opts.faction ? String(opts.faction).toLowerCase() : null;
         let best = null;
         let bestD = Infinity;
         list().forEach((t) => {
+            const tf = String(t.faction || 'neutral').toLowerCase();
+            if (excludeFaction && tf === excludeFaction) return;
+            if (onlyFaction && tf !== onlyFaction) return;
             const d = horizDist(worldPos.x, worldPos.z, t.x, t.z);
             if (d <= maxR && d < bestD) {
                 bestD = d;
@@ -260,7 +277,7 @@
     }
 
     /**
-     * Resolve strike target for an AI seat: own designation → lead designation → nearest.
+     * Resolve strike target for an AI seat: own designation → lead designation → nearest hostile/neutral.
      */
     function resolveStrikeTarget(teamId, leadId, selfPos) {
         let t = getDesignated(teamId);
@@ -269,7 +286,9 @@
             t = getDesignated(leadId);
             if (t) return t;
         }
-        return getNearest(selfPos, {});
+        const ownFaction = teamFaction(teamId);
+        const enemyOrNeutral = getNearest(selfPos, { excludeFaction: ownFaction });
+        return enemyOrNeutral || getNearest(selfPos, {});
     }
 
     function applyBlastDamage(worldPos, blastRadius, damage, opts) {
@@ -371,6 +390,7 @@
         resetHp,
         list,
         get,
+        teamFaction,
         getNearest,
         positionOf,
         cycleId,

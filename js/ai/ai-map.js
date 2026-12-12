@@ -1517,6 +1517,262 @@
     }
 
     /**
+     * Phase B A2G corridor: pick the cleanest low-roof run-in IP spoke around (goalX, goalZ)
+     * and compute a bounded 8-connected A* low-roof corridor from (startX, startZ) to the IP.
+     */
+    function findBakeCorridorToPoint(map, startX, startZ, goalX, goalZ, altitude, opts = {}) {
+        const empty = {
+            ok: false,
+            source: 'a2g-fallback',
+            ipPoint: null,
+            waypoints: [],
+            maxRoofAlongPath: 0,
+            clearRunwayHeading: null,
+            expansions: 0
+        };
+        if (!map || !map.roofMax) return empty;
+        const cell = Math.max(4, Number(map.cellSize) || DEFAULT_CELL);
+        const cols = Number(map.cols) || 0;
+        const rows = Number(map.rows) || 0;
+        if (cols < 2 || rows < 2) return empty;
+
+        const originX = Number(map.originX) || 0;
+        const originZ = Number(map.originZ) || 0;
+        const margin = Number(opts.margin) || 10;
+        const alt = Number.isFinite(Number(altitude)) ? Number(altitude) : 44;
+        const ipDist = Math.max(24, Math.min(90, Number(opts.ipDist) || 52));
+        const maxExpand = Math.max(80, Math.min(900, Math.round(Number(opts.maxExpand) || 520)));
+
+        const sx = Number(startX) || 0;
+        const sz = Number(startZ) || 0;
+        const gx = Number(goalX) || 0;
+        const gz = Number(goalZ) || 0;
+
+        function clampWorld(wx, wz) {
+            return {
+                x: clamp(wx, originX + cell * 0.5, originX + cols * cell - cell * 0.5),
+                z: clamp(wz, originZ + cell * 0.5, originZ + rows * cell - cell * 0.5)
+            };
+        }
+        function cellCenter(idx) {
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            return { x: originX + (c + 0.5) * cell, z: originZ + (r + 0.5) * cell, c, r };
+        }
+        function roofAt(idx) {
+            return (idx >= 0 && idx < map.roofMax.length) ? (Number(map.roofMax[idx]) || 0) : 0;
+        }
+        function roofAtWorld(wx, wz) {
+            const idx = indexAt(map, wx, wz);
+            return idx >= 0 ? roofAt(idx) : 0;
+        }
+
+        // 1) Evaluate 8 compass run-in spokes around (gx, gz) to pick the cleanest low-roof IP.
+        const toGoalLen = Math.hypot(gx - sx, gz - sz);
+        const prefDirX = toGoalLen > 1e-3 ? (gx - sx) / toGoalLen : 0;
+        const prefDirZ = toGoalLen > 1e-3 ? (gz - sz) / toGoalLen : 1;
+
+        let bestIp = null;
+        let bestIpScore = Infinity;
+        for (let k = 0; k < 8; k++) {
+            const ang = (k / 8) * Math.PI * 2;
+            // Spoke vector points FROM goal OUT to IP; run-in heading is (-cos, -sin).
+            const ox = Math.cos(ang);
+            const oz = Math.sin(ang);
+            const runX = -ox;
+            const runZ = -oz;
+            const rawIp = clampWorld(gx + ox * ipDist, gz + oz * ipDist);
+
+            // Sample roof heights along the run-in leg from IP -> goal.
+            let maxSpokeRoof = 0;
+            let sumSpokeRoof = 0;
+            const samples = 5;
+            for (let s = 1; s <= samples; s++) {
+                const frac = s / samples;
+                const px = gx + ox * (ipDist * frac);
+                const pz = gz + oz * (ipDist * frac);
+                const r = Math.max(
+                    roofAtWorld(px, pz),
+                    roofAtWorld(px - oz * cell * 0.7, pz + ox * cell * 0.7),
+                    roofAtWorld(px + oz * cell * 0.7, pz - ox * cell * 0.7)
+                );
+                if (r > maxSpokeRoof) maxSpokeRoof = r;
+                sumSpokeRoof += r;
+            }
+            const alignDot = runX * prefDirX + runZ * prefDirZ; // +1 = straight-in from current side
+            const turnPenalty = (1 - alignDot) * 14;
+            const score = maxSpokeRoof * 2.2 + (sumSpokeRoof / samples) * 0.8 + turnPenalty;
+            if (score < bestIpScore) {
+                bestIpScore = score;
+                bestIp = {
+                    x: Number(rawIp.x.toFixed(1)),
+                    z: Number(rawIp.z.toFixed(1)),
+                    maxRoof: Number(maxSpokeRoof.toFixed(1)),
+                    headingX: Number(runX.toFixed(4)),
+                    headingZ: Number(runZ.toFixed(4))
+                };
+            }
+        }
+        if (!bestIp) return empty;
+
+        const startClamped = clampWorld(sx, sz);
+        const startIdx = indexAt(map, startClamped.x, startClamped.z);
+        const goalIdx = indexAt(map, bestIp.x, bestIp.z);
+        if (startIdx < 0 || goalIdx < 0) {
+            return {
+                ok: true,
+                source: 'a2g-ip-only',
+                ipPoint: bestIp,
+                waypoints: [{ x: bestIp.x, z: bestIp.z, roofMax: bestIp.maxRoof, safeAlt: Math.max(36, bestIp.maxRoof + margin) }],
+                maxRoofAlongPath: bestIp.maxRoof,
+                clearRunwayHeading: { x: bestIp.headingX, z: bestIp.headingZ },
+                expansions: 0
+            };
+        }
+        if (startIdx === goalIdx) {
+            const r0 = roofAt(goalIdx);
+            return {
+                ok: true,
+                source: 'a2g-bake',
+                ipPoint: bestIp,
+                waypoints: [{ x: bestIp.x, z: bestIp.z, roofMax: r0, safeAlt: Math.max(36, r0 + margin) }],
+                maxRoofAlongPath: r0,
+                clearRunwayHeading: { x: bestIp.headingX, z: bestIp.headingZ },
+                expansions: 0
+            };
+        }
+
+        // 2) Bounded 8-connected A* from startIdx to goalIdx on roofMax grid.
+        const goalC = goalIdx % cols;
+        const goalR = Math.floor(goalIdx / cols);
+        const gScore = new Map();
+        const fScore = new Map();
+        const cameFrom = new Map();
+        const dirFrom = new Map();
+        const closed = new Set();
+        const open = [startIdx];
+
+        function heuristic(idx) {
+            const c = idx % cols;
+            const r = Math.floor(idx / cols);
+            return Math.hypot(c - goalC, r - goalR);
+        }
+
+        gScore.set(startIdx, 0);
+        fScore.set(startIdx, heuristic(startIdx));
+        dirFrom.set(startIdx, { dc: 0, dr: 0 });
+
+        let bestReachIdx = startIdx;
+        let bestReachH = heuristic(startIdx);
+        let expansions = 0;
+
+        const DIRS = [
+            [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+            [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]
+        ];
+
+        while (open.length > 0 && expansions < maxExpand) {
+            let bestPos = 0;
+            let bestF = fScore.get(open[0]) ?? Infinity;
+            for (let i = 1; i < open.length; i++) {
+                const f = fScore.get(open[i]) ?? Infinity;
+                if (f < bestF) {
+                    bestF = f;
+                    bestPos = i;
+                }
+            }
+            const cur = open.splice(bestPos, 1)[0];
+            if (closed.has(cur)) continue;
+            closed.add(cur);
+            expansions++;
+
+            const hCur = heuristic(cur);
+            if (hCur < bestReachH) {
+                bestReachH = hCur;
+                bestReachIdx = cur;
+            }
+            if (cur === goalIdx) {
+                bestReachIdx = goalIdx;
+                break;
+            }
+
+            const curC = cur % cols;
+            const curR = Math.floor(cur / cols);
+            const curG = gScore.get(cur) ?? Infinity;
+            const prevD = dirFrom.get(cur) || { dc: 0, dr: 0 };
+
+            for (let d = 0; d < DIRS.length; d++) {
+                const nc = curC + DIRS[d][0];
+                const nr = curR + DIRS[d][1];
+                if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
+                const nIdx = nr * cols + nc;
+                if (closed.has(nIdx)) continue;
+
+                const roof = roofAt(nIdx);
+                let step = DIRS[d][2];
+                // Prefer open rivers/avenues (roof=0) and avoid tall skyscrapers/ridges.
+                step += Math.min(10, roof * 0.09);
+                const clearance = alt - roof;
+                if (clearance < 0) {
+                    step += Math.min(28, -clearance * 0.75 + 6);
+                } else if (clearance < margin) {
+                    step += (margin - clearance) * 0.45;
+                }
+                if ((prevD.dc !== 0 || prevD.dr !== 0) && (prevD.dc !== DIRS[d][0] || prevD.dr !== DIRS[d][1])) {
+                    step += 0.35;
+                }
+                const candG = curG + step;
+                if (candG < (gScore.get(nIdx) ?? Infinity)) {
+                    cameFrom.set(nIdx, cur);
+                    dirFrom.set(nIdx, { dc: DIRS[d][0], dr: DIRS[d][1] });
+                    gScore.set(nIdx, candG);
+                    fScore.set(nIdx, candG + heuristic(nIdx) * 1.15);
+                    open.push(nIdx);
+                }
+            }
+        }
+
+        // Reconstruct path from startIdx -> bestReachIdx
+        const chain = [];
+        let cur = bestReachIdx;
+        while (cur != null && cur !== startIdx && chain.length < 160) {
+            const p = cellCenter(cur);
+            const r = roofAt(cur);
+            chain.push({
+                x: Number(p.x.toFixed(1)),
+                z: Number(p.z.toFixed(1)),
+                roofMax: Number(r.toFixed(1)),
+                safeAlt: Number(Math.max(36, r + margin).toFixed(1))
+            });
+            cur = cameFrom.get(cur);
+        }
+        chain.reverse();
+        if (!chain.length || bestReachIdx !== goalIdx) {
+            chain.push({
+                x: bestIp.x,
+                z: bestIp.z,
+                roofMax: bestIp.maxRoof,
+                safeAlt: Number(Math.max(36, bestIp.maxRoof + margin).toFixed(1))
+            });
+        }
+
+        let maxRoofAlongPath = bestIp.maxRoof;
+        for (let i = 0; i < chain.length; i++) {
+            if (chain[i].roofMax > maxRoofAlongPath) maxRoofAlongPath = chain[i].roofMax;
+        }
+
+        return {
+            ok: true,
+            source: 'a2g-bake',
+            ipPoint: bestIp,
+            waypoints: chain,
+            maxRoofAlongPath: Number(maxRoofAlongPath.toFixed(1)),
+            clearRunwayHeading: { x: bestIp.headingX, z: bestIp.headingZ },
+            expansions
+        };
+    }
+
+    /**
      * Prefer sidecar file; else bake from doc boxes; else bake from live obstacles.
      */
     async function ensureAiMap(opts = {}) {
@@ -1589,6 +1845,7 @@
         pickDualHomotopyTowardGoal,
         sampleSurvivalWaypoints,
         findBakePath,
+        findBakeCorridorToPoint,
         scoreWaypointChainPocket,
         buildFlyableCorridorGraph,
         findCorridorGraphPath,

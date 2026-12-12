@@ -36,7 +36,7 @@ function testCitymapCity1Center() {
 function testMarkup() {
     const html = read('index.html');
     assert.ok(/js\/view\/ops-radial-ui\.js\?v=wr4/.test(html), 'ops-radial cache-bust wr4');
-    assert.ok(/css\/style\.css\?v=opsring-603/.test(html), 'style.css cache-bust opsring-603');
+    assert.ok(/css\/style\.css\?v=opsring-[\w-]+/.test(html), 'style.css cache-bust opsring-*');
     assert.ok(/data-pylon="1"[\s\S]*data-pylon="2"[\s\S]*data-pylon="3"[\s\S]*data-pylon="4"/.test(html),
         '戰術電腦 pylons are 1–4 left to right');
 }

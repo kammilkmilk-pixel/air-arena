@@ -628,14 +628,23 @@
                     // Auto-angle hold may pin mode, so accept matching primary under the held mode.
                     let currentStillValid = false;
                     let currentScore = 0;
-                    for (let k = 0; k < cands.length; k++) {
-                        const c = cands[k];
-                        const modeOk = c.mode === current.mode
-                            || (angleHoldMode && current.mode === angleHoldMode && turnIdx < angleHoldUntilTurn);
-                        if (c.primaryId === current.primaryId && modeOk) {
-                            currentStillValid = true;
-                            currentScore = c.priority;
-                            break;
+                    const curLog = battleLog[turnIdx];
+                    const killShotStale = current.focusTurnIdx < turnIdx
+                        && /^kill_/.test(String(current.reason || ''))
+                        && current.secondaryId
+                        && !(curLog && curLog[current.secondaryId]
+                            && Array.isArray(curLog[current.secondaryId].pts)
+                            && curLog[current.secondaryId].pts.length >= 2);
+                    if (!killShotStale) {
+                        for (let k = 0; k < cands.length; k++) {
+                            const c = cands[k];
+                            const modeOk = c.mode === current.mode
+                                || (angleHoldMode && current.mode === angleHoldMode && turnIdx < angleHoldUntilTurn);
+                            if (c.primaryId === current.primaryId && modeOk) {
+                                currentStillValid = true;
+                                currentScore = c.priority;
+                                break;
+                            }
                         }
                     }
 
@@ -644,10 +653,11 @@
                         shouldCut = true;
                     } else if (sameFocus) {
                         // Refresh impactPos/secondary/reason as shot escalates (e.g. missile_intercept -> kill_missile)
-                        if (top.priority >= current.priority && top.reason) current.reason = top.reason;
+                        const escalates = top.priority >= current.priority;
+                        if (escalates && top.reason) current.reason = top.reason;
                         current.priority = Math.max(current.priority * 0.92, top.priority);
-                        if (top.impactPos) current.impactPos = top.impactPos;
-                        if (top.secondaryId) current.secondaryId = top.secondaryId;
+                        if (top.impactPos && (escalates || !current.impactPos)) current.impactPos = top.impactPos;
+                        if (top.secondaryId && (escalates || !current.secondaryId)) current.secondaryId = top.secondaryId;
                         if (held >= cfg.maxHoldTurns) {
                             // Gently cycle aircraft on long quiet stretches; angle still respects hold.
                             const altRaw = cands.find((c) => c.primaryId !== current.primaryId)
