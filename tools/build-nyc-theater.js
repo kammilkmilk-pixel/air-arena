@@ -578,9 +578,9 @@ function buildRunways() {
             halfD: 18,
             headingYaw: 0,
             checkpoints: [
-                { id: 'flag_red_w', name: '紅方西端旗幟', x: -64, y: 0, z: -255, radius: 11, hp: 100, kind: 'flag', faction: 'red' },
-                { id: 'flag_red_c', name: '紅方中段旗幟', x: 10,  y: 0, z: -255, radius: 11, hp: 100, kind: 'flag', faction: 'red' },
-                { id: 'flag_red_e', name: '紅方東端旗幟', x: 84,  y: 0, z: -255, radius: 11, hp: 100, kind: 'flag', faction: 'red' }
+                { id: 'flag_red_w', name: '紅方西端旗幟', x: -64, y: 0, z: -255, radius: 11, hp: 50, kind: 'flag', faction: 'red' },
+                { id: 'flag_red_c', name: '紅方中段旗幟', x: 10,  y: 0, z: -255, radius: 11, hp: 50, kind: 'flag', faction: 'red' },
+                { id: 'flag_red_e', name: '紅方東端旗幟', x: 84,  y: 0, z: -255, radius: 11, hp: 50, kind: 'flag', faction: 'red' }
             ]
         },
         {
@@ -594,9 +594,9 @@ function buildRunways() {
             halfD: 18,
             headingYaw: Math.PI,
             checkpoints: [
-                { id: 'flag_blue_w', name: '藍方西端旗幟', x: -64, y: 0, z: 255, radius: 11, hp: 100, kind: 'flag', faction: 'blue' },
-                { id: 'flag_blue_c', name: '藍方中段旗幟', x: 10,  y: 0, z: 255, radius: 11, hp: 100, kind: 'flag', faction: 'blue' },
-                { id: 'flag_blue_e', name: '藍方東端旗幟', x: 84,  y: 0, z: 255, radius: 11, hp: 100, kind: 'flag', faction: 'blue' }
+                { id: 'flag_blue_w', name: '藍方西端旗幟', x: -64, y: 0, z: 255, radius: 11, hp: 50, kind: 'flag', faction: 'blue' },
+                { id: 'flag_blue_c', name: '藍方中段旗幟', x: 10,  y: 0, z: 255, radius: 11, hp: 50, kind: 'flag', faction: 'blue' },
+                { id: 'flag_blue_e', name: '藍方東端旗幟', x: 84,  y: 0, z: 255, radius: 11, hp: 50, kind: 'flag', faction: 'blue' }
             ]
         }
     ];
@@ -604,14 +604,14 @@ function buildRunways() {
 
 function buildGroundTargets() {
     return [
-        { id: 'gt_red_radar',  name: '紅方雷達站',       x: -116, y: 0, z: -222, radius: 9,  hp: 120, kind: 'radar', faction: 'red' },
-        { id: 'gt_red_depot',  name: '紅方彈藥庫',       x: 132,  y: 0, z: -256, radius: 10, hp: 140, kind: 'depot', faction: 'red' },
-        { id: 'gt_blue_radar', name: '藍方雷達站',       x: 128,  y: 0, z: 218,  radius: 9,  hp: 120, kind: 'radar', faction: 'blue' },
-        { id: 'gt_blue_depot', name: '藍方彈藥庫',       x: -116, y: 0, z: 254,  radius: 10, hp: 140, kind: 'depot', faction: 'blue' },
-        { id: 'gt_red_aaa',    name: '紅方西側防空陣地', x: -96,  y: 0, z: -205, radius: 8,  hp: 100, kind: 'aaa',   faction: 'red' },
-        { id: 'gt_red_aaa_e',  name: '紅方東側防空陣地', x: 116,  y: 0, z: -205, radius: 8,  hp: 100, kind: 'aaa',   faction: 'red' },
-        { id: 'gt_blue_aaa',   name: '藍方西側防空陣地', x: -96,  y: 0, z: 205,  radius: 8,  hp: 100, kind: 'aaa',   faction: 'blue' },
-        { id: 'gt_blue_aaa_e', name: '藍方東側防空陣地', x: 116,  y: 0, z: 205,  radius: 8,  hp: 100, kind: 'aaa',   faction: 'blue' }
+        { id: 'gt_red_radar',  name: '紅方雷達站',       x: -116, y: 0, z: -222, radius: 9,  hp: 50, kind: 'radar', faction: 'red' },
+        { id: 'gt_red_depot',  name: '紅方彈藥庫',       x: 132,  y: 0, z: -256, radius: 10, hp: 50, kind: 'depot', faction: 'red' },
+        { id: 'gt_blue_radar', name: '藍方雷達站',       x: 128,  y: 0, z: 218,  radius: 9,  hp: 50, kind: 'radar', faction: 'blue' },
+        { id: 'gt_blue_depot', name: '藍方彈藥庫',       x: -116, y: 0, z: 254,  radius: 10, hp: 50, kind: 'depot', faction: 'blue' },
+        { id: 'gt_red_aaa',    name: '紅方西側防空陣地', x: -96,  y: 0, z: -205, radius: 8,  hp: 50, kind: 'aaa',   faction: 'red' },
+        { id: 'gt_red_aaa_e',  name: '紅方東側防空陣地', x: 116,  y: 0, z: -205, radius: 8,  hp: 50, kind: 'aaa',   faction: 'red' },
+        { id: 'gt_blue_aaa',   name: '藍方西側防空陣地', x: -96,  y: 0, z: 205,  radius: 8,  hp: 50, kind: 'aaa',   faction: 'blue' },
+        { id: 'gt_blue_aaa_e', name: '藍方東側防空陣地', x: 116,  y: 0, z: 205,  radius: 8,  hp: 50, kind: 'aaa',   faction: 'blue' }
     ];
 }
 

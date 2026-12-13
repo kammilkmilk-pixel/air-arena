@@ -13790,7 +13790,7 @@
           "y": 0,
           "z": -255,
           "radius": 11,
-          "hp": 100,
+          "hp": 50,
           "kind": "flag",
           "faction": "red"
         },
@@ -13801,7 +13801,7 @@
           "y": 0,
           "z": -255,
           "radius": 11,
-          "hp": 100,
+          "hp": 50,
           "kind": "flag",
           "faction": "red"
         },
@@ -13812,7 +13812,7 @@
           "y": 0,
           "z": -255,
           "radius": 11,
-          "hp": 100,
+          "hp": 50,
           "kind": "flag",
           "faction": "red"
         }
@@ -13836,7 +13836,7 @@
           "y": 0,
           "z": 255,
           "radius": 11,
-          "hp": 100,
+          "hp": 50,
           "kind": "flag",
           "faction": "blue"
         },
@@ -13847,7 +13847,7 @@
           "y": 0,
           "z": 255,
           "radius": 11,
-          "hp": 100,
+          "hp": 50,
           "kind": "flag",
           "faction": "blue"
         },
@@ -13858,7 +13858,7 @@
           "y": 0,
           "z": 255,
           "radius": 11,
-          "hp": 100,
+          "hp": 50,
           "kind": "flag",
           "faction": "blue"
         }
@@ -13873,7 +13873,7 @@
       "y": 0,
       "z": -222,
       "radius": 9,
-      "hp": 120,
+      "hp": 50,
       "kind": "radar",
       "faction": "red"
     },
@@ -13884,7 +13884,7 @@
       "y": 0,
       "z": -256,
       "radius": 10,
-      "hp": 140,
+      "hp": 50,
       "kind": "depot",
       "faction": "red"
     },
@@ -13895,7 +13895,7 @@
       "y": 0,
       "z": 218,
       "radius": 9,
-      "hp": 120,
+      "hp": 50,
       "kind": "radar",
       "faction": "blue"
     },
@@ -13906,7 +13906,7 @@
       "y": 0,
       "z": 254,
       "radius": 10,
-      "hp": 140,
+      "hp": 50,
       "kind": "depot",
       "faction": "blue"
     },
@@ -13917,7 +13917,7 @@
       "y": 0,
       "z": -205,
       "radius": 8,
-      "hp": 100,
+      "hp": 50,
       "kind": "aaa",
       "faction": "red"
     },
@@ -13928,7 +13928,7 @@
       "y": 0,
       "z": -205,
       "radius": 8,
-      "hp": 100,
+      "hp": 50,
       "kind": "aaa",
       "faction": "red"
     },
@@ -13939,7 +13939,7 @@
       "y": 0,
       "z": 205,
       "radius": 8,
-      "hp": 100,
+      "hp": 50,
       "kind": "aaa",
       "faction": "blue"
     },
@@ -13950,7 +13950,7 @@
       "y": 0,
       "z": 205,
       "radius": 8,
-      "hp": 100,
+      "hp": 50,
       "kind": "aaa",
       "faction": "blue"
     }

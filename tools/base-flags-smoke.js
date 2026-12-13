@@ -36,6 +36,8 @@ test('nyc_theater defines 2 runways with 3 checkpoints each + dual base-end AAA 
     assert.strictEqual(blueAaas.length, 2, 'Blue base has 2 AAA emplacements (both ends)');
     assert.ok(redAaas.some((g) => g.x < -50) && redAaas.some((g) => g.x > 50), 'Red AAA at W and E ends');
     assert.ok(blueAaas.some((g) => g.x < -50) && blueAaas.some((g) => g.x > 50), 'Blue AAA at W and E ends');
+    const combined = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags');
+    assert.ok(combined.every((g) => g.hp === 50), 'All nyc_theater ground targets and flags have 50 HP');
 });
 
 test('buildCombinedGroundTargets adds 6 flags only in base-flags mode', () => {

@@ -143,9 +143,9 @@
                 halfW: span + 14, halfD: 18,
                 headingYaw: 0,
                 checkpoints: [
-                    { id: 'flag_red_w', name: '紅方西端旗幟', x: cx - span, y: 0, z: cz - zOff, radius: 11, hp: 100, kind: 'flag', faction: 'red' },
-                    { id: 'flag_red_c', name: '紅方中段旗幟', x: cx,        y: 0, z: cz - zOff, radius: 11, hp: 100, kind: 'flag', faction: 'red' },
-                    { id: 'flag_red_e', name: '紅方東端旗幟', x: cx + span, y: 0, z: cz - zOff, radius: 11, hp: 100, kind: 'flag', faction: 'red' }
+                    { id: 'flag_red_w', name: '紅方西端旗幟', x: cx - span, y: 0, z: cz - zOff, radius: 11, hp: 50, kind: 'flag', faction: 'red' },
+                    { id: 'flag_red_c', name: '紅方中段旗幟', x: cx,        y: 0, z: cz - zOff, radius: 11, hp: 50, kind: 'flag', faction: 'red' },
+                    { id: 'flag_red_e', name: '紅方東端旗幟', x: cx + span, y: 0, z: cz - zOff, radius: 11, hp: 50, kind: 'flag', faction: 'red' }
                 ]
             },
             {
@@ -156,9 +156,9 @@
                 halfW: span + 14, halfD: 18,
                 headingYaw: Math.PI,
                 checkpoints: [
-                    { id: 'flag_blue_w', name: '藍方西端旗幟', x: cx - span, y: 0, z: cz + zOff, radius: 11, hp: 100, kind: 'flag', faction: 'blue' },
-                    { id: 'flag_blue_c', name: '藍方中段旗幟', x: cx,        y: 0, z: cz + zOff, radius: 11, hp: 100, kind: 'flag', faction: 'blue' },
-                    { id: 'flag_blue_e', name: '藍方東端旗幟', x: cx + span, y: 0, z: cz + zOff, radius: 11, hp: 100, kind: 'flag', faction: 'blue' }
+                    { id: 'flag_blue_w', name: '藍方西端旗幟', x: cx - span, y: 0, z: cz + zOff, radius: 11, hp: 50, kind: 'flag', faction: 'blue' },
+                    { id: 'flag_blue_c', name: '藍方中段旗幟', x: cx,        y: 0, z: cz + zOff, radius: 11, hp: 50, kind: 'flag', faction: 'blue' },
+                    { id: 'flag_blue_e', name: '藍方東端旗幟', x: cx + span, y: 0, z: cz + zOff, radius: 11, hp: 50, kind: 'flag', faction: 'blue' }
                 ]
             }
         ];
@@ -176,7 +176,7 @@
                     y: Number(cp.y) || 0,
                     z: Number(cp.z) || rwy.z,
                     radius: Math.max(6, Number(cp.radius) || 11),
-                    hp: Math.max(20, Number(cp.hp) || 100),
+                    hp: Math.max(20, Number(cp.hp) || 50),
                     kind: 'flag',
                     faction: String(cp.faction || rwy.faction || 'neutral').toLowerCase()
                 });

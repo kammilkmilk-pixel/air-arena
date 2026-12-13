@@ -218,7 +218,7 @@ window.MapEditorTools = (function () {
                 y: Number(window.MapDocument.sampleTerrainY(px, pz).toFixed(2)),
                 z: pz,
                 radius: 7,
-                hp: 100
+                hp: 50
             });
             return;
         }

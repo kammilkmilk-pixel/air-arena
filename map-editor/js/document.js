@@ -156,7 +156,7 @@ window.MapDocument = (function () {
             y: Number(t.y) || 0,
             z: Number(t.z) || 0,
             radius: Math.max(2, Number(t.radius) || 7),
-            hp: Math.max(1, Number(t.hp) || 100),
+            hp: Math.max(1, Number(t.hp) || 50),
             kind
         };
     }

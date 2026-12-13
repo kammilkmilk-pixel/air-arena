@@ -19,9 +19,9 @@
     let _ringGeo = null;
 
     const DEFAULT_SEED = [
-        { id: 'gt_radar', name: '雷達站', x: 8, y: 0, z: 35, radius: 7, hp: 120, kind: 'radar' },
-        { id: 'gt_depot', name: '彈藥庫', x: -15, y: 0, z: 50, radius: 8, hp: 100, kind: 'depot' },
-        { id: 'gt_aaa', name: '防空陣地', x: 22, y: 0, z: 28, radius: 6, hp: 80, kind: 'aaa' }
+        { id: 'gt_radar', name: '雷達站', x: 8, y: 0, z: 35, radius: 7, hp: 50, kind: 'radar' },
+        { id: 'gt_depot', name: '彈藥庫', x: -15, y: 0, z: 50, radius: 8, hp: 50, kind: 'depot' },
+        { id: 'gt_aaa', name: '防空陣地', x: 22, y: 0, z: 28, radius: 6, hp: 50, kind: 'aaa' }
     ];
 
     const KIND_COLOR = {
@@ -35,7 +35,7 @@
     function normalizeGroundTarget(raw, index) {
         const i = Number(index) || 0;
         const id = String((raw && raw.id) || `gt_${i}`);
-        const hpMax = Math.max(1, Number(raw && raw.hp != null ? raw.hp : 100));
+        const hpMax = Math.max(1, Number(raw && raw.hp != null ? raw.hp : 50));
         return {
             id,
             name: String((raw && raw.name) || id),

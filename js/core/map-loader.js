@@ -130,7 +130,7 @@ window.MapLoader = (function () {
                         y: Number(t && t.y) || 0,
                         z: Number(t && t.z) || 0,
                         radius: Math.max(2, Number(t && t.radius) || 6),
-                        hp: Math.max(1, Number(t && t.hp) || 100),
+                        hp: Math.max(1, Number(t && t.hp) || 50),
                         kind: String((t && t.kind) || 'default'),
                         faction: (t && t.faction) || 'neutral'
                     };
