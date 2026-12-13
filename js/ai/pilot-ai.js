@@ -1043,6 +1043,45 @@ window.AirArenaAI = {
                 : 'nogeom';
             tree.push(`fox2Doctrine: launchHold ang=${shown}>${cap}${commit.frontAspect ? ' front' : ''} reasons=${why}`);
         }
+        // Asuke_01 Knife #2: on front-aspect FOX-2 hold in safe clear airspace, cut laterally toward rear quarter
+        // instead of flying dead straight into a head-on overshoot. Never weakens the 10°/6° launch gate.
+        if (
+            commit.frontAspect &&
+            commit.reasons.length === 1 &&
+            commit.reasons[0] === 'front' &&
+            typeof AirArenaPairDoctrine !== 'undefined' &&
+            typeof AirArenaPairDoctrine.computeFox2FrontOffsetStick === 'function'
+        ) {
+            const dbg = action.debug || {};
+            const offset = AirArenaPairDoctrine.computeFox2FrontOffsetStick(action, {
+                teamId,
+                contract: this._activePairContractByTeam ? this._activePairContractByTeam[teamId] : null,
+                collisionRisk: (ctx.coverInfo && ctx.coverInfo.collisionRisk) || ctx.collisionRisk || dbg.collisionRisk || dbg.coverRisk || (dbg.coverInfo && dbg.coverInfo.collisionRisk) || 'high',
+                coverDistance: ctx.coverDistance != null ? ctx.coverDistance : (ctx.coverInfo && ctx.coverInfo.distance != null ? ctx.coverInfo.distance : (dbg.coverDistance != null ? dbg.coverDistance : dbg.coverDist)),
+                altitude: ctx.altitude != null ? ctx.altitude : (selfPose.pos ? Number(selfPose.pos.y) : dbg.altitude),
+                ap: ctx.ap != null ? ctx.ap : (team ? Number(team.ap) : dbg.ap),
+                distance: ctx.distance != null ? ctx.distance : (
+                    selfPose.pos && next.enemyPos
+                        ? Math.hypot(
+                            (Number(next.enemyPos.x) || 0) - (Number(selfPose.pos.x) || 0),
+                            (Number(next.enemyPos.y) || 0) - (Number(selfPose.pos.y) || 0),
+                            (Number(next.enemyPos.z) || 0) - (Number(selfPose.pos.z) || 0)
+                        )
+                        : dbg.distance
+                ),
+                lineOfSightBlocked: !!next.lineOfSightBlocked,
+                safetyOverride: !!dbg.safetyOverride
+            });
+            if (offset) {
+                action.joyX = offset.joyX;
+                action.joyY = offset.joyY;
+                action.roll = offset.roll;
+                action.throttle = offset.throttle;
+                action.powerPylons = offset.powerPylons;
+                action.reason = 'FOX-2 launch held: front (rear-quarter offset cut)';
+                if (Array.isArray(tree)) tree.push(offset.note);
+            }
+        }
         return action;
     },
 
@@ -22602,7 +22641,27 @@ altitude,
                             }, debugBase, [...tree, 'selected: missileAttack-openingImmediate'], 'missileAttack');
                         }
 
-                        if (alignBeforeAccel && !softYieldAlign && !seekAngleAlignDefer && !(openingFox2Rush || fox2PerchWindow) && !openingTooClose) {
+                        const pairAlignYield = (
+                            typeof AirArenaPairDoctrine !== 'undefined' &&
+                            typeof AirArenaPairDoctrine.shouldYieldAlignToTap === 'function' &&
+                            AirArenaPairDoctrine.shouldYieldAlignToTap(
+                                this._activePairContractByTeam ? this._activePairContractByTeam[teamId] : null,
+                                {
+                                    coverInfo,
+                                    hardBuildingContact,
+                                    lineOfSightBlocked,
+                                    hasArmedMissileLock: !!(hasArmedMissile && missileLock),
+                                    altitude,
+                                    ap: Number((liveSelf || self).ap),
+                                    distance,
+                                    angleDeg: angleToTargetDeg
+                                }
+                            )
+                        );
+                        if (alignBeforeAccel && pairAlignYield) {
+                            tree.push('alignFirstGate: deferred=pairDoctrine');
+                        }
+                        if (alignBeforeAccel && !softYieldAlign && !seekAngleAlignDefer && !pairAlignYield && !(openingFox2Rush || fox2PerchWindow) && !openingTooClose) {
                             const extremeAng = Number(tuning.alignExtremeYieldAng);
                             const extremeYield =
                                 Number.isFinite(angleToTargetDeg) &&

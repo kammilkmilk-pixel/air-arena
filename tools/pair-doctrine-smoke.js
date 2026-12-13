@@ -283,6 +283,84 @@ test('scorePressureCandidate boosts lead-intercept, penalizes passive cruise, re
     assert.strictEqual(sCap, 134);
 });
 
+test('selectPairContract triggers drag_trap when low-energy jet is chased within partner ambush range', () => {
+    const state = {
+        turn: 15,
+        teams: {
+            red: makeUnit(0, 60, 0, { faction: 'red', hp: 78, ap: 96 }),       // pressed & lower energy
+            red2: makeUnit(95, 60, 45, { faction: 'red', hp: 100, ap: 128 }),  // healthy & ~100m from blue
+            blue: makeUnit(-10, 60, 55, { faction: 'blue' }),                  // 56m from red, ~105m from red2
+            blue2: makeUnit(-180, 60, 140, { faction: 'blue' })
+        }
+    };
+    const cDrag = PairDoctrine.selectPairContract('red', state, { turnNo: 15, matchMode: '2v2' });
+    const cTrap = PairDoctrine.selectPairContract('red2', state, { turnNo: 15, matchMode: '2v2' });
+
+    assert.strictEqual(cDrag.contract, 'drag_trap');
+    assert.strictEqual(cTrap.contract, 'drag_trap');
+    assert.strictEqual(cDrag.role, 'extend');
+    assert.strictEqual(cTrap.role, 'recommit');
+    assert.strictEqual(cDrag.targetId, 'blue');
+    assert.strictEqual(cTrap.targetId, 'blue');
+});
+
+test('shouldYieldAlignToTap yields only in clear wide airspace and never near hazards or locks', () => {
+    const baseCtx = {
+        coverInfo: { collisionRisk: 'low' },
+        hardBuildingContact: false,
+        lineOfSightBlocked: false,
+        hasArmedMissileLock: false,
+        altitude: 55,
+        ap: 118,
+        distance: 120,
+        angleDeg: 58
+    };
+    assert.strictEqual(PairDoctrine.shouldYieldAlignToTap(null, baseCtx), true);
+    assert.strictEqual(
+        PairDoctrine.shouldYieldAlignToTap({ contract: 'pinch', role: 'seek_angle', flankSide: 1 }, Object.assign({}, baseCtx, { distance: 90, angleDeg: 45 })),
+        true
+    );
+    assert.strictEqual(
+        PairDoctrine.shouldYieldAlignToTap({ contract: 'drag_trap', role: 'recommit', flankSide: -1 }, Object.assign({}, baseCtx, { distance: 92, angleDeg: 44 })),
+        true
+    );
+    // Rejections
+    assert.strictEqual(PairDoctrine.shouldYieldAlignToTap(null, Object.assign({}, baseCtx, { coverInfo: { collisionRisk: 'medium' } })), false);
+    assert.strictEqual(PairDoctrine.shouldYieldAlignToTap(null, Object.assign({}, baseCtx, { altitude: 22 })), false);
+    assert.strictEqual(PairDoctrine.shouldYieldAlignToTap(null, Object.assign({}, baseCtx, { hasArmedMissileLock: true })), false);
+    assert.strictEqual(PairDoctrine.shouldYieldAlignToTap(null, Object.assign({}, baseCtx, { angleDeg: 28 })), false);
+    assert.strictEqual(PairDoctrine.shouldYieldAlignToTap(null, Object.assign({}, baseCtx, { ap: 92 })), false);
+});
+
+test('computeFox2FrontOffsetStick replaces dead-straight overshoot in clear sky and yields to urban/safety', () => {
+    const straightAction = { joyX: 0.1, joyY: 0.02, throttle: 5 };
+    const safeCtx = {
+        teamId: 'red',
+        contract: { contract: 'split', role: 'press', flankSide: -1 },
+        collisionRisk: 'low',
+        coverDistance: 75,
+        altitude: 58,
+        ap: 120,
+        distance: 68,
+        lineOfSightBlocked: false,
+        safetyOverride: false
+    };
+    const cut = PairDoctrine.computeFox2FrontOffsetStick(straightAction, safeCtx);
+    assert.ok(cut, 'expected front offset cut in clear airspace');
+    assert.strictEqual(cut.side, -1);
+    assert.strictEqual(cut.joyX, -0.52);
+    assert.strictEqual(cut.throttle, 4);
+    assert.strictEqual(cut.powerPylons, true);
+    assert.ok(cut.note.includes('fox2FrontOffset side=R'));
+
+    // Must return null under any hazard, safety override, or existing hard turn
+    assert.strictEqual(PairDoctrine.computeFox2FrontOffsetStick(straightAction, Object.assign({}, safeCtx, { collisionRisk: 'medium' })), null);
+    assert.strictEqual(PairDoctrine.computeFox2FrontOffsetStick(straightAction, Object.assign({}, safeCtx, { coverDistance: 25 })), null);
+    assert.strictEqual(PairDoctrine.computeFox2FrontOffsetStick(straightAction, Object.assign({}, safeCtx, { altitude: 20 })), null);
+    assert.strictEqual(PairDoctrine.computeFox2FrontOffsetStick(straightAction, Object.assign({}, safeCtx, { safetyOverride: true })), null);
+    assert.strictEqual(PairDoctrine.computeFox2FrontOffsetStick({ joyX: 0.6, joyY: 0, throttle: 4 }, safeCtx), null);
+});
+
 test('source wiring hooks Asuke_01 only and keeps frozen baselines untouched', () => {
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const stateMatch = fs.readFileSync(path.join(ROOT, 'js', 'core', 'state-machine-match.js'), 'utf8');
@@ -294,6 +372,8 @@ test('source wiring hooks Asuke_01 only and keeps frozen baselines untouched', (
     assert.ok(stateMatch.includes('AirArenaPairDoctrine.resetMemory'), 'state-machine-match.js must reset pair doctrine memory');
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.selectPairContract'), 'pilot-ai.js must hook selectPairContract');
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.scorePressureCandidate'), 'pilot-ai.js must hook scorePressureCandidate');
+    assert.ok(pilotAi.includes('AirArenaPairDoctrine.shouldYieldAlignToTap'), 'pilot-ai.js must hook shouldYieldAlignToTap');
+    assert.ok(pilotAi.includes('AirArenaPairDoctrine.computeFox2FrontOffsetStick'), 'pilot-ai.js must hook computeFox2FrontOffsetStick');
     assert.ok(!rei04.includes('AirArenaPairDoctrine'), 'frozen Rei_04 baseline must NOT reference AirArenaPairDoctrine');
     assert.ok(!rei03.includes('AirArenaPairDoctrine'), 'frozen Rei_03 baseline must NOT reference AirArenaPairDoctrine');
 });

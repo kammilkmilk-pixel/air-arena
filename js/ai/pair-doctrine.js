@@ -1,7 +1,7 @@
 // ============================================================================
 // pair-doctrine.js — Stage C AI-AI Pair Contracts + Asuke_01 Path Pressure
 // Standalone zero-Three-dependency module.
-// Contracts: split | pinch | cover_engaged | pair_reset | solo_pressure
+// Contracts: split | pinch | drag_trap | cover_engaged | pair_reset | solo_pressure
 // Strictly soft-scores safe TAP candidates; NEVER weakens or overrides survival.
 // ============================================================================
 (function initPairDoctrine(root, factory) {
@@ -172,10 +172,10 @@
         const partnerNear = nearestHostileOf(partnerId);
         const eKey = elementKey(teamId, partnerId);
 
-        // 1) Urgent cover_engaged: partner is closely pressed (< 68m) or wounded (< 65 HP) with a hostile on them.
-        const partnerPressed = partnerNear.dist < 68 && (
-            (Number(partner.hp) || 100) < 65 ||
-            partnerNear.dist + 18 < myNear.dist
+        // 1) Urgent cover_engaged: partner is wounded (< 65 HP) or knife-range pressed (< 48m) with a hostile on them.
+        const partnerPressed = (
+            (partnerNear.dist < 68 && (Number(partner.hp) || 100) < 65) ||
+            (partnerNear.dist < 48 && partnerNear.dist + 18 < myNear.dist)
         );
         if (partnerPressed && dist3(self.position, teamsMap[partnerNear.id].position) < 200) {
             const partnerSide = Math.sign(horizCross(partner.position, partner.forward, teamsMap[partnerNear.id].position)) || 1;
@@ -201,6 +201,48 @@
                 flankSide: teamId < partnerId ? 1 : -1,
                 held: false
             };
+        }
+
+        // 2.5) drag_trap: one wingman is closely pressed (< 88m) with lower energy/HP while partner is healthy & positioned to ambush (65..195m).
+        const apSelf = Number(self.ap) || 120;
+        const apPartner = Number(partner.ap) || 120;
+        const hpSelf = Number(self.hp) || 100;
+        const hpPartner = Number(partner.hp) || 100;
+        const selfCanDrag = myNear.dist < 88 && (apSelf + 16 < apPartner || hpSelf + 12 < hpPartner) && apPartner >= 106 && hpPartner >= 55;
+        const partnerCanDrag = partnerNear.dist < 88 && (apPartner + 16 < apSelf || hpPartner + 12 < hpSelf) && apSelf >= 106 && hpSelf >= 55;
+        if (selfCanDrag || partnerCanDrag) {
+            const dragId = selfCanDrag ? teamId : partnerId;
+            const trapId = selfCanDrag ? partnerId : teamId;
+            const attackerId = selfCanDrag ? myNear.id : partnerNear.id;
+            const trapUnit = teamsMap[trapId];
+            const dragUnit = teamsMap[dragId];
+            const attacker = teamsMap[attackerId];
+            const trapDist = dist3(trapUnit.position, attacker.position);
+            if (trapDist >= 60 && trapDist <= 195) {
+                // Drag laterally toward a vector that pulls the attacker across the trapper's nose.
+                const dragCrossToTrap = horizCross(dragUnit.position, dragUnit.forward, trapUnit.position);
+                const dragSide = dragCrossToTrap >= 0 ? 1 : -1;
+                const trapCross = horizCross(trapUnit.position, trapUnit.forward, attacker.position);
+                const trapSide = trapCross >= 0 ? 1 : -1;
+                const byTeam = {
+                    [dragId]: { targetId: attackerId, role: 'extend', flankSide: dragSide },
+                    [trapId]: { targetId: attackerId, role: 'recommit', flankSide: trapSide }
+                };
+                contractMemory[eKey] = {
+                    contract: 'drag_trap',
+                    untilTurn: turnNo + CONTRACT_HOLD_TURNS,
+                    byTeam
+                };
+                const mine = byTeam[teamId];
+                return preserveCommittedTarget({
+                    contract: 'drag_trap',
+                    partnerId,
+                    targetId: mine.targetId,
+                    role: mine.role,
+                    flankSide: mine.flankSide,
+                    held: false
+                });
+            }
         }
 
         // Check WE-GO hold memory (2 turns) if assigned target is still alive.
@@ -338,17 +380,17 @@
         let delta = 0;
 
         // 1) Lead-intercept angle conversion (closes wide tangent orbits into real firing cones).
-        if (Number.isFinite(distance) && distance >= 24 && distance <= 210) {
+        if (Number.isFinite(distance) && distance >= 24 && distance <= 220) {
             const isOffensiveTap = (
                 st === 'tacticalLeadIntercept' ||
-                st === 'tacticalCutInside' ||
+                st === 'tacticalCorridorCut' ||
                 st === 'tacticalLagPursuit' ||
                 st === 'tacticalBeamReposition'
             );
             if (isOffensiveTap && Number.isFinite(finalAngle)) {
                 if (finalAngle <= 12) delta += 20;
-                else if (finalAngle <= 20) delta += 13;
-                else if (finalAngle <= 32) delta += 6;
+                else if (finalAngle <= 22) delta += 14;
+                else if (finalAngle <= 34) delta += 7;
 
                 if (Number.isFinite(startAngle) && finalAngle < startAngle - 8) {
                     delta += 8;
@@ -365,22 +407,33 @@
             }
         }
 
-        // 2) Pair contract coordination (split / pinch / cover_engaged).
+        // 2) Pair contract coordination (split / pinch / drag_trap / cover_engaged).
         if (contract) {
             if (contract.contract === 'pinch') {
                 if (contract.role === 'press') {
-                    if (st === 'tacticalLeadIntercept' || st === 'tacticalCutInside') delta += 10;
+                    if (st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') delta += 10;
                 } else if (contract.role === 'seek_angle' && contract.flankSide) {
                     const turnSide = Math.sign(joyX);
                     if (turnSide === contract.flankSide && Math.abs(joyX) >= 0.25) delta += 12;
                     else if (turnSide === -contract.flankSide && Math.abs(joyX) >= 0.35) delta -= 8;
                 }
+            } else if (contract.contract === 'drag_trap') {
+                if (contract.role === 'recommit') {
+                    if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 28) {
+                        delta += 14;
+                    }
+                } else if (contract.role === 'extend') {
+                    if (st === 'tacticalEnergyCruise' || st === 'tacticalBeamReposition') {
+                        const turnSide = Math.sign(joyX);
+                        if (!contract.flankSide || turnSide === contract.flankSide) delta += 10;
+                    }
+                }
             } else if (contract.contract === 'cover_engaged') {
-                if ((st === 'tacticalLeadIntercept' || st === 'tacticalCutInside') && Number.isFinite(finalAngle) && finalAngle <= 26) {
+                if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 26) {
                     delta += 12;
                 }
             } else if (contract.contract === 'split') {
-                if ((st === 'tacticalLeadIntercept' || st === 'tacticalCutInside' || st === 'tacticalLagPursuit') && Number.isFinite(finalAngle) && finalAngle <= 24) {
+                if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut' || st === 'tacticalLagPursuit') && Number.isFinite(finalAngle) && finalAngle <= 24) {
                     delta += 6;
                 }
             } else if (contract.contract === 'pair_reset') {
@@ -399,11 +452,84 @@
         return base + delta;
     }
 
+    /**
+     * Decide whether flat alignFirst should cleanly yield to 3D predictive TAP (only in clear, safe airspace).
+     * Prevents 4-turn pure-pursuit stalls on wide maps (e.g. nyc_theater) while preserving close-in shot alignment.
+     */
+    function shouldYieldAlignToTap(contract, ctx = {}) {
+        if (!ctx) return false;
+        const risk = (ctx.coverInfo && ctx.coverInfo.collisionRisk) || ctx.collisionRisk || 'high';
+        if (risk !== 'low') return false;
+        if (ctx.hardBuildingContact || ctx.lineOfSightBlocked || ctx.hasArmedMissileLock) return false;
+
+        const alt = Number(ctx.altitude);
+        const ap = Number(ctx.ap);
+        const dist = Number(ctx.distance);
+        const ang = Number(ctx.angleDeg);
+        if (!Number.isFinite(alt) || alt < 28) return false;
+        if (!Number.isFinite(ap) || ap < 100) return false;
+        if (!Number.isFinite(dist) || dist < 80 || dist > 220) return false;
+        if (!Number.isFinite(ang) || ang < 40 || ang > 95) return false;
+
+        if (contract) {
+            if (contract.contract === 'pinch' && contract.role === 'seek_angle') return true;
+            if (contract.contract === 'drag_trap' && (contract.role === 'recommit' || contract.role === 'extend')) return true;
+        }
+        // Wide-field tangent/offset approaches: let TAP cut a lead-intercept corridor instead of flat alignFirst.
+        return dist >= 105 && ang >= 50;
+    }
+
+    /**
+     * Rear-quarter offset cut when FOX-2 launch is held strictly for front-aspect (6° head-on squeeze).
+     * Never overrides urban/low-altitude/safetyFilter sticks; replaces dead-straight overshoot (|joyX|<0.35)
+     * with a clean lateral arc toward the enemy's rear quarter while keeping pylons powered.
+     */
+    function computeFox2FrontOffsetStick(action, ctx = {}) {
+        if (!action || !ctx) return null;
+        if (ctx.safetyOverride || ctx.lineOfSightBlocked) return null;
+        const risk = (ctx.coverInfo && ctx.coverInfo.collisionRisk) || ctx.collisionRisk || 'high';
+        if (risk !== 'low') return null;
+
+        const coverDist = Number(ctx.coverDistance);
+        if (Number.isFinite(coverDist) && coverDist < 38) return null;
+        const alt = Number(ctx.altitude);
+        if (!Number.isFinite(alt) || alt < 28) return null;
+        const ap = Number(ctx.ap);
+        if (Number.isFinite(ap) && ap < 95) return null;
+        const dist = Number(ctx.distance);
+        if (!Number.isFinite(dist) || dist < 32 || dist > 130) return null;
+
+        // Only replace flat dead-straight overshoot sticks; preserve intentional hard defensive/evasive turns.
+        const curJoyX = Number(action.joyX) || 0;
+        if (Math.abs(curJoyX) >= 0.35) return null;
+
+        const contract = ctx.contract || null;
+        let side = (contract && contract.flankSide) ? Math.sign(contract.flankSide) : 0;
+        if (!side && Math.abs(curJoyX) > 0.04) side = Math.sign(curJoyX);
+        if (!side) side = (String(ctx.teamId || '').endsWith('2') || String(ctx.teamId || '').endsWith('4')) ? -1 : 1;
+
+        const curJoyY = Number(action.joyY) || 0;
+        const joyX = Number((side * 0.52).toFixed(2));
+        const joyY = Number(Math.max(-0.16, Math.min(0.24, curJoyY)).toFixed(2));
+        const roll = Number((side * (Math.PI / 6)).toFixed(3));
+        return {
+            side,
+            joyX,
+            joyY,
+            roll,
+            throttle: Math.min(Number(action.throttle) || 4, 4),
+            powerPylons: true,
+            note: `pairDoctrine: fox2FrontOffset side=${side > 0 ? 'L' : 'R'} joyX=${joyX} dist=${Math.round(dist)}`
+        };
+    }
+
     return {
         CONTRACT_HOLD_TURNS,
         resetMemory,
         resolvePartnerId,
         selectPairContract,
-        scorePressureCandidate
+        scorePressureCandidate,
+        shouldYieldAlignToTap,
+        computeFox2FrontOffsetStick
     };
 });

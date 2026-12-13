@@ -73,3 +73,34 @@
 ### 4. 觀察與下一刀（Knife #2）方向
 - **生存零退步且超越基線**：3 場實機總計 540 counterTurns **`building=0 / ground=0 / midair=0 / airspace=0`**；在最貼近玩家對戰開局的 **`nyc_theater`（`pair/face` 迎頭雙機編隊）** 中，`Asuke_01` 以 `b0`（零撞樓）、`mslQ 2`（含 Fox-2 直接命中）、`gunQ 7`（+133%）、`shot/prep 0.111` 全面勝過 `Rei_04`（`b1`、`mslQ 1` 零命中、`gunQ 3`、`shot/prep 0.091`）。
 - **下一刀重點（Knife #2）**：`nyc_theater` 切線開局中多數回合卡在 `missilePrep`（`FOX-2 launch held: front`、`FOX-1 launch held: rearRange`）與 `alignFirst`，並未進入 TAP 評分；下一刀可針對 **開局寬場前置轉向 / 尾後切角（`drag_trap` 與 rear-quarter 導引）** 做小步驗證，進一步拉高大場地切線轉進攻的射擊轉換率。
+
+---
+
+## 2026-12-13（`Asuke_01` 第二刀落地 · Run 3：`drag_trap`＋尾後側偏切角＋寬空域 `alignFirst` 讓位 TAP）
+
+### 1. 改動摘要
+- 強化 **`js/ai/pair-doctrine.js`** 與 **`js/ai/pilot-ai.js`**（凍結基準 `Rei_03` / `Rei_04` 零更動）：
+  - **新增 `drag_trap` 契約**：低能／受壓機（`<88m`）轉 `extend` 將追擊敵機拖向健康僚機（`60..195m`）射界，僚機轉 `recommit` 切入埋伏；並將 `cover_engaged` 收緊至傷機（`HP<65`）或刀戰距離（`<48m`），避免蓋過 `drag_trap`。
+  - **修正真實 TAP 狀態名**：將 `tacticalCorridorCut` 納入壓迫評分與契約加分。
+  - **寬空域 `alignFirst` 讓位（`shouldYieldAlignToTap`）**：僅在 `collisionRisk=low`、高空（`≥28m`）、未鎖定、偏角 `40°..95°` 且無建築威脅時讓位給 3D 預測 TAP，消除大場地平面純追蹤空轉。
+  - **FOX-2 正面待機尾後切角（`computeFox2FrontOffsetStick`）**：當 `FOX-2 launch held: front`（6° 正面收緊待機）發生於安全開闊空域且目前為直衝舵量（`|joyX|<0.35`），自動切出 `|joyX|=0.52` 側偏弧線轉進敵機尾後側（不放寬 10°/6° 發射門）。
+- 擴充 **`tools/pair-doctrine-smoke.js`** 至 **11/11 PASS**。
+
+### 2. 硬性安全門
+- `npm run test:ai`：**全部 55 項煙霧測試＋`ai-regression.js`（A–G）100% PASS**（`Overall PASS / Safety PASS / Combat PASS`）。
+
+### 3. 真實瀏覽器 2v2 A/B 對照（`alt=60 / sep=200 / T45`）
+
+| 場景 | 版本 | building | ground | mslQ | gunQ | illum | shot/prep | hits / kills | 關鍵軌跡變化 |
+|------|------|---------:|-------:|-----:|-----:|------:|----------:|-------------:|--------------|
+| **`nyc_theater` (`cross/tangent`)** | `Rei_04`（凍結） | 0 | 0 | 0 | 5 | 11 | 0/16 (0.000) | 0 | 長時間繞圈＋`prep` 空轉 |
+| **`nyc_theater` (`cross/tangent`)** | `Asuke_01` (K1) | 0 | 0 | 0 | 5 | 12 | 0/17 (0.000) | 0 | `alignFirst=18`, `prep=20` |
+| **`nyc_theater` (`cross/tangent`)** | **`Asuke_01` (K2)** | **0** | **0** | **1** | **10** | 10 | **1/10 (0.100)** | **1 Fox-2 hit** | `alignFirst=3 (-83%)`, `prep=6 (-70%)`, `frontOffset=2` |
+| **`nyc_theater` (`pair/face`)** | `Rei_04`（凍結） | **1** | 0 | 1 | 3 | 10 | 1/11 (0.091) | 0 | 1 次撞樓 |
+| **`nyc_theater` (`pair/face`)** | **`Asuke_01` (K2)** | **0** | **0** | 1 | **4** | 8 | 1/21 (0.048) | 0 | 零撞樓、`leadInt=4`, `corridorCut=1` |
+| **`citymap` (`cross/tangent`)** | `Rei_04`（凍結） | 0 | 0 | 6 | 2 | 13 | 6/11 (0.545) | 1 kill | 基線 |
+| **`citymap` (`cross/tangent`)** | **`Asuke_01` (K2)** | **0** | **0** | 4 | 1 | **15** | 4/10 (0.400) | 0 | 零撞樓、`leadInt=5`, `corridorCut=1` |
+
+### 4. 觀察與下一刀（Knife #3）方向
+- **`nyc_theater` 切線僵局正式破冰**：`gunQ` 翻倍（`5 → 10`）、`shot/prep` 從 `0.000` 躍升到 `0.100` 且直接取得 Fox-2 命中，同時 3 場 540 回合全程 `building=0 / ground=0`。
+- **下一刀（Knife #3）建議**：在 **4v4 雙組編隊** 與 **`strike_cover`（階段 C 最後一塊對地護航契約）** 上做整合驗收，讓 4v4 的 Element 1 與 Element 2 能在 `nyc_theater` 同時執行雙機分壓與對地掩護。
