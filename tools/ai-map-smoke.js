@@ -129,6 +129,18 @@ function main() {
         }
     }
 
+    // nyc_theater sidecar includes terrain + GLB roofs (baked by tools/build-nyc-theater.js); verify hydration contract.
+    const nycJsonAbs = path.join(ROOT, 'assets/maps/nyc_theater.json');
+    const nycSidecarAbs = path.join(ROOT, 'assets/maps/nyc_theater.ai-map.json');
+    if (fs.existsSync(nycJsonAbs) && fs.existsSync(nycSidecarAbs)) {
+        const nycDoc = JSON.parse(fs.readFileSync(nycJsonAbs, 'utf8'));
+        const nycHydrated = aiMap.hydrate(JSON.parse(fs.readFileSync(nycSidecarAbs, 'utf8')));
+        assert.ok(nycHydrated, 'hydrate assets/maps/nyc_theater.ai-map.json');
+        assert.strictEqual(nycHydrated.cols, Math.ceil((nycDoc.ground.width || 1000) / nycHydrated.cellSize));
+        assert.strictEqual(nycHydrated.rows, Math.ceil((nycDoc.ground.depth || 1000) / nycHydrated.cellSize));
+        assert.ok(nycHydrated.roofMax.some((h) => h >= 40), 'nyc_theater ai-map preserves tall GLB tower roofs');
+    }
+
     console.log('ai-map-smoke: PASS');
 }
 

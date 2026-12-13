@@ -1,7 +1,7 @@
 # Technical Debt Log — Air Arena v3.0+
 
-**Snapshot date:** 2026-08-05（備份前複檢）  
-**Context:** Post Phase 1–3 bake OS + Phase B thin knife + midair/undercroft P0–P1 + UI polish（交戰開始／收納不自動彈／鏡頭下移 10%）。Prior waves: soft-aiMap / typed CM / FOX-1 SARH / chase-cam-8 / top-bar fold / standard 2×F1+2×F2。  
+**Snapshot date:** 2026-12-13（技術債清理與全量回歸複檢）  
+**Context:** Post `Asuke_02` + Layer-1 `theater-commander.js` + 4v4 搶旗攻防（300 回合／跑道降落補給／雙防空陣地熱容／全目標 50 HP）+ 有機不對稱 `nyc_theater` v3（96×96 高度場＋柱體小屋＋0 穿建築道路＋統一色調）+ 機場上空右轉 90° 高低兩排 4 機編隊。  
 **Purpose:** Living debt list. **High** = silent wrong combat/AI **or** curriculum safety gate collapse; Medium = UX or maintainability; Low = cleanup.
 
 **Canonical docs:** `README.md`（系統字典）· 本檔（債）· `docs/Arena-Map-Onboarding-Memo.md`（**新場地：bake + envelope**）· `docs/PilotAI-Portability-Memo.md`（**PilotAI／引擎預先準備 · 現行 2026-08-05**）· `docs/Urban-Survival-Convergence.md`（**城區生存收斂 · 現行 2026-08-09**）· `docs/Path-Cooperation-Roadmap.md`（**接敵走廊／雙機／武器機體 · 現行 2026-08-28**）· `docs/Tactical-Development-Memo.md`（**歷史備忘，已過時**）
@@ -28,7 +28,7 @@
 | Medium   | ~19 open／partial | M23–M24 UX/CM；M17 mega-file；M4–M7 ACMI/wingman；M18/M21 T38／beam |
 | Low      | 10    | Debris cleanup, naming/units, deprecated aliases, dump-tag comments, trail forensics |
 
-**2026-08-05 audit:** Smokes（decide / building-risk / phase3 / envelope / doctrine / SARH / ai-map）預期綠。M4–M7 / M10 / M23–M24 **仍在程式碼中成立**（已複核）。**H7 關帳 2026-10-21：** live 城區安全已綠；Node C／G 改平台鎖。
+**2026-12-13 audit:** `npm run test:ai` **57/57 全數 PASS**（含無頭 Chrome `tech-debt-render-config-smoke` 零洩漏、`ai-regression` A–G 綠燈、`base-flags-smoke`、`theater-commander-smoke`）。已清理 7.73 MB 孤兒模型（`mig21_*_reimport.glb`、`rocket.glb`、`assets/models/citymap.json`）、同步 `index.html` 快取版本與 `Asuke_02` 備援字串、並補齊 `ai-map-smoke` 對 `nyc_theater` sidecar 校驗。中長期關注項：首屏同步載入 4 份 AI 巨檔（可改按需動態載入）、`ui.js`（5.3k 行）／`render.js`（3.1k 行）防再膨脹、及搶旗聯機／回放序列化。
 
 ---
 
@@ -46,7 +46,8 @@
 | Midair yield beside-tall (T9) | **Landed 2026-08-05** | `canYieldToMidairBreak` → `isTrueUnderRoof`（非裸 roof&lt;0） |
 | Undercroft stick P1 | **Landed 2026-08-05** | `P1 undercroftBoost` — dirt gate + lateral/skim（dump 待再驗） |
 | Arena envelope ≠ AI core | **Done** | `arena-envelope.js` + map `envelope` |
-| Map catalog / editor | **v2 Landed (2026-12-12)** | 動態 50 棟 GLB 建築庫＋高度場地形雕塑＋程式化樹林＋貝茲曲線道路橋梁＋GLB/地形 AI Map 烘焙；`nyc_theater` v2 驗收過關；AI hazard tags deferred (M22) |
+| Map catalog / editor | **v3 Landed (2026-12-13)** | 動態 50 棟 GLB 建築庫＋96×96 有機河口高度場＋多形柱體小屋（`box`/`cylinder`/`hex`/`oct`/`taper`/`tri`）＋貝茲道路（0 穿建築驗證）＋統一霧灰港灣色票；`tools/build-nyc-theater.js` 決定性生成與 AI Map 烘焙；AI hazard tags deferred (M22) |
+| 4v4 搶旗與戰區指揮 (`Asuke_02`) | **Landed (2026-12-13)** | 4v4 雙小隊編隊（`pair-doctrine.js`）＋戰區策略 AI（`theater-commander.js`）＋基地跑道降落補給／3 旗（50 HP）／雙防空陣地熱容／300 回合制／機場上空右轉 90° 高低兩排編隊；凍結基線 `Rei_03`／`Rei_04`／`Asuke_01` 隔離保留 |
 | Combat UX / CM (M23, M24) | **M23 已關** · **M24 已關** 2026-10-10 | 擋線 50%／一回合；不重開 |
 | Radio cues / ACMI 電台 | **Landed thin** | 凍結 6 事件；字幕＋2D 半身＋TTS 測試；錄音包後補 |
 | 起始頁目錄 | **Landed** | 玩家目錄＋「測試」；LAN／雲端連線模式；Host／Join／快速配對 |
