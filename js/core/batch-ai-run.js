@@ -28,7 +28,7 @@
         const batchN = clampInt(q.get('batch'), 1, 40, 1);
         const batchIndex = clampInt(q.get('batchIndex'), 1, 40, 1);
         const maxTurns = q.get('maxTurns') != null && q.get('maxTurns') !== ''
-            ? clampInt(q.get('maxTurns'), 1, 150, 150)
+            ? clampInt(q.get('maxTurns'), 1, 300, 150)
             : null;
         const ingest = sanitizeIngest(q.get('ingest'));
         const session = sanitizeToken(q.get('session'), 80) || '';

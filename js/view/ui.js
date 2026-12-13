@@ -5043,8 +5043,14 @@ window.AirArenaAIDebug = {
                 const counts = AirArenaBaseFlags.countFlagsByFaction(AirArenaGroundTargets.list({ includeDestroyed: true }));
                 const rEl = document.getElementById('flags-red-pips');
                 const bEl = document.getElementById('flags-blue-pips');
+                const tEl = document.getElementById('flags-turn-cap');
                 if (rEl) rEl.innerHTML = renderFlagPips(counts.redAlive, counts.redTotal || 3);
                 if (bEl) bEl.innerHTML = renderFlagPips(counts.blueAlive, counts.blueTotal || 3);
+                if (tEl) {
+                    const turnNow = (typeof GameContext !== 'undefined' && GameContext.state && Number(GameContext.state.currentTurn)) || 1;
+                    const maxT = AirArenaBaseFlags.BASE_FLAGS_MAX_TURNS || 300;
+                    tEl.textContent = `T${turnNow}/${maxT}`;
+                }
             }
         }
 

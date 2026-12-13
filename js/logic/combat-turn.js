@@ -655,6 +655,15 @@ function finishTurnSimultaneously() {
     const blueElim = GameContext.isFactionEliminated('blue');
     const wreckPending = combatActiveIds().some((id) => teams[id] && teams[id].wreckPhase === 'falling');
 
+    // Capture-the-Flag 3-checkpoint destruction game-over settlement
+    if (lastLog && lastLog.flagVictory && lastLog.flagVictory.gameOver) {
+        const flagWinner = lastLog.flagVictory.winner || lastLog.winner || 'DRAW (基地旗幟全毀)';
+        clearWreckFallAutoTimer();
+        GameContext.state.phase = 'game_over';
+        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner: flagWinner } }));
+        return;
+    }
+
     if (redElim || blueElim) {
         let settleLog = battleLog[battleLog.length-1];
         let winner = (settleLog && settleLog.winner) ? settleLog.winner : "DRAW (雙方同歸於盡)";
@@ -691,10 +700,18 @@ function finishTurnSimultaneously() {
         return; 
     }
 
-    const maxEngagementTurns = Number(CONFIG.rules.maxEngagementTurns || 0);
+    const isBaseFlagsNow = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.isBaseFlagsMode === 'function')
+        ? AirArenaBaseFlags.isBaseFlagsMode()
+        : false;
+    const baseMaxTurns = Number(CONFIG.rules.maxEngagementTurns || 0);
+    const maxEngagementTurns = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.getMaxTurnsForRule === 'function')
+        ? AirArenaBaseFlags.getMaxTurnsForRule(isBaseFlagsNow ? 'base-flags' : 'standard', baseMaxTurns)
+        : baseMaxTurns;
     const turnNow = Number(GameContext.state.currentTurn || 1);
     if (maxEngagementTurns > 0 && turnNow >= maxEngagementTurns) {
-        const winner = 'DRAW (回合上限)';
+        const winner = (isBaseFlagsNow && typeof AirArenaBaseFlags.evaluateTimeLimitWinner === 'function' && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
+            ? AirArenaBaseFlags.evaluateTimeLimitWinner(AirArenaGroundTargets.list({ includeDestroyed: true }), maxEngagementTurns)
+            : 'DRAW (回合上限)';
         if (lastLog) lastLog.winner = winner;
         clearWreckFallAutoTimer();
         GameContext.state.phase = 'game_over';

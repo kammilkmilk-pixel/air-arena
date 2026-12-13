@@ -11,6 +11,7 @@
     'use strict';
 
     const GAME_RULES = Object.freeze(['standard', 'base-flags']);
+    const BASE_FLAGS_MAX_TURNS = 300;
 
     const AAA_CONFIG = Object.freeze({
         range: 165,
@@ -43,6 +44,26 @@
         const s = String(raw || '').trim().toLowerCase();
         if (s === 'base-flags' || s === 'ctf' || s === 'flags' || s === 'flag') return 'base-flags';
         return 'standard';
+    }
+
+    function getMaxTurnsForRule(gameRuleOrCfg, defaultMax) {
+        const isCtf = (typeof gameRuleOrCfg === 'string')
+            ? sanitizeGameRule(gameRuleOrCfg) === 'base-flags'
+            : isBaseFlagsMode(gameRuleOrCfg);
+        if (isCtf) return BASE_FLAGS_MAX_TURNS;
+        const n = Number(defaultMax);
+        return Number.isFinite(n) && n > 0 ? n : 150;
+    }
+
+    function evaluateTimeLimitWinner(groundTargets, maxTurns) {
+        const cap = Number(maxTurns) || BASE_FLAGS_MAX_TURNS;
+        const counts = countFlagsByFaction(groundTargets);
+        if (counts.redTotal > 0 && counts.blueTotal > 0 && counts.redAlive !== counts.blueAlive) {
+            return counts.redAlive > counts.blueAlive
+                ? `RED TEAM 勝利 (回合上限 ${cap} · 旗幟 ${counts.redAlive}:${counts.blueAlive})`
+                : `BLUE TEAM 勝利 (回合上限 ${cap} · 旗幟 ${counts.blueAlive}:${counts.redAlive})`;
+        }
+        return `DRAW (回合上限 ${cap})`;
     }
 
     function isBaseFlagsMode(matchCfg) {
@@ -615,10 +636,13 @@
 
     return {
         GAME_RULES,
+        BASE_FLAGS_MAX_TURNS,
         AAA_CONFIG,
         LANDING_CONFIG,
         sanitizeGameRule,
         isBaseFlagsMode,
+        getMaxTurnsForRule,
+        evaluateTimeLimitWinner,
         teamFaction,
         getRunwaysForMap,
         buildBaseFlagTargets,

@@ -258,6 +258,19 @@ test('resolveGunsForStep strafing enemy ground flag executes cleanly with no TDZ
     assert.ok(dmgCalled > 0, `expected gun strafing to damage enemy flag, got dmg=${dmgCalled}`);
 });
 
+test('base-flags turn limit is 300 turns (standard stays 150) and breaks ties by surviving flags', () => {
+    assert.strictEqual(BaseFlags.BASE_FLAGS_MAX_TURNS, 300);
+    assert.strictEqual(BaseFlags.getMaxTurnsForRule('base-flags', 150), 300);
+    assert.strictEqual(BaseFlags.getMaxTurnsForRule('standard', 150), 150);
+
+    const gts = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags');
+    assert.ok(BaseFlags.evaluateTimeLimitWinner(gts, 300).includes('DRAW'));
+    const blueFlag = gts.find((g) => g.kind === 'flag' && g.faction === 'blue');
+    blueFlag.destroyed = true; blueFlag.hp = 0;
+    const redLead = BaseFlags.evaluateTimeLimitWinner(gts, 300);
+    assert.ok(redLead.includes('RED TEAM 勝利') && redLead.includes('300'), `expected RED win at 300, got ${redLead}`);
+});
+
 test('source wiring connects index.html, combat, render, and ui cleanly', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const cr = fs.readFileSync(path.join(ROOT, 'js', 'logic', 'combat-resolution.js'), 'utf8');

@@ -56,7 +56,7 @@ function parseArgs(argv) {
         else if (a === '--timeout') { out.timeoutSec = Math.max(30, parseInt(next, 10) || 720); i++; }
         else if (a === '--max-turns' || a === '--maxTurns') {
             const n = parseInt(next, 10);
-            out.maxTurns = Number.isFinite(n) ? Math.max(1, Math.min(150, n)) : null;
+            out.maxTurns = Number.isFinite(n) ? Math.max(1, Math.min(300, n)) : null;
             i++;
         }
         else if (a === '--ab') out.ab = true;
