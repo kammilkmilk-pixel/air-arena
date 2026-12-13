@@ -85,6 +85,95 @@ function simulateFlight(teamObj, chain) {
         const currentSpeedMult = knobs.currentSpeedMult;
         const brakeDrag = knobs.brakeDrag;
 
+        // Runway parked / takeoff physics when aircraft is safely landed on a friendly checkpoint.
+        if (teamObj.landed) {
+            const parkedY = (typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.LANDING_CONFIG)
+                ? AirArenaBaseFlags.LANDING_CONFIG.parkedY : 0.65;
+            const wantsTakeoff = thres > 2.2;
+            if (!wantsTakeoff) {
+                // Stay safely parked on the checkpoint while rearming / waiting.
+                const eul = new THREE.Euler().setFromQuaternion(simObj.quaternion, 'YXZ');
+                simObj.quaternion.setFromEuler(new THREE.Euler(0, eul.y, 0, 'YXZ'));
+                simObj.position.y = parkedY;
+                activeAP = 60;
+                for (let i = 0; i < FRAMES; i++) {
+                    points.push(simObj.position.clone());
+                    quats.push(simObj.quaternion.clone());
+                }
+                return;
+            }
+            // Smooth takeoff roll + climb-out along runway!
+            const eul0 = new THREE.Euler().setFromQuaternion(simObj.quaternion, 'YXZ');
+            simObj.quaternion.setFromEuler(new THREE.Euler(0, eul0.y, 0, 'YXZ'));
+            simObj.position.y = parkedY;
+            activeAP = Math.max(85, activeAP);
+            const takeoffYaw = ((cmd.yaw || 0) * 0.45) / FRAMES;
+            // Ensure crisp positive climb-out during liftoff so the aircraft clears > 10m in 1 takeoff turn.
+            const cmdPitch = Number(cmd.pitch) || 0;
+            const climbPitchTotal = Math.min(-0.42, cmdPitch);
+            for (let i = 0; i < FRAMES; i++) {
+                const prog = (i + 1) / FRAMES;
+                activeAP = Math.min(MAX_AP, activeAP + (baseThrust * 0.14 + 28) / FRAMES);
+                simObj.rotateY(takeoffYaw * (prog > 0.35 ? 1 : 0.25));
+                if (prog > 0.25) {
+                    simObj.rotateX(climbPitchTotal / (FRAMES * 0.75));
+                }
+                const stepDist = (Math.max(45, activeAP + baseThrust * 0.85) * 0.016 * Math.max(1.1, currentSpeedMult)) / FRAMES;
+                simObj.translateZ(Math.max(0.12, stepDist * (0.5 + 0.75 * prog)));
+                if (prog > 0.3) {
+                    simObj.position.y += 0.42 * prog;
+                }
+                if (simObj.position.y < parkedY) simObj.position.y = parkedY;
+                points.push(simObj.position.clone());
+                quats.push(simObj.quaternion.clone());
+            }
+            return;
+        }
+
+        // Guided final-approach autopilot when player explicitly armed Landing Assist near a living friendly checkpoint.
+        if (teamObj.landingArmed && typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.findNearestFriendlyCheckpoint === 'function') {
+            const gts = (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
+                ? AirArenaGroundTargets.list() : [];
+            const fac = AirArenaBaseFlags.teamFaction(teamObj.id) || teamObj.faction;
+            const near = AirArenaBaseFlags.findNearestFriendlyCheckpoint(simObj.position, fac, gts);
+            if (near && near.distXZ <= AirArenaBaseFlags.LANDING_CONFIG.assistRange) {
+                const cp = near.checkpoint;
+                const parkedY = AirArenaBaseFlags.LANDING_CONFIG.parkedY;
+                const startPos = simObj.position.clone();
+                const startY = startPos.y;
+                // Cover up to ~48m horizontal and ~26m vertical per turn so a 45m approach touches down cleanly in 2 turns.
+                const maxStepHoriz = 48;
+                const maxStepDrop = 26;
+                const dx = (Number(cp.x) || 0) - startPos.x;
+                const dz = (Number(cp.z) || 0) - startPos.z;
+                const distXZ = Math.hypot(dx, dz);
+                const horizMove = Math.min(distXZ, maxStepHoriz);
+                const endX = distXZ > 0.5 ? startPos.x + (dx / distXZ) * horizMove : startPos.x;
+                const endZ = distXZ > 0.5 ? startPos.z + (dz / distXZ) * horizMove : startPos.z;
+                const endY = Math.max(parkedY, startY - maxStepDrop);
+                const targetYaw = distXZ > 2
+                    ? Math.atan2(dx, dz)
+                    : (new THREE.Euler().setFromQuaternion(simObj.quaternion, 'YXZ')).y;
+                const startQuat = simObj.quaternion.clone();
+                const descentPitch = endY <= parkedY + 0.2 ? 0.08 : 0.28; // gentle nose-down glide, flaring level at touchdown
+                const endQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(descentPitch, targetYaw, 0, 'YXZ'));
+                const levelQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, targetYaw, 0, 'YXZ'));
+                activeAP = Math.max(60, Math.min(100, activeAP * 0.85));
+                for (let i = 0; i < FRAMES; i++) {
+                    const prog = (i + 1) / FRAMES;
+                    const px = startPos.x + (endX - startPos.x) * prog;
+                    const pz = startPos.z + (endZ - startPos.z) * prog;
+                    const py = Math.max(parkedY, startY + (endY - startY) * prog);
+                    simObj.position.set(px, py, pz);
+                    const qTarget = (py <= parkedY + 1.2) ? levelQuat : endQuat;
+                    simObj.quaternion.copy(startQuat).slerp(qTarget, Math.min(1, prog * 1.15));
+                    points.push(simObj.position.clone());
+                    quats.push(simObj.quaternion.clone());
+                }
+                return;
+            }
+        }
+
         let dYaw = ((cmd.yaw || 0) * turnLimit) / FRAMES; 
         let dPitch = ((cmd.pitch || 0) * turnLimit) / FRAMES; 
         let dRoll = (cmd.roll || 0) / FRAMES;
@@ -116,6 +205,11 @@ function simulateFlight(teamObj, chain) {
             // 失速物理沉降：減輕懲罰（原每幀 0.08 → 0.05）
             if (teamObj.stalled) {
                 simObj.position.y -= 0.05;
+            }
+
+            // Gentle runway flare preview when landing assist is armed near tarmac
+            if (teamObj.landingArmed && simObj.position.y < 0.7) {
+                simObj.position.y = 0.65;
             }
             
             points.push(simObj.position.clone()); 

@@ -2848,3 +2848,177 @@ body.is-split-panes #tactical-computer-module {
 #theater-clearance.is-leaving .theater-clearance-layer.is-main {
     animation: theater-glitch-main 0.32s steps(2, jump-none) infinite;
 }
+
+
+/* ============================================================================
+ * Base Flags (Capture-the-Flag) + Runway Landing/Rearm UI
+ * ============================================================================ */
+.match-rule-row {
+    display: flex;
+    gap: 8px;
+}
+.match-rule-btn {
+    flex: 1;
+    padding: 8px 10px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.match-rule-btn:hover {
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #f8fafc;
+}
+.match-rule-btn.is-active {
+    background: rgba(14, 165, 233, 0.24);
+    border-color: #38bdf8;
+    color: #f0f9ff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+}
+.base-flags-hud {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.flag-group-red { color: #ff6b7a; white-space: nowrap; }
+.flag-group-blue { color: #38bdf8; white-space: nowrap; }
+.flag-sep { color: #64748b; font-size: 10px; }
+.flag-pip { display: inline-block; margin: 0 1px; transition: opacity 0.2s; }
+.flag-pip.is-dead { opacity: 0.22; text-decoration: line-through; filter: grayscale(1); }
+.land-takeoff-btn {
+    border-color: #38bdf8 !important;
+    color: #7dd3fc !important;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.land-takeoff-btn.is-armed {
+    background: rgba(14, 165, 233, 0.32) !important;
+    color: #ffffff !important;
+}
+.rearm-open-btn {
+    border-color: #fbbf24 !important;
+    color: #fde68a !important;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.rearm-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(6px);
+}
+.rearm-modal[hidden] { display: none !important; }
+.rearm-modal-card {
+    width: min(460px, 92vw);
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    border-radius: 12px;
+    padding: 18px 20px;
+    color: #e2e8f0;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+.rearm-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.rearm-modal-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #38bdf8;
+}
+.rearm-close-btn {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 20px;
+    cursor: pointer;
+}
+.rearm-modal-sub {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 12px;
+}
+.rearm-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.rearm-preset-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.9);
+    color: #e2e8f0;
+    cursor: pointer;
+}
+.rearm-preset-btn:hover {
+    border-color: #38bdf8;
+    background: rgba(14, 165, 233, 0.2);
+}
+.rearm-pylon-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.rearm-pylon-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    color: #94a3b8;
+}
+.rearm-pylon-field select {
+    padding: 6px 4px;
+    border-radius: 6px;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    font-size: 12px;
+}
+.rearm-modal-actions {
+    display: flex;
+    gap: 8px;
+}
+.rearm-primary-btn {
+    flex: 1.4;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid #38bdf8;
+    background: rgba(14, 165, 233, 0.3);
+    color: #f0f9ff;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rearm-secondary-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: rgba(30, 41, 59, 0.85);
+    color: #cbd5e1;
+    cursor: pointer;
+}

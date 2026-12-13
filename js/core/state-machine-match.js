@@ -50,7 +50,19 @@ window.StateMachineMatchApi = {
             if (formation === 'cross' && Number.isFinite(Number(map.centerZ))) cz = Number(map.centerZ);
         } catch (_) { /* keep defaults */ }
         let spots;
-        if (formation === 'cross') {
+        const isBaseFlags = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.isBaseFlagsMode === 'function')
+            ? AirArenaBaseFlags.isBaseFlagsMode(opts.gameRule ? { gameRule: opts.gameRule } : cfg)
+            : (cfg && cfg.gameRule === 'base-flags');
+        if (isBaseFlags && typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.computeBaseSpawnSpots === 'function') {
+            const matchMode = GameContext.sanitizeMatchMode
+                ? GameContext.sanitizeMatchMode(opts.mode || (cfg && cfg.mode))
+                : ((cfg && cfg.mode) || '2v2');
+            spots = AirArenaBaseFlags.computeBaseSpawnSpots({
+                mapDoc: (typeof window !== 'undefined' && window._activeMapDoc) || null,
+                mode: matchMode,
+                altitude: Math.max(45, altitude)
+            });
+        } else if (formation === 'cross') {
             // Cardinal cross around map center: red N, blue S, red2 W, blue2 E.
             // inbound yaw flies at the city; tangent = +90° clockwise orbit;
             // outbound = +180° away from center. faceOpponent is skipped unless facing=face.
@@ -199,8 +211,14 @@ window.StateMachineMatchApi = {
         if (typeof AirArenaRocket !== 'undefined' && typeof AirArenaRocket.clearRocketVisuals === 'function') {
             try { AirArenaRocket.clearRocketVisuals({ dispose: true }); } catch (_) { /* ignore */ }
         }
-        if (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.resetHp === 'function') {
-            try { AirArenaGroundTargets.resetHp(); } catch (_) { /* ignore */ }
+        if (typeof AirArenaGroundTargets !== 'undefined') {
+            if (typeof AirArenaGroundTargets.loadFromMapDoc === 'function' && typeof window !== 'undefined' && window._activeMapDoc) {
+                try {
+                    AirArenaGroundTargets.loadFromMapDoc(window._activeMapDoc, { gameRule: cfg.gameRule });
+                } catch (_) { /* ignore */ }
+            } else if (typeof AirArenaGroundTargets.resetHp === 'function') {
+                try { AirArenaGroundTargets.resetHp(); } catch (_) { /* ignore */ }
+            }
         }
         if (typeof AirArenaAI !== 'undefined' && AirArenaAI.mergeDivergeMemory) {
             AirArenaAI.mergeDivergeMemory = {};
@@ -276,6 +294,11 @@ window.StateMachineMatchApi = {
             t.wasChaffArmedThisTurn = false;
             t.lockedTargetId = null;
             t.designatedGroundTargetId = null;
+            t.landed = false;
+            t.landedCheckpointId = null;
+            t.landingArmed = false;
+            t.takingOffThisTurn = false;
+            t.rearmedThisLanding = false;
             t.rocketFuze = defFuze;
             t.rocketSalvoCount = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.getRocketSalvoPerTurn === 'function')
                 ? CONFIG.getRocketSalvoPerTurn()

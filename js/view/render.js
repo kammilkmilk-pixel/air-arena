@@ -1772,6 +1772,63 @@ function renderCombatFrame(currentLog, animProgress) {
         vfxToRender.push({ trigger: t, ageFrames });
     }
     
+    // Base AAA autocannon tracer streaks (single pooled LineSegments, zero per-frame allocations)
+    if (typeof window._aaaTracerPool === 'undefined' && typeof scene !== 'undefined' && scene && typeof THREE !== 'undefined') {
+        const maxAaaSegs = 64;
+        const posArr = new Float32Array(maxAaaSegs * 2 * 3);
+        const colArr = new Float32Array(maxAaaSegs * 2 * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+        geo.setDrawRange(0, 0);
+        const mat = new THREE.LineBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.92,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const lines = new THREE.LineSegments(geo, mat);
+        lines.frustumCulled = false;
+        lines.name = 'AAA_TRACER_LINES';
+        scene.add(lines);
+        window._aaaTracerPool = { lines, geo, posArr, colArr, maxSegs: maxAaaSegs };
+    }
+    if (window._aaaTracerPool) {
+        const pool = window._aaaTracerPool;
+        const aaaList = (currentLog && Array.isArray(currentLog.aaaShots)) ? currentLog.aaaShots : [];
+        let segCount = 0;
+        for (let i = 0; i < aaaList.length && segCount < pool.maxSegs; i++) {
+            const s = aaaList[i];
+            const age = trackIdx - s.step;
+            if (age < 0 || age > 10) continue;
+            const prog = age / 10;
+            const tailProg = Math.max(0, prog - 0.28);
+            const ox = s.origin.x, oy = s.origin.y, oz = s.origin.z;
+            const ex = s.endPos.x, ey = s.endPos.y, ez = s.endPos.z;
+            const hx = ox + (ex - ox) * prog;
+            const hy = oy + (ey - oy) * prog;
+            const hz = oz + (ez - oz) * prog;
+            const tx = ox + (ex - ox) * tailProg;
+            const ty = oy + (ey - oy) * tailProg;
+            const tz = oz + (ez - oz) * tailProg;
+            const baseIdx = segCount * 6;
+            pool.posArr[baseIdx] = tx; pool.posArr[baseIdx + 1] = ty; pool.posArr[baseIdx + 2] = tz;
+            pool.posArr[baseIdx + 3] = hx; pool.posArr[baseIdx + 4] = hy; pool.posArr[baseIdx + 5] = hz;
+            const isBlue = s.faction === 'blue';
+            const r = isBlue ? 0.35 : 1.0;
+            const g = isBlue ? 0.85 : 0.72;
+            const b = isBlue ? 1.0 : 0.22;
+            pool.colArr[baseIdx] = r * 0.4; pool.colArr[baseIdx + 1] = g * 0.4; pool.colArr[baseIdx + 2] = b * 0.4;
+            pool.colArr[baseIdx + 3] = r; pool.colArr[baseIdx + 4] = g; pool.colArr[baseIdx + 5] = b;
+            segCount++;
+        }
+        pool.geo.setDrawRange(0, segCount * 2);
+        pool.geo.attributes.position.needsUpdate = true;
+        pool.geo.attributes.color.needsUpdate = true;
+        pool.lines.visible = segCount > 0;
+    }
+
     if (currentLog.vfxTriggers) {
         currentLog.vfxTriggers.forEach(t => {
             pushVfxTrigger(t, trackIdx - t.step);

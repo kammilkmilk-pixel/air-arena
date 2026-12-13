@@ -162,6 +162,46 @@ function resolveGunsForStep(step, ratio, ctx) {
             if (step === 0 && B) precomputeGunRoundStops(id, t, ctx);
 
             const myFac = combatFactionOf(id);
+            // Also allow autocannon strafing against living hostile ground targets (flags / AAA / radar / depot).
+            if (step % 5 === 0 && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function') {
+                const gts = AirArenaGroundTargets.list();
+                for (let gi = 0; gi < gts.length; gi++) {
+                    const gt = gts[gi];
+                    if (!gt || gt.destroyed) continue;
+                    const gtFac = gt.faction ? String(gt.faction).toLowerCase() : null;
+                    if (gtFac && myFac && gtFac === myFac) continue;
+                    const gtPos = new THREE.Vector3(gt.x || 0, (gt.y || 0) + 1.5, gt.z || 0);
+                    const toGt = gtPos.clone().sub(gunMuzzlePos);
+                    const fDist = toGt.dot(fwd);
+                    if (fDist <= 2 || fDist > dRange * 1.25) continue;
+                    const closestPt = gunMuzzlePos.clone().addScaledVector(fwd, fDist);
+                    const latDist = closestPt.distanceTo(gtPos);
+                    if (latDist <= Math.max(4.5, (Number(gt.radius) || 6) * 0.72)) {
+                        let blocked = false;
+                        if (typeof obstacles !== 'undefined' && obstacles.length > 0 && typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween) {
+                            blocked = AirArenaObstacleBvh.anyHitBetween(gunMuzzlePos, gtPos, 0, obstacles, 1e-4);
+                        }
+                        if (!blocked && typeof AirArenaGroundTargets.applyBlastDamage === 'function') {
+                            const hits = AirArenaGroundTargets.applyBlastDamage(gtPos, Math.max(4, gt.radius || 6), 5.5, { ownerId: id });
+                            if (hits && hits.length) {
+                                ctx.log.vfxTriggers.push(sparkBurstTrigger(step, gtPos, 10, 0.45, { fountain: true }));
+                                if (hits.some((h) => h.destroyed)) {
+                                    ctx.log.vfxTriggers.push({
+                                        type: 'ground_explosion',
+                                        step,
+                                        pos: gtPos.clone(),
+                                        radius: 8,
+                                        scale: 1.05,
+                                        seed: ((step * 7919 + gi * 3571) >>> 0),
+                                        surface: 'ground'
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             const enemyTargets = allIds
                 .map((eid) => teams[eid])
                 .filter((et) => et && !et.isDestroyed && ctx.death[et.id] === -1 && combatFactionOf(et.id) !== myFac && et.pathPoints && et.pathPoints.length);
@@ -640,8 +680,67 @@ function resolveDamageAndDeathForStep(step, ratio, ctx) {
             }
         }
 
-        if (!isFallingWreck && ctx.death[id] === -1 && !hasCollided && currentPos.y <= minH + 0.15) {
-            hasCollided = true; collisionType = "ground";
+        const takeoffGraceSteps = (typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.LANDING_CONFIG)
+            ? AirArenaBaseFlags.LANDING_CONFIG.takeoffGraceSteps : 36;
+        const groundSkipForRunway = !!(t.landed && !t.takingOffThisTurn) || !!(t.takingOffThisTurn && step < takeoffGraceSteps);
+        const alreadyLandedNow = !!(ctx.log.landed && ctx.log.landed[id]);
+        const touchThresh = t.landingArmed ? (minH + 1.65) : (minH + 0.15);
+
+        if (!isFallingWreck && ctx.death[id] === -1 && !hasCollided && !groundSkipForRunway && !alreadyLandedNow && currentPos.y <= touchThresh) {
+            // Check safe runway checkpoint landing BEFORE declaring a ground crash!
+            let safeLanding = null;
+            if (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.evaluateLandingTouchdown === 'function') {
+                const curQuat = getQuatAt(ratio, t.pathQuats);
+                const fwdVec = new THREE.Vector3(0, 0, 1).applyQuaternion(curQuat);
+                const upVec = new THREE.Vector3(0, 1, 0).applyQuaternion(curQuat);
+                const throttleNow = (t.chain && t.chain[0] && t.chain[0].throttle != null) ? Number(t.chain[0].throttle) : Number(t.throttle);
+                const gtsNow = (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
+                    ? AirArenaGroundTargets.list() : [];
+                const runwaysNow = AirArenaBaseFlags.getRunwaysForMap((typeof window !== 'undefined' && window._activeMapDoc) || null);
+                const evalRes = AirArenaBaseFlags.evaluateLandingTouchdown(
+                    currentPos,
+                    { forwardY: fwdVec.y, upY: upVec.y },
+                    t,
+                    {
+                        teamId: id,
+                        minH,
+                        throttle: throttleNow,
+                        landingArmed: !!t.landingArmed,
+                        groundTargets: gtsNow,
+                        runways: runwaysNow
+                    }
+                );
+                if (evalRes && evalRes.ok) safeLanding = evalRes;
+            }
+            if (safeLanding) {
+                if (!ctx.log.landed) ctx.log.landed = {};
+                ctx.log.landed[id] = {
+                    checkpointId: safeLanding.checkpoint.id,
+                    checkpointName: safeLanding.checkpoint.name,
+                    faction: safeLanding.checkpoint.faction,
+                    step
+                };
+                // Smoothly roll out and level on the runway for remaining points of this turn.
+                const parkedY = AirArenaBaseFlags.LANDING_CONFIG.parkedY;
+                const curQuat = getQuatAt(ratio, t.pathQuats);
+                const eul = new THREE.Euler().setFromQuaternion(curQuat, 'YXZ');
+                const flatQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, eul.y, 0, 'YXZ'));
+                const fwdFlat = new THREE.Vector3(0, 0, 1).applyQuaternion(flatQuat);
+                let rollPos = currentPos.clone();
+                rollPos.y = parkedY;
+                const startIdx = Math.max(0, Math.floor(ratio * (t.pathPoints.length - 1)));
+                for (let ri = startIdx; ri < t.pathPoints.length; ri++) {
+                    const decel = Math.max(0, 1 - (ri - startIdx) / Math.max(1, t.pathPoints.length - startIdx));
+                    rollPos = rollPos.clone().addScaledVector(fwdFlat, 0.16 * decel);
+                    rollPos.y = parkedY;
+                    t.pathPoints[ri] = rollPos.clone();
+                    t.pathQuats[ri] = flatQuat.clone();
+                    if (ctx.log[id] && ctx.log[id].pts) ctx.log[id].pts[ri] = rollPos.clone();
+                    if (ctx.log[id] && ctx.log[id].quats) ctx.log[id].quats[ri] = flatQuat.clone();
+                }
+            } else if (currentPos.y <= minH + 0.15) {
+                hasCollided = true; collisionType = "ground";
+            }
         }
 
         // Left combat airspace (horizontal cylinder around battlefield center).

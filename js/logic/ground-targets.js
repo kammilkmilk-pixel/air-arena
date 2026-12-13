@@ -139,8 +139,77 @@
             }
         }
         targets.forEach((t) => {
-            if (!t || t.destroyed) return;
+            if (!t) return;
+            const fac = String(t.faction || '').toLowerCase();
+            if (t.kind === 'flag') {
+                // 3D Runway Checkpoint Flag + glowing landing circle (dims/collapses when destroyed)
+                const flagCol = fac === 'blue' ? 0x38bdf8 : (fac === 'red' ? 0xff4455 : 0xffd24a);
+                const alive = !t.destroyed;
+                const poleH = alive ? 14 : 3.2;
+                const pole = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.28, 0.35, poleH, 8),
+                    new THREE.MeshBasicMaterial({ color: alive ? 0xe2e8f0 : 0x475569 })
+                );
+                pole.position.set(t.x, t.y + poleH * 0.5, t.z);
+                pole.userData.groundTargetId = t.id;
+                _group.add(pole);
+
+                if (alive) {
+                    const banner = new THREE.Mesh(
+                        new THREE.PlaneGeometry(7.2, 4.2),
+                        new THREE.MeshBasicMaterial({ color: flagCol, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+                    );
+                    banner.position.set(t.x + 3.6, t.y + poleH - 2.2, t.z);
+                    banner.userData.groundTargetId = t.id;
+                    _group.add(banner);
+
+                    const beacon = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.95, 10, 8),
+                        new THREE.MeshBasicMaterial({ color: flagCol })
+                    );
+                    beacon.position.set(t.x, t.y + poleH + 0.5, t.z);
+                    beacon.userData.groundTargetId = t.id;
+                    _group.add(beacon);
+                }
+
+                const padRing = new THREE.Mesh(
+                    _ringGeo,
+                    new THREE.MeshBasicMaterial({
+                        color: alive ? flagCol : 0x334155,
+                        transparent: true,
+                        opacity: alive ? 0.55 : 0.18,
+                        side: THREE.DoubleSide,
+                        depthWrite: false
+                    })
+                );
+                padRing.rotation.x = -Math.PI / 2;
+                padRing.position.set(t.x, t.y + 0.42, t.z);
+                padRing.scale.setScalar(t.radius);
+                padRing.userData.groundTargetId = t.id;
+                _group.add(padRing);
+                return;
+            }
+            if (t.destroyed) return;
             const col = KIND_COLOR[t.kind] || KIND_COLOR.default;
+            if (t.kind === 'aaa') {
+                // 3D Twin-Barrel AAA Turret on top of concrete pad
+                const turretCol = fac === 'blue' ? 0x38bdf8 : (fac === 'red' ? 0xff6655 : col);
+                const base = new THREE.Mesh(
+                    new THREE.CylinderGeometry(2.2, 2.8, 1.6, 10),
+                    new THREE.MeshBasicMaterial({ color: 0x3f4752 })
+                );
+                base.position.set(t.x, t.y + 2.2, t.z);
+                base.userData.groundTargetId = t.id;
+                const bGeo = new THREE.CylinderGeometry(0.22, 0.25, 4.6, 6);
+                const bMat = new THREE.MeshBasicMaterial({ color: turretCol });
+                const barrelL = new THREE.Mesh(bGeo, bMat);
+                barrelL.position.set(t.x - 0.65, t.y + 4.0, t.z);
+                barrelL.rotation.x = fac === 'blue' ? -0.55 : 0.55;
+                const barrelR = new THREE.Mesh(bGeo, bMat);
+                barrelR.position.set(t.x + 0.65, t.y + 4.0, t.z);
+                barrelR.rotation.x = fac === 'blue' ? -0.55 : 0.55;
+                _group.add(base, barrelL, barrelR);
+            }
             const marker = new THREE.Mesh(
                 _markerGeo,
                 new THREE.MeshBasicMaterial({
@@ -165,7 +234,7 @@
 
             _group.add(marker, ring);
         });
-        _group.visible = targets.some((t) => t && !t.destroyed);
+        _group.visible = targets.length > 0;
     }
 
     /**
@@ -173,7 +242,13 @@
      */
     function loadFromMapDoc(doc, opts) {
         clear();
-        const authored = doc && Array.isArray(doc.groundTargets) ? normalizeList(doc.groundTargets) : [];
+        const rule = (opts && opts.gameRule)
+            || ((typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.isBaseFlagsMode && AirArenaBaseFlags.isBaseFlagsMode())
+                ? 'base-flags' : 'standard');
+        const rawList = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.buildCombinedGroundTargets === 'function')
+            ? AirArenaBaseFlags.buildCombinedGroundTargets(doc || {}, rule)
+            : (doc && Array.isArray(doc.groundTargets) ? doc.groundTargets : []);
+        const authored = Array.isArray(rawList) ? normalizeList(rawList) : [];
         if (authored.length) {
             targets = authored;
         } else if (!(opts && opts.seed === false)) {

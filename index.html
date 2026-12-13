@@ -80,6 +80,14 @@
                         </div>
                         <div id="match-mode-hint" class="match-setup-hint">1v1：紅藍各一架，適合單挑與練習武器／箔條。僅 RED-1 與 BLUE-1 參戰。</div>
                     </div>
+                    <div class="match-setup-section" id="catalog-rule-section">
+                        <div class="match-setup-label">遊戲規則</div>
+                        <div class="match-rule-row">
+                            <button type="button" class="match-rule-btn is-active" data-game-rule="standard">標準空戰</button>
+                            <button type="button" class="match-rule-btn" data-game-rule="base-flags">⚑ 搶旗攻防</button>
+                        </div>
+                        <div id="match-rule-hint" class="match-setup-hint">標準空戰：擊墜敵方全部戰機獲勝。切換「搶旗攻防」可在己方基地上空出生、降落跑道 3 檢查點重選補給武器，3 旗全毀則戰敗。</div>
+                    </div>
                     <div class="match-setup-section">
                         <div class="match-setup-label" data-i18n="catalog.mapLabel">選擇地圖</div>
                         <div class="match-map-row">
@@ -161,6 +169,13 @@
                 <div class="replay-timeline-container">
                     <input type="range" id="replay-slider" min="1" max="1" value="1" step="0.01" disabled>
                 </div>
+                <span id="base-flags-hud" class="base-flags-hud" hidden>
+                    <span class="flag-group flag-group-red" title="紅方跑道 3 檢查點">RED <span id="flags-red-pips" class="flag-pips">⚑⚑⚑</span></span>
+                    <span class="flag-sep">vs</span>
+                    <span class="flag-group flag-group-blue" title="藍方跑道 3 檢查點">BLUE <span id="flags-blue-pips" class="flag-pips">⚑⚑⚑</span></span>
+                </span>
+                <button type="button" id="btn-land-takeoff" class="replay-btn land-takeoff-btn" hidden title="開啟降落輔助／起飛／重選武裝">🛬 降落輔助</button>
+                <button type="button" id="btn-open-rearm" class="replay-btn rearm-open-btn" hidden title="在跑道檢查點重新選擇與補給武器">🔧 重選武裝</button>
                 <button id="btn-ai-debug-export-all" class="replay-btn replay-export-all" type="button" title="複製全機決策文字並下載 JSON（含自動軌跡）">全機決策</button>
             </div>
             <button id="btn-replay-main-toggle" class="replay-main-toggle" type="button" aria-expanded="true" aria-controls="replay-control-fold" title="收合隊伍／狀態／決策樹" aria-label="收合隊伍／狀態／決策樹">▴</button>
@@ -748,7 +763,36 @@
     <script src="js/logic/gun-ballistics.js?v=gunburst1"></script>
     <script src="js/logic/sarh.js?v=fox1s1"></script>
     <script src="js/logic/weapon.js?v=fox1s1-hitrad2"></script>
+    <!-- 🛬 跑道降落武裝補給面板（搶旗模式） -->
+    <div id="rearm-modal" class="rearm-modal" hidden role="dialog" aria-modal="true" aria-label="基地跑道武裝補給">
+        <div class="rearm-modal-card">
+            <div class="rearm-modal-header">
+                <div class="rearm-modal-title" id="rearm-modal-title">🛬 跑道檢查點補給</div>
+                <button type="button" id="btn-rearm-close" class="rearm-close-btn" title="關閉">×</button>
+            </div>
+            <div class="rearm-modal-sub" id="rearm-modal-sub">機體已修復至 100% HP，熱誘彈／箔條已補滿。請重新選擇四具掛架武裝：</div>
+            <div class="rearm-presets">
+                <button type="button" class="rearm-preset-btn" data-rearm-preset="standard">標準混掛</button>
+                <button type="button" class="rearm-preset-btn" data-rearm-preset="fox2-priority">全 FOX-2</button>
+                <button type="button" class="rearm-preset-btn" data-rearm-preset="fox1-priority">全 FOX-1</button>
+                <button type="button" class="rearm-preset-btn" data-rearm-preset="fox2-rocket">火箭突擊</button>
+                <button type="button" class="rearm-preset-btn" data-rearm-preset="strike">對地炸彈</button>
+            </div>
+            <div class="rearm-pylon-grid">
+                <label class="rearm-pylon-field"><span>PYLON 1</span><select id="rearm-pylon-1"><option value="fox1">FOX-1</option><option value="fox2">FOX-2</option><option value="rocket">火箭</option><option value="bomb">炸彈</option><option value="empty">空掛</option></select></label>
+                <label class="rearm-pylon-field"><span>PYLON 2</span><select id="rearm-pylon-2"><option value="fox1">FOX-1</option><option value="fox2">FOX-2</option><option value="rocket">火箭</option><option value="bomb">炸彈</option><option value="empty">空掛</option></select></label>
+                <label class="rearm-pylon-field"><span>PYLON 3</span><select id="rearm-pylon-3"><option value="fox1">FOX-1</option><option value="fox2">FOX-2</option><option value="rocket">火箭</option><option value="bomb">炸彈</option><option value="empty">空掛</option></select></label>
+                <label class="rearm-pylon-field"><span>PYLON 4</span><select id="rearm-pylon-4"><option value="fox1">FOX-1</option><option value="fox2">FOX-2</option><option value="rocket">火箭</option><option value="bomb">炸彈</option><option value="empty">空掛</option></select></label>
+            </div>
+            <div class="rearm-modal-actions">
+                <button type="button" id="btn-rearm-takeoff" class="rearm-primary-btn">🛫 確認補給並準備起飛</button>
+                <button type="button" id="btn-rearm-park" class="rearm-secondary-btn">確認補給（留在跑道）</button>
+            </div>
+        </div>
+    </div>
+
     <script src="js/logic/combat-helpers.js?v=mhit5-wake2"></script>
+    <script src="js/logic/base-flags.js"></script>
     <script src="js/logic/ground-targets.js"></script>
     <script src="js/logic/bomb.js?v=bomb-ccip2"></script>
     <script src="js/logic/rocket.js?v=rkt-orient1"></script>

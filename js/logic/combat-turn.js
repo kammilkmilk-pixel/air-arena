@@ -89,9 +89,45 @@ function executeTurnSimultaneously() {
                 ctx.hp[id] = teams[id].hp;
                 ctx.death[id] = -1;
                 ctx.log.hpTrack[id] = new Array(arrayLen).fill(0);
+                // Track takeoff state if currently landed and throttle > 2.2
+                const thr0 = (teams[id].chain && teams[id].chain[0] && teams[id].chain[0].throttle != null)
+                    ? Number(teams[id].chain[0].throttle)
+                    : Number(teams[id].throttle);
+                teams[id].takingOffThisTurn = !!(teams[id].landed && thr0 > 2.2);
             });
 
             processFlightPaths(ctx);
+
+            // Base dual AAA autocannon defense (weakened aim, building-occluded LOS).
+            let aaaHitsByTeam = {};
+            if (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.planAaaFireForTurn === 'function'
+                && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function') {
+                const gtsNow = AirArenaGroundTargets.list();
+                const aaaAcs = ids.map((id) => {
+                    const t = teams[id];
+                    return {
+                        id,
+                        faction: combatFactionOf(id),
+                        alive: !!(t && !t.isDestroyed && t.pathPoints && t.pathPoints.length >= 2),
+                        samplePos: (r) => getPosAt(r, t.pathPoints, t.pathQuats)
+                    };
+                });
+                const hasObs = (typeof obstacles !== 'undefined' && Array.isArray(obstacles) && obstacles.length > 0);
+                const isLosBlocked = (hasObs && typeof AirArenaObstacleBvh !== 'undefined' && AirArenaObstacleBvh.anyHitBetween)
+                    ? (o, p) => AirArenaObstacleBvh.anyHitBetween(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(p.x, p.y, p.z), 0, obstacles, 1e-4)
+                    : null;
+                const aaaPlan = AirArenaBaseFlags.planAaaFireForTurn({
+                    turnNo: currentTurn,
+                    stepsPerTurn: steps,
+                    groundTargets: gtsNow,
+                    aircrafts: aaaAcs,
+                    isLosBlocked
+                });
+                if (aaaPlan && Array.isArray(aaaPlan.shots) && aaaPlan.shots.length) {
+                    ctx.log.aaaShots = aaaPlan.shots;
+                    aaaHitsByTeam = aaaPlan.hitsByTeam || {};
+                }
+            }
             if (typeof AirArenaBomb !== 'undefined' && typeof AirArenaBomb.processBombDrops === 'function') {
                 AirArenaBomb.processBombDrops(ctx);
             } else if (typeof GameContext !== 'undefined' && GameContext.callService) {
@@ -124,6 +160,24 @@ function executeTurnSimultaneously() {
                 } else if (typeof GameContext !== 'undefined' && GameContext.callService) {
                     GameContext.callService('resolveRocketsForStep', step, ratio, ctx);
                 }
+                // Apply scheduled AAA autocannon hits for this step
+                Object.keys(aaaHitsByTeam).forEach((victimId) => {
+                    if (ctx.death[victimId] !== -1) return;
+                    const arr = aaaHitsByTeam[victimId];
+                    for (let hi = 0; hi < arr.length; hi++) {
+                        const hit = arr[hi];
+                        if (hit.step !== step) continue;
+                        ctx.hp[victimId] -= hit.damage;
+                        if (ctx.log[victimId]) {
+                            ctx.log[victimId].damageTaken += hit.damage;
+                            if (!Array.isArray(ctx.log[victimId].damageSteps)) ctx.log[victimId].damageSteps = [];
+                            ctx.log[victimId].damageSteps.push(step);
+                        }
+                        if (hit.pos && typeof sparkBurstTrigger === 'function') {
+                            ctx.log.vfxTriggers.push(sparkBurstTrigger(step, new THREE.Vector3(hit.pos.x, hit.pos.y, hit.pos.z), 12, 0.5));
+                        }
+                    }
+                });
                 resolveDamageAndDeathForStep(step, ratio, ctx);
             }
             hitch.resolve = nowMs() - hitch.t0 - hitch.paths;
@@ -139,6 +193,16 @@ function executeTurnSimultaneously() {
                 ctx.log.winner = "DRAW (雙方同歸於盡)";
                 if (redGone && !blueGone) ctx.log.winner = "BLUE TEAM 勝利";
                 if (!redGone && blueGone) ctx.log.winner = "RED TEAM 勝利";
+            }
+            // Capture-the-Flag (Base Flags) 3-checkpoint destruction defeat rule
+            if (typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.isBaseFlagsMode && AirArenaBaseFlags.isBaseFlagsMode()
+                && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function') {
+                const flagRes = AirArenaBaseFlags.evaluateFlagVictory(AirArenaGroundTargets.list({ includeDestroyed: true }));
+                ctx.log.flagStatus = flagRes;
+                if (flagRes && flagRes.gameOver && !ctx.log.winner) {
+                    ctx.log.winner = flagRes.winner;
+                    ctx.log.flagVictory = flagRes;
+                }
             }
 
             ids.forEach(id => {
@@ -416,6 +480,39 @@ function finishTurnSimultaneously() {
             }
             
             GameContext.stateMachine.setPostTurnPose(id, finalPos, finalQuat);
+
+            // Settle runway landing / takeoff state
+            const landedInfo = lastLog && lastLog.landed ? lastLog.landed[id] : null;
+            if (landedInfo) {
+                t.landed = true;
+                t.landedCheckpointId = landedInfo.checkpointId || null;
+                t.landingArmed = false;
+                t.takingOffThisTurn = false;
+                t.rearmedThisLanding = false;
+                t.stalled = false;
+                t.ap = 60;
+                t.speed = 12;
+                if (t.aiEnabled && typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.rearmTeamPylons) {
+                    AirArenaBaseFlags.rearmTeamPylons(t);
+                    if (typeof rebuildAircraftPylons === 'function') rebuildAircraftPylons(t);
+                } else if (!t.aiEnabled) {
+                    if (typeof showSMSAlert === 'function') {
+                        showSMSAlert(`🛬 ${String(id).toUpperCase()} 已降落「${landedInfo.checkpointName || '跑道檢查點'}」— 可重新選擇武裝與補給！`, '#38bdf8');
+                    }
+                    if (typeof window.uiOpenRearmModal === 'function') {
+                        setTimeout(() => window.uiOpenRearmModal(id), 120);
+                    }
+                }
+            } else if (t.takingOffThisTurn && finalPos && finalPos.y > 4) {
+                t.landed = false;
+                t.landedCheckpointId = null;
+                t.takingOffThisTurn = false;
+                t.rearmedThisLanding = false;
+                t.landingArmed = false;
+                if (!t.aiEnabled && typeof showSMSAlert === 'function') {
+                    showSMSAlert(`🛫 ${String(id).toUpperCase()} 已升空離地！`, '#4ade80');
+                }
+            }
 
             const authChain = (logBlock && Array.isArray(logBlock.chain) && logBlock.chain.length > 0)
                 ? logBlock.chain

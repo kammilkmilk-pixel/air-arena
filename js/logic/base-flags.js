@@ -1,0 +1,636 @@
+// ============================================================================
+// base-flags.js — Capture-the-Flag (Base Flags) Mode + Aircraft Landing/Rearm
+//                 + Dual Base-End AAA Autocannon Defense (Weakened Aim)
+// Standalone zero-Three-dependency core logic module.
+// ============================================================================
+(function initBaseFlags(root, factory) {
+    const api = factory();
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    if (root) root.AirArenaBaseFlags = api;
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this), function () {
+    'use strict';
+
+    const GAME_RULES = Object.freeze(['standard', 'base-flags']);
+
+    const AAA_CONFIG = Object.freeze({
+        range: 165,
+        maxAlt: 115,
+        roundsPerTurn: 14,
+        damagePerHit: 7,
+        maxHitsPerGunPerTurn: 2,
+        // Intentionally weakened aim: lagging lead + wide angular cone so maneuvering planes dodge most rounds.
+        leadFactor: 0.52,
+        spreadRad: 0.115, // ~6.6 deg cone (fighter cannon is 0.012 rad)
+        hitRadius: 2.0,
+        muzzleHeight: 2.4,
+        muzzleSpeed: 195
+    });
+
+    const LANDING_CONFIG = Object.freeze({
+        touchdownBandY: 2.4,
+        checkpointRadius: 30,
+        runwayPadMargin: 6,
+        maxDiveForwardY: -0.62,
+        minUpY: 0.38,
+        maxTouchdownThrottle: 3.6,
+        assistRange: 175,
+        assistMaxAlt: 65,
+        takeoffGraceSteps: 36,
+        parkedY: 0.65
+    });
+
+    function sanitizeGameRule(raw) {
+        const s = String(raw || '').trim().toLowerCase();
+        if (s === 'base-flags' || s === 'ctf' || s === 'flags' || s === 'flag') return 'base-flags';
+        return 'standard';
+    }
+
+    function isBaseFlagsMode(matchCfg) {
+        if (matchCfg && typeof matchCfg === 'object') {
+            return sanitizeGameRule(matchCfg.gameRule) === 'base-flags';
+        }
+        if (typeof GameContext !== 'undefined' && typeof GameContext.getMatchConfig === 'function') {
+            const cfg = GameContext.getMatchConfig();
+            return sanitizeGameRule(cfg && cfg.gameRule) === 'base-flags';
+        }
+        return false;
+    }
+
+    function teamFaction(teamId) {
+        const s = String(teamId || '').toLowerCase();
+        if (s.startsWith('blue')) return 'blue';
+        if (s.startsWith('red')) return 'red';
+        return null;
+    }
+
+    /**
+     * Resolve runways (each with 3 checkpoints: West end, Middle, East end) for the active map.
+     * Uses explicit mapDoc.runways (e.g. nyc_theater.json) or synthesizes symmetric fallback runways.
+     */
+    function getRunwaysForMap(mapDoc) {
+        if (mapDoc && Array.isArray(mapDoc.runways) && mapDoc.runways.length >= 2) {
+            return mapDoc.runways.map((r) => ({
+                id: String(r.id || `runway_${r.faction || 'neutral'}`),
+                faction: String(r.faction || 'neutral').toLowerCase(),
+                name: String(r.name || '基地跑道'),
+                x: Number(r.x) || 0,
+                y: Number(r.y) || 0.35,
+                z: Number(r.z) || 0,
+                halfW: Number(r.halfW) || 84,
+                halfD: Number(r.halfD) || 18,
+                headingYaw: Number.isFinite(Number(r.headingYaw)) ? Number(r.headingYaw) : (String(r.faction).toLowerCase() === 'blue' ? Math.PI : 0),
+                checkpoints: Array.isArray(r.checkpoints) ? r.checkpoints.map((cp) => Object.assign({}, cp)) : []
+            }));
+        }
+        const env = (mapDoc && (mapDoc.envelope || mapDoc.ground)) || {};
+        const cx = Number.isFinite(Number(env.centerX)) ? Number(env.centerX) : 10;
+        const cz = Number.isFinite(Number(env.centerZ)) ? Number(env.centerZ) : 0;
+        const softR = (Number(env.diameter) || 1000) * 0.5 - (Number(env.softMargin) || 360);
+        const zOff = Math.max(95, Math.min(255, Math.round(softR * 0.78)));
+        const span = 62;
+        return [
+            {
+                id: 'runway_red',
+                faction: 'red',
+                name: '紅方基地跑道',
+                x: cx, y: 0.35, z: cz - zOff,
+                halfW: span + 14, halfD: 18,
+                headingYaw: 0,
+                checkpoints: [
+                    { id: 'flag_red_w', name: '紅方西端旗幟', x: cx - span, y: 0, z: cz - zOff, radius: 11, hp: 100, kind: 'flag', faction: 'red' },
+                    { id: 'flag_red_c', name: '紅方中段旗幟', x: cx,        y: 0, z: cz - zOff, radius: 11, hp: 100, kind: 'flag', faction: 'red' },
+                    { id: 'flag_red_e', name: '紅方東端旗幟', x: cx + span, y: 0, z: cz - zOff, radius: 11, hp: 100, kind: 'flag', faction: 'red' }
+                ]
+            },
+            {
+                id: 'runway_blue',
+                faction: 'blue',
+                name: '藍方基地跑道',
+                x: cx, y: 0.35, z: cz + zOff,
+                halfW: span + 14, halfD: 18,
+                headingYaw: Math.PI,
+                checkpoints: [
+                    { id: 'flag_blue_w', name: '藍方西端旗幟', x: cx - span, y: 0, z: cz + zOff, radius: 11, hp: 100, kind: 'flag', faction: 'blue' },
+                    { id: 'flag_blue_c', name: '藍方中段旗幟', x: cx,        y: 0, z: cz + zOff, radius: 11, hp: 100, kind: 'flag', faction: 'blue' },
+                    { id: 'flag_blue_e', name: '藍方東端旗幟', x: cx + span, y: 0, z: cz + zOff, radius: 11, hp: 100, kind: 'flag', faction: 'blue' }
+                ]
+            }
+        ];
+    }
+
+    function buildBaseFlagTargets(mapDoc) {
+        const runways = getRunwaysForMap(mapDoc);
+        const out = [];
+        runways.forEach((rwy) => {
+            (rwy.checkpoints || []).forEach((cp, idx) => {
+                out.push({
+                    id: String(cp.id || `flag_${rwy.faction}_${idx}`),
+                    name: String(cp.name || `${rwy.faction} 檢查點 ${idx + 1}`),
+                    x: Number(cp.x) || rwy.x,
+                    y: Number(cp.y) || 0,
+                    z: Number(cp.z) || rwy.z,
+                    radius: Math.max(6, Number(cp.radius) || 11),
+                    hp: Math.max(20, Number(cp.hp) || 100),
+                    kind: 'flag',
+                    faction: String(cp.faction || rwy.faction || 'neutral').toLowerCase()
+                });
+            });
+        });
+        return out;
+    }
+
+    /**
+     * Merge map groundTargets with the 6 runway checkpoints when gameRule === 'base-flags'.
+     */
+    function buildCombinedGroundTargets(mapDoc, gameRule) {
+        const base = (mapDoc && Array.isArray(mapDoc.groundTargets))
+            ? mapDoc.groundTargets.map((g) => Object.assign({}, g))
+            : [];
+        if (sanitizeGameRule(gameRule) !== 'base-flags') return base;
+        const flags = buildBaseFlagTargets(mapDoc);
+        const existingIds = new Set(base.map((g) => g && g.id));
+        flags.forEach((f) => {
+            if (!existingIds.has(f.id)) base.push(f);
+        });
+        return base;
+    }
+
+    /**
+     * Compute aircraft spawn spots directly above each team's own military base runway.
+     */
+    function computeBaseSpawnSpots(opts = {}) {
+        const mapDoc = opts.mapDoc || null;
+        const mode = String(opts.mode || '2v2').toLowerCase();
+        const alt = Math.max(28, Math.min(95, Number(opts.altitude) || 52));
+        const runways = getRunwaysForMap(mapDoc);
+        const redRwy = runways.find((r) => r.faction === 'red') || runways[0];
+        const blueRwy = runways.find((r) => r.faction === 'blue') || runways[1] || runways[0];
+
+        const rx = redRwy ? redRwy.x : 10;
+        const rz = redRwy ? redRwy.z : -255;
+        const bx = blueRwy ? blueRwy.x : 10;
+        const bz = blueRwy ? blueRwy.z : 255;
+        // Place aircraft over their own runway facing toward the opposing base.
+        const redYaw = bz >= rz ? 0 : Math.PI;
+        const blueYaw = bz >= rz ? Math.PI : 0;
+        const rIn = bz >= rz ? 1 : -1;
+        const bIn = -rIn;
+
+        if (mode === '4v4') {
+            return {
+                red:   { x: rx - 32, y: alt, z: rz + rIn * 8,  yaw: redYaw },
+                red2:  { x: rx - 20, y: alt, z: rz + rIn * 2,  yaw: redYaw },
+                red3:  { x: rx + 20, y: alt, z: rz + rIn * 8,  yaw: redYaw },
+                red4:  { x: rx + 32, y: alt, z: rz + rIn * 2,  yaw: redYaw },
+                blue:  { x: bx - 32, y: alt, z: bz + bIn * 8,  yaw: blueYaw },
+                blue2: { x: bx - 20, y: alt, z: bz + bIn * 2,  yaw: blueYaw },
+                blue3: { x: bx + 20, y: alt, z: bz + bIn * 8,  yaw: blueYaw },
+                blue4: { x: bx + 32, y: alt, z: bz + bIn * 2,  yaw: blueYaw }
+            };
+        }
+        if (mode === '3v3') {
+            return {
+                red:   { x: rx,      y: alt, z: rz + rIn * 10, yaw: redYaw },
+                red2:  { x: rx + 14, y: alt, z: rz + rIn * 4,  yaw: redYaw },
+                red3:  { x: rx - 14, y: alt, z: rz + rIn * 4,  yaw: redYaw },
+                red4:  { x: rx + 28, y: alt, z: rz - rIn * 2,  yaw: redYaw },
+                blue:  { x: bx,      y: alt, z: bz + bIn * 10, yaw: blueYaw },
+                blue2: { x: bx + 14, y: alt, z: bz + bIn * 4,  yaw: blueYaw },
+                blue3: { x: bx - 14, y: alt, z: bz + bIn * 4,  yaw: blueYaw },
+                blue4: { x: bx + 28, y: alt, z: bz - bIn * 2,  yaw: blueYaw }
+            };
+        }
+        // 1v1 / 2v2
+        return {
+            red:   { x: rx - 6,  y: alt, z: rz + rIn * 8,  yaw: redYaw },
+            red2:  { x: rx + 10, y: alt, z: rz + rIn * 3,  yaw: redYaw },
+            red3:  { x: rx - 22, y: alt, z: rz + rIn * 3,  yaw: redYaw },
+            red4:  { x: rx + 26, y: alt, z: rz - rIn * 2,  yaw: redYaw },
+            blue:  { x: bx - 6,  y: alt, z: bz + bIn * 8,  yaw: blueYaw },
+            blue2: { x: bx + 10, y: alt, z: bz + bIn * 3,  yaw: blueYaw },
+            blue3: { x: bx - 22, y: alt, z: bz + bIn * 3,  yaw: blueYaw },
+            blue4: { x: bx + 26, y: alt, z: bz - bIn * 2,  yaw: blueYaw }
+        };
+    }
+
+    /**
+     * Find a living friendly runway checkpoint under pos (within checkpointRadius OR on the friendly runway while >= 1 flag lives).
+     */
+    function findFriendlyCheckpointAt(pos, faction, groundTargets, runways) {
+        if (!pos || !faction) return null;
+        const fac = String(faction).toLowerCase();
+        const px = Number(pos.x) || 0;
+        const pz = Number(pos.z) || 0;
+
+        const flags = (Array.isArray(groundTargets) ? groundTargets : []).filter((gt) =>
+            gt && gt.kind === 'flag' && !gt.destroyed && (gt.hp == null || gt.hp > 0) &&
+            String(gt.faction || '').toLowerCase() === fac
+        );
+        if (!flags.length) return null;
+
+        let nearest = null;
+        let nearestD = Infinity;
+        for (let i = 0; i < flags.length; i++) {
+            const f = flags[i];
+            const d = Math.hypot(px - (Number(f.x) || 0), pz - (Number(f.z) || 0));
+            if (d < nearestD) {
+                nearestD = d;
+                nearest = f;
+            }
+        }
+        if (nearest && nearestD <= LANDING_CONFIG.checkpointRadius) {
+            return { checkpoint: nearest, distXZ: nearestD, onPad: true };
+        }
+
+        // Also allow touching down anywhere along the friendly runway strip if at least 1 friendly flag is alive.
+        const rwy = (Array.isArray(runways) ? runways : []).find((r) => String(r.faction || '').toLowerCase() === fac);
+        if (rwy && nearest) {
+            const dx = Math.abs(px - rwy.x);
+            const dz = Math.abs(pz - rwy.z);
+            if (dx <= rwy.halfW + LANDING_CONFIG.runwayPadMargin && dz <= rwy.halfD + LANDING_CONFIG.runwayPadMargin) {
+                return { checkpoint: nearest, distXZ: nearestD, onPad: true };
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Evaluate whether low-altitude ground contact counts as a safe runway landing instead of a ground crash.
+     */
+    function evaluateLandingTouchdown(pos, attitude = {}, team = {}, opts = {}) {
+        if (!pos) return { ok: false, reason: 'no_pos' };
+        const minH = Number.isFinite(Number(opts.minH)) ? Number(opts.minH) : 0.5;
+        const y = Number(pos.y);
+        if (!Number.isFinite(y) || y > minH + LANDING_CONFIG.touchdownBandY) {
+            return { ok: false, reason: 'too_high' };
+        }
+        const fac = teamFaction(opts.teamId || team.id) || (team.faction ? String(team.faction).toLowerCase() : null);
+        if (!fac) return { ok: false, reason: 'no_faction' };
+
+        const hit = findFriendlyCheckpointAt(pos, fac, opts.groundTargets, opts.runways);
+        if (!hit) return { ok: false, reason: 'off_friendly_checkpoint' };
+
+        const fwdY = Number.isFinite(Number(attitude.forwardY)) ? Number(attitude.forwardY) : 0;
+        const upY = Number.isFinite(Number(attitude.upY)) ? Number(attitude.upY) : 1;
+        const throttle = Number.isFinite(Number(opts.throttle)) ? Number(opts.throttle) : (Number(team.throttle) || 2);
+        const landingArmed = !!(opts.landingArmed || team.landingArmed);
+
+        const maxDive = landingArmed ? -0.74 : LANDING_CONFIG.maxDiveForwardY;
+        if (fwdY < maxDive) return { ok: false, reason: 'steep_dive' };
+        if (upY < LANDING_CONFIG.minUpY) return { ok: false, reason: 'inverted' };
+        if (!landingArmed && throttle > LANDING_CONFIG.maxTouchdownThrottle) return { ok: false, reason: 'too_fast' };
+
+        return {
+            ok: true,
+            checkpoint: hit.checkpoint,
+            distXZ: hit.distXZ
+        };
+    }
+
+    /**
+     * Check if aircraft is close enough to a living friendly checkpoint to offer HUD Landing Assist.
+     */
+    function findNearestFriendlyCheckpoint(pos, faction, groundTargets) {
+        if (!pos || !faction) return null;
+        const fac = String(faction).toLowerCase();
+        const px = Number(pos.x) || 0;
+        const pz = Number(pos.z) || 0;
+        const flags = (Array.isArray(groundTargets) ? groundTargets : []).filter((gt) =>
+            gt && gt.kind === 'flag' && !gt.destroyed && (gt.hp == null || gt.hp > 0) &&
+            String(gt.faction || '').toLowerCase() === fac
+        );
+        let best = null;
+        let bestD = Infinity;
+        for (let i = 0; i < flags.length; i++) {
+            const f = flags[i];
+            const d = Math.hypot(px - (Number(f.x) || 0), pz - (Number(f.z) || 0));
+            if (d < bestD) {
+                bestD = d;
+                best = f;
+            }
+        }
+        return best ? { checkpoint: best, distXZ: bestD } : null;
+    }
+
+    /**
+     * Compute gentle glide-slope controls toward the nearest living friendly checkpoint for Landing Assist.
+     */
+    function computeLandingAssistStick(pos, fwd, checkpoint) {
+        if (!pos || !fwd || !checkpoint) return null;
+        const dx = (Number(checkpoint.x) || 0) - (Number(pos.x) || 0);
+        const dz = (Number(checkpoint.z) || 0) - (Number(pos.z) || 0);
+        const distXZ = Math.hypot(dx, dz);
+        const fx = Number(fwd.x) || 0;
+        const fz = Number(fwd.z) || 1;
+        const fl = Math.hypot(fx, fz) || 1;
+
+        // Horizontal cross: positive = target to left (+joyX), negative = right (-joyX)
+        const cross = distXZ > 0.5 ? (fz * dx - fx * dz) / (fl * distXZ) : 0;
+        const dot = distXZ > 0.5 ? (fx * dx + fz * dz) / (fl * distXZ) : 1;
+        let joyX = Math.max(-0.75, Math.min(0.75, cross * 1.35));
+        if (dot < -0.15 && Math.abs(joyX) < 0.45) {
+            joyX = cross >= 0 ? 0.65 : -0.65;
+        }
+
+        const alt = Math.max(0, Number(pos.y) || 0);
+        const targetAlt = distXZ < 35 ? 0.5 : Math.min(24, distXZ * 0.18);
+        const altErr = targetAlt - alt;
+        // Negative joyY pitches nose down; positive pitches nose up.
+        // Smooth steep glide when high above runway, gentle flare near tarmac.
+        const maxDown = alt > 14 ? -0.58 : -0.26;
+        const joyY = Math.max(maxDown, Math.min(0.24, altErr * 0.032));
+        const throttle = alt > 18 ? 2.2 : 1.5;
+
+        return {
+            joyX: Number(joyX.toFixed(2)),
+            joyY: Number(joyY.toFixed(2)),
+            throttle,
+            roll: Number((joyX * (Math.PI / 8)).toFixed(3)),
+            distXZ: Math.round(distXZ)
+        };
+    }
+
+    /**
+     * Count living vs total runway checkpoints (flags) per faction.
+     */
+    function countFlagsByFaction(groundTargets) {
+        const list = Array.isArray(groundTargets) ? groundTargets : [];
+        const res = { redAlive: 0, redTotal: 0, blueAlive: 0, blueTotal: 0 };
+        for (let i = 0; i < list.length; i++) {
+            const gt = list[i];
+            if (!gt || gt.kind !== 'flag') continue;
+            const fac = String(gt.faction || '').toLowerCase();
+            const alive = !gt.destroyed && (gt.hp == null || gt.hp > 0);
+            if (fac === 'red') {
+                res.redTotal++;
+                if (alive) res.redAlive++;
+            } else if (fac === 'blue') {
+                res.blueTotal++;
+                if (alive) res.blueAlive++;
+            }
+        }
+        return res;
+    }
+
+    /**
+     * Evaluate 3-checkpoint destruction defeat rule.
+     */
+    function evaluateFlagVictory(groundTargets) {
+        const counts = countFlagsByFaction(groundTargets);
+        const redLost = counts.redTotal > 0 && counts.redAlive === 0;
+        const blueLost = counts.blueTotal > 0 && counts.blueAlive === 0;
+        if (!redLost && !blueLost) {
+            return Object.assign({ gameOver: false, winner: null, reason: null }, counts);
+        }
+        if (redLost && blueLost) {
+            return Object.assign({ gameOver: true, winner: 'DRAW (雙方基地旗幟全毀)', reason: 'flags_draw' }, counts);
+        }
+        if (redLost) {
+            return Object.assign({ gameOver: true, winner: 'BLUE TEAM 勝利 (紅方基地 3 旗全毀)', reason: 'red_flags_destroyed' }, counts);
+        }
+        return Object.assign({ gameOver: true, winner: 'RED TEAM 勝利 (藍方基地 3 旗全毀)', reason: 'blue_flags_destroyed' }, counts);
+    }
+
+    /**
+     * Deterministic lightweight hash PRNG in [0, 1) for AAA spread.
+     */
+    function seededRand01(seed) {
+        let x = (seed | 0) ^ 0x9e3779b9;
+        x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+        x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+        return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+    }
+
+    /**
+     * Plan & resolve weakened-aim AAA autocannon bursts from all living `kind === 'aaa'` emplacements for one turn.
+     *
+     * @param {object} opts
+     *   - turnNo: number
+     *   - stepsPerTurn: number (default 100)
+     *   - groundTargets: array of ground targets
+     *   - aircrafts: array of { id, faction, alive, samplePos(ratio) -> {x,y,z} }
+     *   - isLosBlocked?: (origin, targetPos) => boolean
+     */
+    function planAaaFireForTurn(opts = {}) {
+        const turnNo = Number(opts.turnNo) || 1;
+        const steps = Math.max(10, Number(opts.stepsPerTurn) || 100);
+        const gts = Array.isArray(opts.groundTargets) ? opts.groundTargets : [];
+        const acs = Array.isArray(opts.aircrafts) ? opts.aircrafts : [];
+        const isLosBlocked = typeof opts.isLosBlocked === 'function' ? opts.isLosBlocked : null;
+
+        const aaas = gts.filter((g) => g && g.kind === 'aaa' && !g.destroyed && (g.hp == null || g.hp > 0));
+        const shots = [];
+        const hitsByTeam = {};
+
+        for (let ai = 0; ai < aaas.length; ai++) {
+            const aaa = aaas[ai];
+            const aaaFac = String(aaa.faction || '').toLowerCase();
+            if (!aaaFac) continue;
+            const origin = {
+                x: Number(aaa.x) || 0,
+                y: (Number(aaa.y) || 0) + AAA_CONFIG.muzzleHeight,
+                z: Number(aaa.z) || 0
+            };
+
+            // Pick nearest living hostile aircraft within range at mid-turn.
+            let target = null;
+            let bestDist = Infinity;
+            for (let ti = 0; ti < acs.length; ti++) {
+                const ac = acs[ti];
+                if (!ac || !ac.alive || String(ac.faction || '').toLowerCase() === aaaFac) continue;
+                const pMid = ac.samplePos(0.5);
+                if (!pMid || pMid.y > AAA_CONFIG.maxAlt) continue;
+                const d = Math.hypot(pMid.x - origin.x, pMid.y - origin.y, pMid.z - origin.z);
+                if (d <= AAA_CONFIG.range && d < bestDist) {
+                    if (isLosBlocked && isLosBlocked(origin, pMid)) continue;
+                    bestDist = d;
+                    target = ac;
+                }
+            }
+            if (!target) continue;
+
+            let gunHits = 0;
+            const nRounds = AAA_CONFIG.roundsPerTurn;
+            for (let r = 0; r < nRounds; r++) {
+                const ratio = (r + 0.5) / nRounds;
+                const step = Math.max(1, Math.min(steps - 1, Math.round(ratio * steps)));
+                const pNow = target.samplePos(ratio);
+                if (!pNow || pNow.y > AAA_CONFIG.maxAlt) continue;
+                const distNow = Math.hypot(pNow.x - origin.x, pNow.y - origin.y, pNow.z - origin.z);
+                if (distNow > AAA_CONFIG.range + 15) continue;
+                if (isLosBlocked && isLosBlocked(origin, pNow)) continue;
+
+                // Weakened lead: sample slightly ahead (imperfect leadFactor 0.52) + wide random cone spread.
+                const flightRatio = Math.min(0.25, (distNow / AAA_CONFIG.muzzleSpeed) * 0.45);
+                const pFuture = target.samplePos(Math.min(1, ratio + flightRatio));
+                const aimX = pNow.x + (pFuture.x - pNow.x) * AAA_CONFIG.leadFactor;
+                const aimY = pNow.y + (pFuture.y - pNow.y) * AAA_CONFIG.leadFactor;
+                const aimZ = pNow.z + (pFuture.z - pNow.z) * AAA_CONFIG.leadFactor;
+
+                let dx = aimX - origin.x;
+                let dy = aimY - origin.y;
+                let dz = aimZ - origin.z;
+                const dl = Math.hypot(dx, dy, dz) || 1;
+                dx /= dl; dy /= dl; dz /= dl;
+
+                // Orthonormal basis perpendicular to aim ray
+                let rx = dz, ry = 0, rz = -dx;
+                let rl = Math.hypot(rx, ry, rz);
+                if (rl < 1e-4) { rx = 1; ry = 0; rz = 0; rl = 1; }
+                rx /= rl; rz /= rl;
+                const ux = dy * rz - dz * ry;
+                const uy = dz * rx - dx * rz;
+                const uz = dx * ry - dy * rx;
+
+                const s1 = seededRand01(turnNo * 1315423 + ai * 9187 + r * 3571 + 17);
+                const s2 = seededRand01(turnNo * 1315423 + ai * 9187 + r * 3571 + 53);
+                const angle = s1 * Math.PI * 2;
+                const mag = Math.sqrt(s2) * AAA_CONFIG.spreadRad;
+                const offR = Math.cos(angle) * mag;
+                const offU = Math.sin(angle) * mag;
+
+                let dirX = dx + rx * offR + ux * offU;
+                let dirY = dy + ry * offR + uy * offU;
+                let dirZ = dz + rz * offR + uz * offU;
+                const dirL = Math.hypot(dirX, dirY, dirZ) || 1;
+                dirX /= dirL; dirY /= dirL; dirZ /= dirL;
+
+                // Evaluate closest point of this round against actual aircraft position at arrival time.
+                const arrRatio = Math.min(1, ratio + flightRatio);
+                const pArr = target.samplePos(arrRatio);
+                const toTx = pArr.x - origin.x;
+                const toTy = pArr.y - origin.y;
+                const toTz = pArr.z - origin.z;
+                const proj = Math.max(0, toTx * dirX + toTy * dirY + toTz * dirZ);
+                const cx = origin.x + dirX * proj;
+                const cy = origin.y + dirY * proj;
+                const cz = origin.z + dirZ * proj;
+                const missDist = Math.hypot(pArr.x - cx, pArr.y - cy, pArr.z - cz);
+
+                let hitTeamId = null;
+                let hitStep = null;
+                let damage = 0;
+                const traceLen = Math.min(AAA_CONFIG.range + 20, Math.max(40, proj + 18));
+                let endX = origin.x + dirX * traceLen;
+                let endY = Math.max(0.5, origin.y + dirY * traceLen);
+                let endZ = origin.z + dirZ * traceLen;
+
+                if (
+                    gunHits < AAA_CONFIG.maxHitsPerGunPerTurn &&
+                    proj > 4 && proj <= AAA_CONFIG.range + 15 &&
+                    missDist <= AAA_CONFIG.hitRadius
+                ) {
+                    gunHits++;
+                    hitTeamId = target.id;
+                    hitStep = Math.max(step, Math.min(steps, Math.round(arrRatio * steps)));
+                    damage = AAA_CONFIG.damagePerHit;
+                    endX = pArr.x;
+                    endY = pArr.y;
+                    endZ = pArr.z;
+                    if (!hitsByTeam[target.id]) hitsByTeam[target.id] = [];
+                    hitsByTeam[target.id].push({
+                        step: hitStep,
+                        damage,
+                        aaaId: aaa.id,
+                        faction: aaaFac,
+                        pos: { x: pArr.x, y: pArr.y, z: pArr.z }
+                    });
+                }
+
+                shots.push({
+                    aaaId: aaa.id,
+                    faction: aaaFac,
+                    origin: { x: origin.x, y: origin.y, z: origin.z },
+                    endPos: { x: endX, y: endY, z: endZ },
+                    step,
+                    hitTeamId,
+                    hitStep,
+                    damage
+                });
+            }
+        }
+
+        return { shots, hitsByTeam };
+    }
+
+    /**
+     * Rearm & repair an aircraft that has safely landed on a friendly runway checkpoint.
+     */
+    function rearmTeamPylons(team, pylonTypes, opts = {}) {
+        if (!team) return false;
+        const types = Array.isArray(pylonTypes) && pylonTypes.length === 4
+            ? pylonTypes.map((w) => {
+                const s = String(w || 'empty').toLowerCase();
+                return (s === 'fox1' || s === 'fox2' || s === 'rocket' || s === 'bomb' || s === 'empty') ? s : 'empty';
+            })
+            : null;
+
+        const maxHp = Number(opts.maxHp) || (typeof MAX_HP !== 'undefined' ? MAX_HP : 100);
+        const flareMax = Number(opts.flareAmmo) || (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.flare ? Number(CONFIG.weapons.flare.ammo) || 3 : 3);
+        const chaffMax = Number(opts.chaffAmmo) || (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.chaff ? Number(CONFIG.weapons.chaff.ammo) || 3 : 3);
+        const rocketCap = Number(opts.rocketPodAmmo) || (typeof CONFIG !== 'undefined' && CONFIG.weapons && CONFIG.weapons.rocket ? Number(CONFIG.weapons.rocket.podAmmo) || 6 : 6);
+
+        team.hp = maxHp;
+        team.flareAmmo = flareMax;
+        team.chaffAmmo = chaffMax;
+        team.gunHeat = 0;
+        team.flameout = false;
+        team.stalled = false;
+
+        if (types && Array.isArray(team.pylons)) {
+            for (let i = 0; i < Math.min(4, team.pylons.length); i++) {
+                const p = team.pylons[i];
+                if (!p) continue;
+                const wt = types[i];
+                p.weaponType = wt;
+                p.state = wt === 'empty' ? 'empty' : 'standby';
+                p.emptySinceTurn = null;
+                p.emptyPod = false;
+                if (wt === 'rocket') {
+                    p.ammo = rocketCap;
+                    p.ammoMax = rocketCap;
+                } else {
+                    delete p.ammo;
+                    delete p.ammoMax;
+                }
+            }
+        } else if (Array.isArray(team.pylons)) {
+            // Refill existing pylon types if no custom array provided.
+            team.pylons.forEach((p) => {
+                if (!p) return;
+                const wt = String(p.weaponType || 'empty').toLowerCase();
+                if (wt === 'empty') return;
+                p.state = 'standby';
+                p.emptySinceTurn = null;
+                p.emptyPod = false;
+                if (wt === 'rocket') {
+                    p.ammo = rocketCap;
+                    p.ammoMax = rocketCap;
+                }
+            });
+        }
+        team.rearmedThisLanding = true;
+        return true;
+    }
+
+    return {
+        GAME_RULES,
+        AAA_CONFIG,
+        LANDING_CONFIG,
+        sanitizeGameRule,
+        isBaseFlagsMode,
+        teamFaction,
+        getRunwaysForMap,
+        buildBaseFlagTargets,
+        buildCombinedGroundTargets,
+        computeBaseSpawnSpots,
+        findFriendlyCheckpointAt,
+        findNearestFriendlyCheckpoint,
+        evaluateLandingTouchdown,
+        computeLandingAssistStick,
+        countFlagsByFaction,
+        evaluateFlagVictory,
+        planAaaFireForTurn,
+        rearmTeamPylons
+    };
+});

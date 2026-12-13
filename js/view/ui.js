@@ -249,6 +249,7 @@ let uiMatchSetupState = {
     playMode: 'pve',
     coopLayout: 'wing',
     challengeId: 'skirmish',
+    gameRule: 'standard',
     lastPveChallengeId: 'skirmish',
     lastCoopChallengeId: 'coop-2v2',
     seats: {
@@ -740,6 +741,10 @@ function uiReadMatchSetupFromDom() {
     else if (challengeId === 'lab') challengeId = uiMatchSetupState.lastPveChallengeId || 'skirmish';
     const facBtn = document.querySelector('.match-faction-btn.is-active');
     const playerFaction = (facBtn && facBtn.getAttribute('data-faction') === 'blue') ? 'blue' : 'red';
+    const ruleBtn = document.querySelector('.match-rule-btn.is-active');
+    const gameRule = (ruleBtn && ruleBtn.getAttribute('data-game-rule') === 'base-flags')
+        ? 'base-flags'
+        : (uiMatchSetupState.gameRule === 'base-flags' ? 'base-flags' : 'standard');
     const seats = {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
         'red-2': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
@@ -803,6 +808,7 @@ function uiReadMatchSetupFromDom() {
         coopLayout,
         coop: playMode === 'coop',
         challengeId,
+        gameRule,
         lastPveChallengeId: playMode === 'pve' && challengeId !== 'lab'
             ? challengeId
             : (uiMatchSetupState.lastPveChallengeId || 'skirmish'),
@@ -1603,6 +1609,7 @@ function uiConfirmMatchSetup() {
         const cfg = GameContext.stateMachine.applyMatchConfig(draft);
         uiRefreshTeamModeButtons();
         uiRefreshAIDebugPanel();
+        if (typeof window.uiUpdateBaseFlagsHud === 'function') window.uiUpdateBaseFlagsHud();
 
         let activeId = 'red';
         if (netActive && net.getLocalSeatId) {
@@ -4999,3 +5006,283 @@ window.AirArenaAIDebug = {
     },
     trailMax: AI_DECISION_TRAIL_MAX
 };
+
+
+// ============================================================================
+// Base Flags (Capture-the-Flag) + Runway Landing Assist + Rearm Modal UI
+// ============================================================================
+(function initBaseFlagsUi() {
+    let rearmTargetTeamId = null;
+    const REARM_PRESETS = {
+        standard: ['fox1', 'fox2', 'fox2', 'fox1'],
+        'fox2-priority': ['fox2', 'fox2', 'fox2', 'fox2'],
+        'fox1-priority': ['fox1', 'fox1', 'fox1', 'fox1'],
+        'fox2-rocket': ['rocket', 'fox2', 'fox2', 'rocket'],
+        strike: ['bomb', 'fox2', 'fox2', 'rocket']
+    };
+
+    function renderFlagPips(alive, total) {
+        const n = Math.max(0, Number(total) || 3);
+        const a = Math.max(0, Math.min(n, Number(alive) || 0));
+        let html = '';
+        for (let i = 0; i < n; i++) {
+            html += `<span class="flag-pip${i < a ? '' : ' is-dead'}">⚑</span>`;
+        }
+        return html;
+    }
+
+    function updateBaseFlagsHud() {
+        const hud = document.getElementById('base-flags-hud');
+        const landBtn = document.getElementById('btn-land-takeoff');
+        const rearmBtn = document.getElementById('btn-open-rearm');
+        const isCtf = (typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.isBaseFlagsMode && AirArenaBaseFlags.isBaseFlagsMode());
+        if (hud) {
+            hud.hidden = !isCtf;
+            if (isCtf && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function') {
+                const counts = AirArenaBaseFlags.countFlagsByFaction(AirArenaGroundTargets.list({ includeDestroyed: true }));
+                const rEl = document.getElementById('flags-red-pips');
+                const bEl = document.getElementById('flags-blue-pips');
+                if (rEl) rEl.innerHTML = renderFlagPips(counts.redAlive, counts.redTotal || 3);
+                if (bEl) bEl.innerHTML = renderFlagPips(counts.blueAlive, counts.blueTotal || 3);
+            }
+        }
+
+        const activeId = (typeof GameContext !== 'undefined' && GameContext.getActiveTeamId)
+            ? GameContext.getActiveTeamId()
+            : (typeof window.tAct !== 'undefined' ? window.tAct : 'red');
+        const team = (typeof GameContext !== 'undefined' && GameContext.getTeam) ? GameContext.getTeam(activeId) : null;
+        if (!landBtn || !rearmBtn) return;
+
+        if (!isCtf || !team || team.isDestroyed || team.aiEnabled || !team.wrapper) {
+            landBtn.hidden = true;
+            rearmBtn.hidden = true;
+            return;
+        }
+
+        if (team.landed) {
+            landBtn.hidden = false;
+            landBtn.textContent = '🛫 準備起飛';
+            landBtn.classList.remove('is-armed');
+            rearmBtn.hidden = false;
+            return;
+        }
+
+        rearmBtn.hidden = true;
+        const gts = (typeof AirArenaGroundTargets !== 'undefined' && AirArenaGroundTargets.list) ? AirArenaGroundTargets.list() : [];
+        const fac = AirArenaBaseFlags.teamFaction(activeId);
+        const near = AirArenaBaseFlags.findNearestFriendlyCheckpoint(team.wrapper.position, fac, gts);
+        const alt = Number(team.wrapper.position.y) || 0;
+        const canOfferLanding = !!(near && near.distXZ <= AirArenaBaseFlags.LANDING_CONFIG.assistRange && alt <= AirArenaBaseFlags.LANDING_CONFIG.assistMaxAlt);
+        landBtn.hidden = !canOfferLanding;
+        if (canOfferLanding) {
+            landBtn.textContent = team.landingArmed ? `🛬 降落進場中 (${Math.round(near.distXZ)}m)` : `🛬 降落輔助 (${Math.round(near.distXZ)}m)`;
+            landBtn.classList.toggle('is-armed', !!team.landingArmed);
+        }
+    }
+
+    function openRearmModal(teamId) {
+        const modal = document.getElementById('rearm-modal');
+        if (!modal) return;
+        const team = (typeof GameContext !== 'undefined' && GameContext.getTeam) ? GameContext.getTeam(teamId) : null;
+        if (!team || team.isDestroyed) return;
+        rearmTargetTeamId = teamId;
+
+        const titleEl = document.getElementById('rearm-modal-title');
+        if (titleEl) {
+            titleEl.textContent = `🛬 ${String(teamId).toUpperCase()} 跑道檢查點補給`;
+        }
+        const pylons = Array.isArray(team.pylons) ? team.pylons : [];
+        for (let i = 1; i <= 4; i++) {
+            const sel = document.getElementById(`rearm-pylon-${i}`);
+            if (!sel) continue;
+            const wt = (pylons[i - 1] && pylons[i - 1].weaponType) || 'fox2';
+            sel.value = (wt === 'fox1' || wt === 'fox2' || wt === 'rocket' || wt === 'bomb' || wt === 'empty') ? wt : 'fox2';
+        }
+        modal.hidden = false;
+    }
+
+    function closeRearmModal() {
+        const modal = document.getElementById('rearm-modal');
+        if (modal) modal.hidden = true;
+        rearmTargetTeamId = null;
+    }
+
+    function applyRearmSelection(prepareTakeoff) {
+        const id = rearmTargetTeamId || (GameContext && GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || 'red';
+        const team = (typeof GameContext !== 'undefined' && GameContext.getTeam) ? GameContext.getTeam(id) : null;
+        if (!team) { closeRearmModal(); return; }
+        const chosen = [1, 2, 3, 4].map((i) => {
+            const sel = document.getElementById(`rearm-pylon-${i}`);
+            return sel ? sel.value : 'fox2';
+        });
+        if (typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.rearmTeamPylons) {
+            AirArenaBaseFlags.rearmTeamPylons(team, chosen);
+        }
+        if (typeof rebuildAircraftPylons === 'function') {
+            try { rebuildAircraftPylons(team); } catch (_) { /* ignore */ }
+        }
+        if (prepareTakeoff) {
+            if (typeof GameContext !== 'undefined' && GameContext.stateMachine) {
+                if (typeof GameContext.stateMachine.setThrottle === 'function') GameContext.stateMachine.setThrottle(id, 4);
+                if (typeof GameContext.stateMachine.setJoystickInput === 'function') GameContext.stateMachine.setJoystickInput(id, 0, 0.28);
+            } else {
+                team.throttle = 4; team.joyX = 0; team.joyY = 0.28; team.roll = 0;
+            }
+        } else {
+            if (typeof GameContext !== 'undefined' && GameContext.stateMachine) {
+                if (typeof GameContext.stateMachine.setThrottle === 'function') GameContext.stateMachine.setThrottle(id, 1);
+                if (typeof GameContext.stateMachine.setJoystickInput === 'function') GameContext.stateMachine.setJoystickInput(id, 0, 0);
+            } else {
+                team.throttle = 1; team.joyX = 0; team.joyY = 0; team.roll = 0;
+            }
+        }
+        if (typeof uiRefreshPreview === 'function') {
+            try { uiRefreshPreview(team); } catch (_) { /* ignore */ }
+        }
+        if (typeof updateHUD === 'function') {
+            try { updateHUD(); } catch (_) { /* ignore */ }
+        }
+        if (typeof showSMSAlert === 'function') {
+            showSMSAlert(
+                prepareTakeoff
+                    ? `🔧 ${String(id).toUpperCase()} 武裝補給完成 — 油門已推至 MIL，點擊「交戰開始」起飛！`
+                    : `🔧 ${String(id).toUpperCase()} 武裝補給完成（留在跑道待機）`,
+                '#4ade80'
+            );
+        }
+        closeRearmModal();
+        updateBaseFlagsHud();
+    }
+
+    function bindEvents() {
+        document.querySelectorAll('.match-rule-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const rule = btn.getAttribute('data-game-rule') === 'base-flags' ? 'base-flags' : 'standard';
+                document.querySelectorAll('.match-rule-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+                if (typeof uiMatchSetupState !== 'undefined') uiMatchSetupState.gameRule = rule;
+                const hint = document.getElementById('match-rule-hint');
+                if (hint) {
+                    hint.textContent = rule === 'base-flags'
+                        ? '⚑ 搶旗攻防：雙方在己方基地上空出生，跑道兩端與中段共 3 面旗幟；降落任一己方旗幟即可重選與補給武器，己方 3 旗全毀即戰敗！基地兩端設有防空機關砲。'
+                        : '標準空戰：擊墜敵方全部戰機獲勝。切換「搶旗攻防」可在己方基地上空出生、降落跑道 3 檢查點重選補給武器，3 旗全毀則戰敗。';
+                }
+                if (rule === 'base-flags') {
+                    const mapSel = document.getElementById('match-map-select');
+                    if (mapSel && Array.from(mapSel.options).some((o) => o.value === 'nyc_theater')) {
+                        mapSel.value = 'nyc_theater';
+                        mapSel.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+            });
+        });
+
+        const landBtn = document.getElementById('btn-land-takeoff');
+        if (landBtn) {
+            landBtn.addEventListener('click', () => {
+                const id = (GameContext && GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || window.tAct || 'red';
+                const team = GameContext && GameContext.getTeam && GameContext.getTeam(id);
+                if (!team || team.isDestroyed || !team.wrapper) return;
+                if (team.landed) {
+                    if (GameContext.stateMachine && GameContext.stateMachine.setThrottle) {
+                        GameContext.stateMachine.setThrottle(id, 4);
+                        GameContext.stateMachine.setJoystickInput(id, 0, 0.28);
+                    }
+                    if (typeof uiRefreshPreview === 'function') uiRefreshPreview(team);
+                    if (typeof showSMSAlert === 'function') showSMSAlert('🛫 已設定起飛油門與仰角，按「交戰開始」升空！', '#4ade80');
+                    updateBaseFlagsHud();
+                    return;
+                }
+                const gts = (typeof AirArenaGroundTargets !== 'undefined' && AirArenaGroundTargets.list) ? AirArenaGroundTargets.list() : [];
+                const fac = AirArenaBaseFlags.teamFaction(id);
+                const near = AirArenaBaseFlags.findNearestFriendlyCheckpoint(team.wrapper.position, fac, gts);
+                if (!near) return;
+                team.landingArmed = !team.landingArmed;
+                if (team.landingArmed) {
+                    const q = (team.wrapper.userData && team.wrapper.userData.logicalQuat) || team.wrapper.quaternion;
+                    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+                    const stick = AirArenaBaseFlags.computeLandingAssistStick(team.wrapper.position, fwd, near.checkpoint);
+                    if (stick && GameContext.stateMachine) {
+                        if (typeof GameContext.stateMachine.setThrottle === 'function') GameContext.stateMachine.setThrottle(id, stick.throttle);
+                        if (typeof GameContext.stateMachine.setJoystickInput === 'function') GameContext.stateMachine.setJoystickInput(id, stick.joyX, stick.joyY);
+                    }
+                    if (typeof uiRefreshPreview === 'function') uiRefreshPreview(team);
+                    if (typeof showSMSAlert === 'function') {
+                        showSMSAlert(`🛬 降落輔助已啟動 → 對準「${near.checkpoint.name}」進場`, '#38bdf8');
+                    }
+                }
+                updateBaseFlagsHud();
+            });
+        }
+
+        const openRearmBtn = document.getElementById('btn-open-rearm');
+        if (openRearmBtn) {
+            openRearmBtn.addEventListener('click', () => {
+                const id = (GameContext && GameContext.getActiveTeamId && GameContext.getActiveTeamId()) || window.tAct || 'red';
+                openRearmModal(id);
+            });
+        }
+
+        const closeBtn = document.getElementById('btn-rearm-close');
+        if (closeBtn) closeBtn.addEventListener('click', closeRearmModal);
+
+        document.querySelectorAll('.rearm-preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const key = btn.getAttribute('data-rearm-preset');
+                const arr = REARM_PRESETS[key];
+                if (!arr) return;
+                for (let i = 1; i <= 4; i++) {
+                    const sel = document.getElementById(`rearm-pylon-${i}`);
+                    if (sel) sel.value = arr[i - 1];
+                }
+            });
+        });
+
+        const takeoffBtn = document.getElementById('btn-rearm-takeoff');
+        if (takeoffBtn) takeoffBtn.addEventListener('click', () => applyRearmSelection(true));
+        const parkBtn = document.getElementById('btn-rearm-park');
+        if (parkBtn) parkBtn.addEventListener('click', () => applyRearmSelection(false));
+
+        window.addEventListener('EnginePhaseChanged', (ev) => {
+            if (!ev || !ev.detail || ev.detail.phase === 'planning' || ev.detail.phase === 'game_over') {
+                // Keep landing glide-slope active across planning turns until touchdown
+                if (ev && ev.detail && ev.detail.phase === 'planning') {
+                    setTimeout(() => {
+                        if (typeof GameContext !== 'undefined' && GameContext.getActiveTeamId) {
+                            const aid = GameContext.getActiveTeamId();
+                            const at = GameContext.getTeam && GameContext.getTeam(aid);
+                            if (at && at.landingArmed && !at.landed && !at.isDestroyed && !at.aiEnabled && at.wrapper && typeof AirArenaBaseFlags !== 'undefined') {
+                                const gts = (typeof AirArenaGroundTargets !== 'undefined' && AirArenaGroundTargets.list) ? AirArenaGroundTargets.list() : [];
+                                const near = AirArenaBaseFlags.findNearestFriendlyCheckpoint(at.wrapper.position, AirArenaBaseFlags.teamFaction(aid), gts);
+                                if (near && near.distXZ <= AirArenaBaseFlags.LANDING_CONFIG.assistRange) {
+                                    const q = (at.wrapper.userData && at.wrapper.userData.logicalQuat) || at.wrapper.quaternion;
+                                    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+                                    const stick = AirArenaBaseFlags.computeLandingAssistStick(at.wrapper.position, fwd, near.checkpoint);
+                                    if (stick && GameContext.stateMachine) {
+                                        if (typeof GameContext.stateMachine.setThrottle === 'function') GameContext.stateMachine.setThrottle(aid, stick.throttle);
+                                        if (typeof GameContext.stateMachine.setJoystickInput === 'function') GameContext.stateMachine.setJoystickInput(aid, stick.joyX, stick.joyY);
+                                    }
+                                    if (typeof uiRefreshPreview === 'function') uiRefreshPreview(at);
+                                } else {
+                                    at.landingArmed = false;
+                                }
+                            }
+                        }
+                        updateBaseFlagsHud();
+                    }, 40);
+                } else {
+                    updateBaseFlagsHud();
+                }
+            }
+        });
+    }
+
+    window.uiUpdateBaseFlagsHud = updateBaseFlagsHud;
+    window.uiOpenRearmModal = openRearmModal;
+    window.uiCloseRearmModal = closeRearmModal;
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindEvents);
+    } else {
+        bindEvents();
+    }
+})();

@@ -209,6 +209,7 @@ window.GameContext = {
             spawnFacing: 'face',
             playerFaction: 'red',
             challengeId: 'skirmish',
+            gameRule: 'standard',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red', pilotId: 'nori' },
                 'red-2': { control: 'ai', aiModel: 'Asuke_01', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: perSide < 2, pilotId: 'hawk' },
@@ -407,6 +408,9 @@ window.GameContext = {
         base.coop = !!(config && config.coop);
         base.coopLayout = (config && config.coopLayout === 'duo') ? 'duo' : 'wing';
         base.challengeId = (config && config.challengeId) ? String(config.challengeId) : 'skirmish';
+        base.gameRule = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.sanitizeGameRule === 'function')
+            ? AirArenaBaseFlags.sanitizeGameRule(config && config.gameRule)
+            : ((config && config.gameRule === 'base-flags') ? 'base-flags' : 'standard');
         if (config && config.mapId) base.mapId = config.mapId;
         base.spawnFormation = (config && config.spawnFormation === 'cross') ? 'cross' : 'pair';
         const facingRaw = config && config.spawnFacing;

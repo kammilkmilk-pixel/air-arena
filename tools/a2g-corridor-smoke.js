@@ -23,7 +23,7 @@ const nycAiMap = AiMap.hydrate(nycAiRaw);
 assert.ok(nycAiMap && nycAiMap.roofMax, 'nyc_theater ai-map must hydrate');
 
 GT.loadFromMapDoc(nycDoc);
-assert.strictEqual(GT.list().length, 6, 'nyc_theater has 6 ground targets (3 red + 3 blue)');
+assert.strictEqual(GT.list().length, 8, 'nyc_theater has 8 ground targets (4 red + 4 blue incl. dual base-end AAA)');
 
 // 2) Faction-aware resolution: Red jet right next to Red base must target Blue, never friendly Red
 const redNearOwnBase = { x: 10, y: 45, z: -220 };

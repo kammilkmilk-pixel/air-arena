@@ -132,6 +132,10 @@ window.MapLoader = (function () {
                         faction: (t && t.faction) || 'neutral'
                     };
                 })
+                : [],
+            /** Base runways & flag checkpoints (optional, used in base-flags mode). */
+            runways: Array.isArray(raw && raw.runways)
+                ? raw.runways.map((r) => Object.assign({}, r))
                 : []
         };
         // Venue envelope (AO + altitude) — kept on doc; applied via AirArenaArenaEnvelope on load.
@@ -419,6 +423,7 @@ window.MapLoader = (function () {
 
         const root = new THREE.Group();
         root.name = 'AUTHORED_MAP_MESH';
+        if (typeof window !== 'undefined') window._activeMapDoc = map;
 
         const MF = typeof AirArenaMapFeatures !== 'undefined' ? AirArenaMapFeatures : null;
         if (MF && map.terrain && map.terrain.enabled) {
