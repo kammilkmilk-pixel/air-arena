@@ -203,11 +203,13 @@
 
     /**
      * Compute aircraft spawn spots directly above each team's own military base runway.
+     * All spawn headings are rotated right by 90° (yaw -= Math.PI / 2, aligning with E-W runways).
+     * 4v4 forms a stacked 2-tier High/Low two-row formation (Element 1 low row, Element 2 high row +14m).
      */
     function computeBaseSpawnSpots(opts = {}) {
         const mapDoc = opts.mapDoc || null;
         const mode = String(opts.mode || '2v2').toLowerCase();
-        const alt = Math.max(28, Math.min(95, Number(opts.altitude) || 52));
+        const alt = Math.max(28, Math.min(92, Number(opts.altitude) || 52));
         const runways = getRunwaysForMap(mapDoc);
         const redRwy = runways.find((r) => r.faction === 'red') || runways[0];
         const blueRwy = runways.find((r) => r.faction === 'blue') || runways[1] || runways[0];
@@ -216,46 +218,65 @@
         const rz = redRwy ? redRwy.z : -255;
         const bx = blueRwy ? blueRwy.x : 10;
         const bz = blueRwy ? blueRwy.z : 255;
-        // Place aircraft over their own runway facing toward the opposing base.
-        const redYaw = bz >= rz ? 0 : Math.PI;
-        const blueYaw = bz >= rz ? Math.PI : 0;
-        const rIn = bz >= rz ? 1 : -1;
-        const bIn = -rIn;
+
+        // Base heading toward opposing base, then rotated RIGHT 90° (-Math.PI / 2 in Y-up Three.js).
+        const baseRedYaw = bz >= rz ? 0 : Math.PI;
+        const baseBlueYaw = bz >= rz ? Math.PI : 0;
+        const redYaw = baseRedYaw - Math.PI / 2;   // -Math.PI/2 (-X, West along Red runway)
+        const blueYaw = baseBlueYaw - Math.PI / 2; // +Math.PI/2 (+X, East along Blue runway)
+
+        const placeRel = (ox, oz, yaw, along, right, y) => {
+            const fx = Math.sin(yaw);
+            const fz = Math.cos(yaw);
+            // Right vector in Y-up Three.js = fwd × up = (-fz, 0, fx)
+            const rvx = -fz;
+            const rvz = fx;
+            return {
+                x: Number((ox + fx * along + rvx * right).toFixed(2)),
+                y,
+                z: Number((oz + fz * along + rvz * right).toFixed(2)),
+                yaw
+            };
+        };
+
+        const lowAlt = alt >= 78 ? Math.max(28, alt - 14) : alt;
+        const highAlt = Math.min(92, lowAlt + 14);
 
         if (mode === '4v4') {
+            // 4-ship stacked High/Low two-row formation (Element 1 = lower row, Element 2 = upper row +14m)
             return {
-                red:   { x: rx - 32, y: alt, z: rz + rIn * 8,  yaw: redYaw },
-                red2:  { x: rx - 20, y: alt, z: rz + rIn * 2,  yaw: redYaw },
-                red3:  { x: rx + 20, y: alt, z: rz + rIn * 8,  yaw: redYaw },
-                red4:  { x: rx + 32, y: alt, z: rz + rIn * 2,  yaw: redYaw },
-                blue:  { x: bx - 32, y: alt, z: bz + bIn * 8,  yaw: blueYaw },
-                blue2: { x: bx - 20, y: alt, z: bz + bIn * 2,  yaw: blueYaw },
-                blue3: { x: bx + 20, y: alt, z: bz + bIn * 8,  yaw: blueYaw },
-                blue4: { x: bx + 32, y: alt, z: bz + bIn * 2,  yaw: blueYaw }
+                red:   placeRel(rx, rz, redYaw,   0, -10, lowAlt),
+                red2:  placeRel(rx, rz, redYaw,  -4,  10, lowAlt),
+                red3:  placeRel(rx, rz, redYaw,  -8, -10, highAlt),
+                red4:  placeRel(rx, rz, redYaw, -12,  10, highAlt),
+                blue:  placeRel(bx, bz, blueYaw,  0, -10, lowAlt),
+                blue2: placeRel(bx, bz, blueYaw, -4,  10, lowAlt),
+                blue3: placeRel(bx, bz, blueYaw, -8, -10, highAlt),
+                blue4: placeRel(bx, bz, blueYaw,-12,  10, highAlt)
             };
         }
         if (mode === '3v3') {
             return {
-                red:   { x: rx,      y: alt, z: rz + rIn * 10, yaw: redYaw },
-                red2:  { x: rx + 14, y: alt, z: rz + rIn * 4,  yaw: redYaw },
-                red3:  { x: rx - 14, y: alt, z: rz + rIn * 4,  yaw: redYaw },
-                red4:  { x: rx + 28, y: alt, z: rz - rIn * 2,  yaw: redYaw },
-                blue:  { x: bx,      y: alt, z: bz + bIn * 10, yaw: blueYaw },
-                blue2: { x: bx + 14, y: alt, z: bz + bIn * 4,  yaw: blueYaw },
-                blue3: { x: bx - 14, y: alt, z: bz + bIn * 4,  yaw: blueYaw },
-                blue4: { x: bx + 28, y: alt, z: bz - bIn * 2,  yaw: blueYaw }
+                red:   placeRel(rx, rz, redYaw,   0,   0, alt),
+                red2:  placeRel(rx, rz, redYaw,  -5,  12, alt),
+                red3:  placeRel(rx, rz, redYaw,  -5, -12, alt),
+                red4:  placeRel(rx, rz, redYaw, -10,  12, highAlt),
+                blue:  placeRel(bx, bz, blueYaw,  0,   0, alt),
+                blue2: placeRel(bx, bz, blueYaw, -5,  12, alt),
+                blue3: placeRel(bx, bz, blueYaw, -5, -12, alt),
+                blue4: placeRel(bx, bz, blueYaw,-10,  12, highAlt)
             };
         }
         // 1v1 / 2v2
         return {
-            red:   { x: rx - 6,  y: alt, z: rz + rIn * 8,  yaw: redYaw },
-            red2:  { x: rx + 10, y: alt, z: rz + rIn * 3,  yaw: redYaw },
-            red3:  { x: rx - 22, y: alt, z: rz + rIn * 3,  yaw: redYaw },
-            red4:  { x: rx + 26, y: alt, z: rz - rIn * 2,  yaw: redYaw },
-            blue:  { x: bx - 6,  y: alt, z: bz + bIn * 8,  yaw: blueYaw },
-            blue2: { x: bx + 10, y: alt, z: bz + bIn * 3,  yaw: blueYaw },
-            blue3: { x: bx - 22, y: alt, z: bz + bIn * 3,  yaw: blueYaw },
-            blue4: { x: bx + 26, y: alt, z: bz - bIn * 2,  yaw: blueYaw }
+            red:   placeRel(rx, rz, redYaw,   0,  -8, alt),
+            red2:  placeRel(rx, rz, redYaw,  -5,   8, alt),
+            red3:  placeRel(rx, rz, redYaw,  -8,  -8, highAlt),
+            red4:  placeRel(rx, rz, redYaw, -12,   8, highAlt),
+            blue:  placeRel(bx, bz, blueYaw,  0,  -8, alt),
+            blue2: placeRel(bx, bz, blueYaw, -5,   8, alt),
+            blue3: placeRel(bx, bz, blueYaw, -8,  -8, highAlt),
+            blue4: placeRel(bx, bz, blueYaw,-12,   8, highAlt)
         };
     }
 

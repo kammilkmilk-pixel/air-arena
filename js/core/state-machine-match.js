@@ -72,18 +72,20 @@ window.StateMachineMatchApi = {
                 red2: Math.PI / 2,
                 blue2: -Math.PI / 2
             };
-            const extra = facing === 'outbound'
+            const extra = (facing === 'outbound'
                 ? Math.PI
-                : (facing === 'tangent' || facing === 'chase' ? Math.PI / 2 : 0);
+                : (facing === 'tangent' || facing === 'chase' ? Math.PI / 2 : 0)) - Math.PI / 2;
+            const lowAltCross = altitude >= 78 ? Math.max(28, altitude - 14) : altitude;
+            const highAltCross = Math.min(92, lowAltCross + 14);
             spots = {
-                red: { x: cx, y: altitude, z: cz - half, yaw: inbound.red + extra },
-                blue: { x: cx, y: altitude, z: cz + half, yaw: inbound.blue + extra },
-                red2: { x: cx - half, y: altitude, z: cz, yaw: inbound.red2 + extra },
-                blue2: { x: cx + half, y: altitude, z: cz, yaw: inbound.blue2 + extra },
-                red3: { x: cx + 10, y: altitude, z: cz - half - 6, yaw: inbound.red + extra },
-                red4: { x: cx - half - 6, y: altitude, z: cz + 10, yaw: inbound.red2 + extra },
-                blue3: { x: cx - 10, y: altitude, z: cz + half + 6, yaw: inbound.blue + extra },
-                blue4: { x: cx + half + 6, y: altitude, z: cz - 10, yaw: inbound.blue2 + extra }
+                red:   { x: cx, y: lowAltCross, z: cz - half, yaw: inbound.red + extra },
+                blue:  { x: cx, y: lowAltCross, z: cz + half, yaw: inbound.blue + extra },
+                red2:  { x: cx - half, y: lowAltCross, z: cz, yaw: inbound.red2 + extra },
+                blue2: { x: cx + half, y: lowAltCross, z: cz, yaw: inbound.blue2 + extra },
+                red3:  { x: cx + 10, y: highAltCross, z: cz - half - 6, yaw: inbound.red + extra },
+                red4:  { x: cx - half - 6, y: highAltCross, z: cz + 10, yaw: inbound.red2 + extra },
+                blue3: { x: cx - 10, y: highAltCross, z: cz + half + 6, yaw: inbound.blue + extra },
+                blue4: { x: cx + half + 6, y: highAltCross, z: cz - 10, yaw: inbound.blue2 + extra }
             };
         } else if (facing === 'chase') {
             // Lab booth: red behind blue, same heading. Rotate by batchIndex (0/90/180/270).
@@ -120,44 +122,58 @@ window.StateMachineMatchApi = {
             const matchMode = GameContext.sanitizeMatchMode
                 ? GameContext.sanitizeMatchMode(opts.mode || (cfg && cfg.mode))
                 : ((cfg && cfg.mode) || '1v1');
-            const wingX = 8;
-            const wingZ = 4;
+            const lowAlt = altitude >= 78 ? Math.max(28, altitude - 14) : altitude;
+            const highAlt = Math.min(92, lowAlt + 14);
+            const placeRel = (ox, oz, yaw, along, right, y) => {
+                const fx = Math.sin(yaw);
+                const fz = Math.cos(yaw);
+                const rvx = -fz;
+                const rvz = fx;
+                return {
+                    x: Number((ox + fx * along + rvx * right).toFixed(2)),
+                    y,
+                    z: Number((oz + fz * along + rvz * right).toFixed(2)),
+                    yaw
+                };
+            };
+            // All spawn headings rotated right by 90° (-Math.PI / 2 in Y-up Three.js).
+            const redYaw = -Math.PI / 2;
+            const blueYaw = Math.PI / 2;
             if (matchMode === '4v4') {
-                // 4v4: Two distinct 2-ship elements per faction (Element 1: 1+2, Element 2: 3+4).
-                // Lateral separation (~28m between element leads) with echelon pair geometry.
+                // 4v4: Stacked High/Low two-row formation (Element 1 = lower row, Element 2 = upper row +14m).
                 spots = {
-                    red:   { x: cx - 12, y: altitude, z: -half,      yaw: 0 },
-                    red2:  { x: cx - 4,  y: altitude, z: -half - 5,  yaw: 0 },
-                    red3:  { x: cx + 16, y: altitude, z: -half - 8,  yaw: 0 },
-                    red4:  { x: cx + 24, y: altitude, z: -half - 13, yaw: 0 },
-                    blue:  { x: cx - 12, y: altitude, z: half,       yaw: Math.PI },
-                    blue2: { x: cx - 4,  y: altitude, z: half + 5,   yaw: Math.PI },
-                    blue3: { x: cx + 16, y: altitude, z: half + 8,   yaw: Math.PI },
-                    blue4: { x: cx + 24, y: altitude, z: half + 13,  yaw: Math.PI }
+                    red:   placeRel(cx, -half, redYaw,   0, -10, lowAlt),
+                    red2:  placeRel(cx, -half, redYaw,  -4,  10, lowAlt),
+                    red3:  placeRel(cx, -half, redYaw,  -8, -10, highAlt),
+                    red4:  placeRel(cx, -half, redYaw, -12,  10, highAlt),
+                    blue:  placeRel(cx,  half, blueYaw,  0, -10, lowAlt),
+                    blue2: placeRel(cx,  half, blueYaw, -4,  10, lowAlt),
+                    blue3: placeRel(cx,  half, blueYaw, -8, -10, highAlt),
+                    blue4: placeRel(cx,  half, blueYaw,-12,  10, highAlt)
                 };
             } else if (matchMode === '3v3') {
-                // 3v3: 3-ship Vic formation (Lead center, #2 right wing, #3 left wing).
+                // 3v3: 3-ship Vic formation aligned to right-turned heading.
                 spots = {
-                    red:   { x: cx,         y: altitude, z: -half,         yaw: 0 },
-                    red2:  { x: cx + wingX, y: altitude, z: -half - wingZ, yaw: 0 },
-                    red3:  { x: cx - wingX, y: altitude, z: -half - wingZ, yaw: 0 },
-                    red4:  { x: cx + 24,    y: altitude, z: -half - 12,    yaw: 0 },
-                    blue:  { x: cx,         y: altitude, z: half,          yaw: Math.PI },
-                    blue2: { x: cx + wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
-                    blue3: { x: cx - wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
-                    blue4: { x: cx + 24,    y: altitude, z: half + 12,     yaw: Math.PI }
+                    red:   placeRel(cx, -half, redYaw,   0,   0, altitude),
+                    red2:  placeRel(cx, -half, redYaw,  -5,  10, altitude),
+                    red3:  placeRel(cx, -half, redYaw,  -5, -10, altitude),
+                    red4:  placeRel(cx, -half, redYaw, -10,  10, highAlt),
+                    blue:  placeRel(cx,  half, blueYaw,  0,   0, altitude),
+                    blue2: placeRel(cx,  half, blueYaw, -5,  10, altitude),
+                    blue3: placeRel(cx,  half, blueYaw, -5, -10, altitude),
+                    blue4: placeRel(cx,  half, blueYaw,-10,  10, highAlt)
                 };
             } else {
-                // 1v1 / 2v2: preserve exact legacy coordinates.
+                // 1v1 / 2v2: right-turned 90° heading with clean wingman offset.
                 spots = {
-                    red:   { x: cx,         y: altitude, z: -half,         yaw: 0 },
-                    red2:  { x: cx + wingX, y: altitude, z: -half - wingZ, yaw: 0 },
-                    red3:  { x: cx - wingX, y: altitude, z: -half - wingZ, yaw: 0 },
-                    red4:  { x: cx + 24,    y: altitude, z: -half - 12,    yaw: 0 },
-                    blue:  { x: cx,         y: altitude, z: half,          yaw: Math.PI },
-                    blue2: { x: cx + wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
-                    blue3: { x: cx - wingX, y: altitude, z: half + wingZ,  yaw: Math.PI },
-                    blue4: { x: cx + 24,    y: altitude, z: half + 12,     yaw: Math.PI }
+                    red:   placeRel(cx, -half, redYaw,   0,  -6, altitude),
+                    red2:  placeRel(cx, -half, redYaw,  -4,   8, altitude),
+                    red3:  placeRel(cx, -half, redYaw,  -8,  -6, highAlt),
+                    red4:  placeRel(cx, -half, redYaw, -12,   8, highAlt),
+                    blue:  placeRel(cx,  half, blueYaw,  0,  -6, altitude),
+                    blue2: placeRel(cx,  half, blueYaw, -4,   8, altitude),
+                    blue3: placeRel(cx,  half, blueYaw, -8,  -6, highAlt),
+                    blue4: placeRel(cx,  half, blueYaw,-12,   8, highAlt)
                 };
             }
         }
@@ -238,7 +254,8 @@ window.StateMachineMatchApi = {
             formation: cfg.spawnFormation,
             facing: cfg.spawnFacing
         });
-        const faceOnEnable = !laid || laid.facing === 'face';
+        // Preserve the explicit right-turned 90° spawn headings (do not overwrite back to nose-on via faceOpponent).
+        const faceOnEnable = false;
 
         const setUnitActive = (teamId, active) => {
             const t = this.getTeamOrNull(teamId);

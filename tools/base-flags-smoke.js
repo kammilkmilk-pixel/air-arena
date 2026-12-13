@@ -47,16 +47,21 @@ test('buildCombinedGroundTargets adds 6 flags only in base-flags mode', () => {
     assert.strictEqual(ctf.filter((g) => g.kind === 'flag' && g.faction === 'blue').length, 3);
 });
 
-test('computeBaseSpawnSpots spawns each team above its own base facing enemy across 1v1..4v4', () => {
+test('computeBaseSpawnSpots rotates headings right 90 deg and forms high/low 2-row 4v4 formation', () => {
     for (const mode of ['1v1', '2v2', '3v3', '4v4']) {
         const spots = BaseFlags.computeBaseSpawnSpots({ mapDoc: nycDoc, mode, altitude: 52 });
         assert.ok(spots.red.z < -230 && spots.red.z > -275, `${mode} red spawns over Red base (${spots.red.z})`);
         assert.ok(spots.blue.z > 230 && spots.blue.z < 275, `${mode} blue spawns over Blue base (${spots.blue.z})`);
-        assert.strictEqual(spots.red.yaw, 0, 'Red faces South toward Blue base');
-        assert.strictEqual(spots.blue.yaw, Math.PI, 'Blue faces North toward Red base');
-        assert.strictEqual(spots.red4.y, 52);
-        assert.strictEqual(spots.blue4.y, 52);
+        assert.strictEqual(spots.red.yaw, -Math.PI / 2, 'Red heading rotated right 90° (-PI/2, West along runway)');
+        assert.strictEqual(spots.blue.yaw, Math.PI / 2, 'Blue heading rotated right 90° (+PI/2, East along runway)');
     }
+    const s4 = BaseFlags.computeBaseSpawnSpots({ mapDoc: nycDoc, mode: '4v4', altitude: 52 });
+    assert.strictEqual(s4.red.y, 52, 'Element 1 low row');
+    assert.strictEqual(s4.red2.y, 52, 'Element 1 low row');
+    assert.strictEqual(s4.red3.y, 66, 'Element 2 high row (+14m)');
+    assert.strictEqual(s4.red4.y, 66, 'Element 2 high row (+14m)');
+    assert.strictEqual(s4.blue.y, 52);
+    assert.strictEqual(s4.blue3.y, 66);
 });
 
 test('evaluateLandingTouchdown accepts safe friendly checkpoint landing and rejects enemy/steep/fast/inverted', () => {
