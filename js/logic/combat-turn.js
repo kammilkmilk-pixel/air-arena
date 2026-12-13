@@ -298,6 +298,7 @@ function executeTurnSimultaneously() {
             if (typeof window.uiHideComputingOverlay === 'function') {
                 window.uiHideComputingOverlay();
             }
+            window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'planning' } }));
         } finally {
             // Unlock once animation owns the turn; finishTurn may start another turn later.
             turnExecutionLocked = false;

@@ -207,6 +207,57 @@ test('planAaaFireForTurn fires weakened-aim bursts at nearby enemies, ignores fr
     assert.strictEqual(blocked.shots.length, 0, 'LOS-blocked AAA must not fire through skyscrapers');
 });
 
+test('resolveGunsForStep strafing enemy ground flag executes cleanly with no TDZ ReferenceError', () => {
+    const vm = require('vm');
+    class Vec3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        clone() { return new Vec3(this.x, this.y, this.z); }
+        sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+        add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+        addScaledVector(v, s) { this.x += v.x * s; this.y += v.y * s; this.z += v.z * s; return this; }
+        dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+        distanceTo(v) { return Math.hypot(this.x - v.x, this.y - v.y, this.z - v.z); }
+        normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; }
+        applyQuaternion() { return this; }
+    }
+    const flag = { id: 'flag_blue_c', faction: 'blue', kind: 'flag', x: 10, y: 0, z: 255, radius: 11, hp: 100, destroyed: false };
+    let dmgCalled = 0;
+    const sandbox = {
+        THREE: { Vector3: Vec3, Quaternion: class Q {} },
+        CONFIG: { weapons: { gun: { elevation: 0, gravityMult: 1 } }, rules: { gravity: 9.8, stepsPerTurn: 100 }, aircrafts: { mig21: { throttleStats: { 3: { gunAngleMult: 1, gunRangeMult: 1 } } } } },
+        GUN_RANGE: 45,
+        GUN_ANGLE: Math.PI / 12,
+        combatActiveIds: () => ['red'],
+        combatFactionOf: (id) => (id.startsWith('blue') ? 'blue' : 'red'),
+        getPosAt: () => new Vec3(10, 2.0, 235),
+        getQuatAt: () => ({}),
+        teams: {
+            red: {
+                id: 'red',
+                type: 'mig21',
+                isDestroyed: false,
+                throttle: 3,
+                chain: [{ fire: 'gun', throttle: 3 }],
+                pathPoints: [new Vec3(10, 2, 235), new Vec3(10, 2, 240)],
+                pathQuats: [{}, {}]
+            }
+        },
+        AirArenaGroundTargets: {
+            list: () => [flag],
+            applyBlastDamage: (pos, rad, dmg) => {
+                dmgCalled += dmg;
+                flag.hp -= dmg;
+                return [{ id: flag.id, damage: dmg, destroyed: flag.hp <= 0, hp: flag.hp }];
+            }
+        }
+    };
+    const crSrc = fs.readFileSync(path.join(ROOT, 'js', 'logic', 'combat-resolution.js'), 'utf8');
+    vm.runInNewContext(crSrc, sandbox);
+    const ctx = { death: { red: -1 }, hp: { red: 100 }, log: { red: {}, vfxTriggers: [] } };
+    sandbox.resolveGunsForStep(5, 0.05, ctx);
+    assert.ok(dmgCalled > 0, `expected gun strafing to damage enemy flag, got dmg=${dmgCalled}`);
+});
+
 test('source wiring connects index.html, combat, render, and ui cleanly', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const cr = fs.readFileSync(path.join(ROOT, 'js', 'logic', 'combat-resolution.js'), 'utf8');

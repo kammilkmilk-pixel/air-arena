@@ -162,7 +162,24 @@ function resolveGunsForStep(step, ratio, ctx) {
             if (step === 0 && B) precomputeGunRoundStops(id, t, ctx);
 
             const myFac = combatFactionOf(id);
-            // Also allow autocannon strafing against living hostile ground targets (flags / AAA / radar / depot).
+            const throttle = (t.chain[0].throttle != null) ? t.chain[0].throttle : (t.throttle || 2);
+            const params = B ? B.resolveGunParams(t.type || 'mig21', throttle) : null;
+            let stats = (typeof getThrottleStats === 'function')
+                ? getThrottleStats(throttle, t.type || 'mig21')
+                : (CONFIG.aircrafts[t.type || 'mig21'].throttleStats[Math.round(throttle)] || { gunAngleMult: 1.0, gunRangeMult: 1.0 });
+            let dRange = params ? params.dRange : ((typeof GUN_RANGE !== 'undefined' ? GUN_RANGE : 35) * stats.gunRangeMult);
+            let dAngle = params ? params.dAngle : ((typeof GUN_ANGLE !== 'undefined' ? GUN_ANGLE : Math.PI/12) * stats.gunAngleMult);
+
+            let p1 = getPosAt(ratio, t.pathPoints, t.pathQuats);
+            let q1 = getQuatAt(ratio, t.pathQuats); 
+            
+            let el = params ? params.elevation : (CONFIG.weapons['gun'].elevation || 0);
+            let fwd = new THREE.Vector3(0, Math.sin(el), Math.cos(el)).applyQuaternion(q1).normalize();
+            let gunMuzzlePos = params
+                ? B.computeMuzzleWorldPos(p1, q1, params.centerMuzzle, new THREE.Vector3())
+                : p1.clone().add(new THREE.Vector3(0, -0.12, 0.45).applyQuaternion(q1));
+
+            // Allow autocannon strafing against living hostile ground targets (flags / AAA / radar / depot).
             if (step % 5 === 0 && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function') {
                 const gts = AirArenaGroundTargets.list();
                 for (let gi = 0; gi < gts.length; gi++) {
@@ -184,7 +201,9 @@ function resolveGunsForStep(step, ratio, ctx) {
                         if (!blocked && typeof AirArenaGroundTargets.applyBlastDamage === 'function') {
                             const hits = AirArenaGroundTargets.applyBlastDamage(gtPos, Math.max(4, gt.radius || 6), 5.5, { ownerId: id });
                             if (hits && hits.length) {
-                                ctx.log.vfxTriggers.push(sparkBurstTrigger(step, gtPos, 10, 0.45, { fountain: true }));
+                                if (typeof sparkBurstTrigger === 'function') {
+                                    ctx.log.vfxTriggers.push(sparkBurstTrigger(step, gtPos, 10, 0.45, { fountain: true }));
+                                }
                                 if (hits.some((h) => h.destroyed)) {
                                     ctx.log.vfxTriggers.push({
                                         type: 'ground_explosion',
@@ -206,23 +225,6 @@ function resolveGunsForStep(step, ratio, ctx) {
                 .map((eid) => teams[eid])
                 .filter((et) => et && !et.isDestroyed && ctx.death[et.id] === -1 && combatFactionOf(et.id) !== myFac && et.pathPoints && et.pathPoints.length);
             if (!enemyTargets.length) return;
-
-            const throttle = (t.chain[0].throttle != null) ? t.chain[0].throttle : (t.throttle || 2);
-            const params = B ? B.resolveGunParams(t.type || 'mig21', throttle) : null;
-            let stats = (typeof getThrottleStats === 'function')
-                ? getThrottleStats(throttle, t.type || 'mig21')
-                : (CONFIG.aircrafts[t.type || 'mig21'].throttleStats[Math.round(throttle)] || { gunAngleMult: 1.0, gunRangeMult: 1.0 });
-            let dRange = params ? params.dRange : ((typeof GUN_RANGE !== 'undefined' ? GUN_RANGE : 35) * stats.gunRangeMult);
-            let dAngle = params ? params.dAngle : ((typeof GUN_ANGLE !== 'undefined' ? GUN_ANGLE : Math.PI/12) * stats.gunAngleMult);
-
-            let p1 = getPosAt(ratio, t.pathPoints, t.pathQuats);
-            let q1 = getQuatAt(ratio, t.pathQuats); 
-            
-            let el = params ? params.elevation : (CONFIG.weapons['gun'].elevation || 0);
-            let fwd = new THREE.Vector3(0, Math.sin(el), Math.cos(el)).applyQuaternion(q1).normalize();
-            let gunMuzzlePos = params
-                ? B.computeMuzzleWorldPos(p1, q1, params.centerMuzzle, new THREE.Vector3())
-                : p1.clone().add(new THREE.Vector3(0, -0.12, 0.45).applyQuaternion(q1));
 
             let muzzleSpeed = params ? params.muzzleSpeed : (dRange * 2.0);
             let gravity = params ? params.gravity : (CONFIG.rules.gravity * (CONFIG.weapons['gun'].gravityMult !== undefined ? CONFIG.weapons['gun'].gravityMult : 1.0));
