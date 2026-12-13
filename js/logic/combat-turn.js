@@ -494,7 +494,11 @@ function finishTurnSimultaneously() {
                 t.ap = 60;
                 t.speed = 12;
                 if (t.aiEnabled && typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.rearmTeamPylons) {
-                    AirArenaBaseFlags.rearmTeamPylons(t);
+                    let adaptivePylons = null;
+                    if (typeof AirArenaAI !== 'undefined' && AirArenaAI._activeTheaterOrderByTeam && AirArenaAI._activeTheaterOrderByTeam[id]) {
+                        adaptivePylons = AirArenaAI._activeTheaterOrderByTeam[id].rearmPylons || null;
+                    }
+                    AirArenaBaseFlags.rearmTeamPylons(t, adaptivePylons);
                     if (typeof rebuildAircraftPylons === 'function') rebuildAircraftPylons(t);
                 } else if (!t.aiEnabled) {
                     if (typeof showSMSAlert === 'function') {

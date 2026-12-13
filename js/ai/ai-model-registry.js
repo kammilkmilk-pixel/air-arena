@@ -2,41 +2,47 @@
 // ai-model-registry.js - Named PilotAI brains for match-setup A/B
 // Rei_03 = legacy control baseline (2026-08-14 mid-term freeze);
 // Rei_04 = frozen snapshot of test_01 (2026-12-13, Stage A+B + 4v4);
-// Asuke_01 = next live working PilotAI (enhanced path pressure on Rei_04 survival)
+// Asuke_01 = frozen Stage C snapshot (2026-12-13, pair-doctrine + path pressure);
+// Asuke_02 = live PilotAI + Theater Commander strategic layer (js/ai/theater-commander.js)
 // ============================================================================
 
 (function initAirArenaAIRegistry(root) {
-    const DEFAULT_MODEL = 'Asuke_01';
+    const DEFAULT_MODEL = 'Asuke_02';
     const MODELS = Object.freeze([
         { id: 'Rei_03', label: 'Rei_03', role: 'control' },
         { id: 'Rei_04', label: 'Rei_04', role: 'baseline' },
-        { id: 'Asuke_01', label: 'Asuke_01', role: 'live' }
+        { id: 'Asuke_01', label: 'Asuke_01', role: 'baseline' },
+        { id: 'Asuke_02', label: 'Asuke_02', role: 'live' }
     ]);
 
     function migrateModelId(id) {
-        // Legacy frozen baselines → Rei_03; retired test_01 live alias → Asuke_01.
+        // Legacy frozen baselines → Rei_03; retired test_01 live alias → Asuke_02.
         if (id === 'Rei_00' || id === 'Rei_01' || id === 'Rei_02' || id === 'ling_0') return 'Rei_03';
-        if (id === 'test_01') return 'Asuke_01';
+        if (id === 'test_01') return 'Asuke_02';
         return id;
     }
 
     function ensureModels() {
         root.AirArenaAIModels = root.AirArenaAIModels || {};
-        if (root.AirArenaAI && !root.AirArenaAIModels.Asuke_01) {
-            root.AirArenaAIModels.Asuke_01 = root.AirArenaAI;
+        if (root.AirArenaAI && !root.AirArenaAIModels.Asuke_02) {
+            root.AirArenaAIModels.Asuke_02 = root.AirArenaAI;
+        }
+        if (root.AirArenaAIModels.Asuke_02) {
+            root.AirArenaAIModels.Asuke_02.modelId = 'Asuke_02';
+            root.AirArenaAIModels.Asuke_02.modelLabel = 'Asuke_02';
+            root.AirArenaAIModels.Asuke_02.enableTheaterCommander = true;
+            // Keep legacy test_01 alias pointing to the live brain for scripts/dumps.
+            root.AirArenaAIModels.test_01 = root.AirArenaAIModels.Asuke_02;
         }
         if (root.AirArenaAIModels.Asuke_01) {
-            root.AirArenaAIModels.Asuke_01.modelId = 'Asuke_01';
-            root.AirArenaAIModels.Asuke_01.modelLabel = 'Asuke_01';
-            // Keep legacy test_01 alias pointing to the live brain for scripts/dumps.
-            root.AirArenaAIModels.test_01 = root.AirArenaAIModels.Asuke_01;
+            root.AirArenaAIModels.Asuke_01.enableTheaterCommander = false;
         }
         return root.AirArenaAIModels;
     }
 
     function isKnownModel(id) {
         const m = migrateModelId(id);
-        return m === 'Rei_03' || m === 'Rei_04' || m === 'Asuke_01';
+        return m === 'Rei_03' || m === 'Rei_04' || m === 'Asuke_01' || m === 'Asuke_02';
     }
 
     /** Parse match-setup control <select> value → { control, aiModel }. */

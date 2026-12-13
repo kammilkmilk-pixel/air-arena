@@ -12,22 +12,24 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-// 1) Registry: DEFAULT_MODEL=Asuke_01, Rei_04 + Rei_03 registered, test_01 migrates to Asuke_01
+// 1) Registry: DEFAULT_MODEL=Asuke_02, Asuke_01 + Rei_04 + Rei_03 registered, test_01 migrates to Asuke_02
 {
     const sandbox = { window: {}, console };
     sandbox.globalThis = sandbox;
-    sandbox.window.AirArenaAI = { decide() { return { from: 'Asuke_01' }; } };
+    sandbox.window.AirArenaAI = { decide() { return { from: 'Asuke_02' }; } };
     vm.runInNewContext(read('js/ai/ai-model-registry.js'), sandbox);
     const Reg = sandbox.AirArenaAIRegistry || sandbox.window.AirArenaAIRegistry;
 
-    assert.strictEqual(Reg.DEFAULT_MODEL, 'Asuke_01', 'default model must be Asuke_01');
+    assert.strictEqual(Reg.DEFAULT_MODEL, 'Asuke_02', 'default model must be Asuke_02');
     const ids = Array.from(Reg.listModels()).map((m) => m.id);
-    assert.deepStrictEqual(ids, ['Rei_03', 'Rei_04', 'Asuke_01'], 'registered models list');
-    assert.strictEqual(Reg.migrateModelId('test_01'), 'Asuke_01', 'test_01 migrates to Asuke_01');
+    assert.deepStrictEqual(ids, ['Rei_03', 'Rei_04', 'Asuke_01', 'Asuke_02'], 'registered models list');
+    assert.strictEqual(Reg.migrateModelId('test_01'), 'Asuke_02', 'test_01 migrates to Asuke_02');
     assert.strictEqual(Reg.isKnownModel('Rei_04'), true, 'Rei_04 is known');
     assert.strictEqual(Reg.isKnownModel('Asuke_01'), true, 'Asuke_01 is known');
+    assert.strictEqual(Reg.isKnownModel('Asuke_02'), true, 'Asuke_02 is known');
     assert.strictEqual(Reg.normalizeControlValue('Rei_04').aiModel, 'Rei_04');
     assert.strictEqual(Reg.normalizeControlValue('Asuke_01').aiModel, 'Asuke_01');
+    assert.strictEqual(Reg.normalizeControlValue('Asuke_02').aiModel, 'Asuke_02');
 }
 
 // 2) Frozen Rei_04 file exists, registers AirArenaAIModels.Rei_04, and preserves prev AirArenaAI

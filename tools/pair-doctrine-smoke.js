@@ -456,7 +456,7 @@ test('source wiring hooks Asuke_01 only and keeps frozen baselines untouched', (
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.scorePressureCandidate'), 'pilot-ai.js must hook scorePressureCandidate');
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.shouldYieldAlignToTap'), 'pilot-ai.js must hook shouldYieldAlignToTap');
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.computeFox2FrontOffsetStick'), 'pilot-ai.js must hook computeFox2FrontOffsetStick');
-    assert.ok(pilotAi.includes('AirArenaGroundTargets.list()'), 'pilot-ai.js must query AirArenaGroundTargets.list() for strike_cover');
+    assert.ok(pilotAi.includes('AirArenaGroundTargets.list('), 'pilot-ai.js must query AirArenaGroundTargets.list(...) for strike_cover');
     assert.ok(!rei04.includes('AirArenaPairDoctrine'), 'frozen Rei_04 baseline must NOT reference AirArenaPairDoctrine');
     assert.ok(!rei03.includes('AirArenaPairDoctrine'), 'frozen Rei_03 baseline must NOT reference AirArenaPairDoctrine');
 });

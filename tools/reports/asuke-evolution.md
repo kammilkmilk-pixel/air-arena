@@ -129,3 +129,24 @@
 ### 4. 階段結論
 - **階段 A（單機空戰）→ 階段 B（對地武器）→ 階段 C（雙機／四機編隊契約）三階段全部落地閉環**。
 - 後續持續演進可交由每日 02:00 的 `asuke-01-daily-evolution` 自動化任務追蹤 `Asuke_01` 對凍結 `Rei_04` 的長期數據表現。
+
+---
+
+## 2026-12-13（凍結 `Asuke_01` → 啟動 `Asuke_02` 戰區指揮官層 · Run 5）
+
+### 1. 架構升級（三層指揮鏈）
+- **凍結 `Asuke_01`**：建立獨立不可變快照 **`js/ai/baselines/asuke_01-pilot-ai.js`**（`enableTheaterCommander = false`），註冊 `Asuke_02` 為預設 live 模型（Lab 可自由選 `Rei_03` / `Rei_04` / `Asuke_01` / `Asuke_02` 做 A/B 對決）。
+- **新增 Layer 1 獨立戰略模組 `js/ai/theater-commander.js`**：
+  - **4v4 兩小隊戰略分工（WE-GO hold = 3）**：Element 1（`CAP_SWEEP` 制空／優先攔截敵方轟炸機）與 Element 2（`SEAD` / `STRIKE_FLAGS` 對地打擊）；基地剩 1 旗或遭敵機入侵 `<165m` 時，較近小隊立即切為 **`DEFEND_BASE`** 攔截入侵機。
+  - **對地目標優先級（AAA vs Flag）**：敵旗剩 1 面時直衝最後一旗（`finish_last_flag`）；敵旗 `≥2` 且防空陣地存活時，火箭／機砲小隊先 **`SEAD`** 拔除敵方基地防空陣地，攜帶炸彈則直飛旗幟投彈。
+  - **空／地威脅仲裁**：近距敵機（`<85m`）或來彈威脅一律強制退回空戰自衛；中遠距敵機依小隊戰略任務分工處理。
+  - **返航降落補給（`RTB_REARM`）**：搶旗模式下彈盡或 `HP < 45` 且周圍安全（`>125m`）時自動返航降落跑道檢查點，依任務動態重配炸彈／對空飛彈並自動起飛。
+  - **修復 4v4 AI–AI 僚機跟隨干擾**：在 `Asuke_02` 中，長機亦為 AI 的 4v4 Element 2（`red4`/`blue4`）改由戰區指揮官＋雙機契約接手 `escort_cover`，不再陷入舊人類跟隨 FSM（`wingmanFollow`）鑽樓。
+
+### 2. 硬性安全門與實機驗證（`nyc_theater` 4v4）
+- `npm run test:ai`：**57/57 smoke（含 `theater-commander-smoke` 7/7、`base-flags-smoke` 9/9）＋ `ai-regression.js`（A–G）100% PASS**。
+
+| 場景 | AI 腦 | 機數 | building | ground | midair | mslQ | hits | gunQ | shot/prep | kills | 兩小隊分工實測 |
+|------|-------|-----:|---------:|-------:|-------:|-----:|-----:|-----:|----------:|------:|----------------|
+| **4v4 (`standard`, T40)** | **`Asuke_02`** | 8 | **0** | **0** | **0** | **6** | **3** | **12** | **0.250** | **2** | 完整守住 `Asuke_01` 4v4 高壓與零撞樓 |
+| **4v4 (`strike`, T35)** | **`Asuke_02`** | 8 | **0** | **0** | **0** | 1 | 0 | **9** | 0.027 | 0 | **El.1 全員純制空（`wingmanStrike=0`），El.2 主機拆地（`red3=6 / blue3=7`）＋僚機純護航（`red4/blue4 wingmanFollow=0`），8 機全生還** |

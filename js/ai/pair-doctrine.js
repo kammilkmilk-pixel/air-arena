@@ -292,7 +292,15 @@
 
         // 2.6) strike_cover: ONLY when living hostile ground targets exist AND at least one jet in the pair has A2G stores.
         // Roadmap Stage C rule: never select without ground targets; striker owns A2G corridor, escort intercepts bandit nearest striker.
-        const hostileGrounds = getLivingHostileGroundTargets(fac, battleState, opts.groundTargets);
+        // Layer 1 Theater Commander integration: if Commander explicitly assigned this element to air-only CAP/DEFEND_BASE/FLANK_SWEEP,
+        // respect the strategic division of labor and keep this element on air superiority!
+        const theaterOrder = opts.theaterOrder || null;
+        const commanderAirOnly = !!(theaterOrder && (
+            theaterOrder.mission === 'CAP_SWEEP' ||
+            theaterOrder.mission === 'DEFEND_BASE' ||
+            theaterOrder.mission === 'FLANK_SWEEP'
+        ));
+        const hostileGrounds = commanderAirOnly ? [] : getLivingHostileGroundTargets(fac, battleState, opts.groundTargets);
         if (hostileGrounds.length > 0) {
             const liveById = opts.liveTeamsById || null;
             const selfA2g = opts.selfHasA2g != null
@@ -335,7 +343,10 @@
                 const strikerUnit = teamsMap[strikerId];
                 const escortUnit = teamsMap[escortId];
                 const strikerNearHostile = nearestHostileOf(strikerId);
-                const strikerGt = nearestGtOf(strikerUnit);
+                const cmdGt = (theaterOrder && theaterOrder.preferredGroundTargetId)
+                    ? hostileGrounds.find((g) => g && g.id === theaterOrder.preferredGroundTargetId)
+                    : null;
+                const chosenGt = cmdGt || nearestGtOf(strikerUnit).gt;
 
                 // If striker is not knife-pressed (< 70m), run coordinated strike_cover!
                 if (strikerNearHostile.dist >= 70) {
@@ -346,13 +357,13 @@
                             targetId: strikerNearHostile.id,
                             role: 'strike_run',
                             flankSide: 0,
-                            strikeTargetId: strikerGt.gt.id || 'gt'
+                            strikeTargetId: (chosenGt && chosenGt.id) || 'gt'
                         },
                         [escortId]: {
                             targetId: strikerNearHostile.id,
                             role: 'escort_cover',
                             flankSide: escortSide,
-                            strikeTargetId: strikerGt.gt.id || 'gt'
+                            strikeTargetId: (chosenGt && chosenGt.id) || 'gt'
                         }
                     };
                     contractMemory[eKey] = {
@@ -597,6 +608,12 @@
             } else if (contract.contract === 'pair_reset') {
                 if (st === 'tacticalEnergyCruise') delta += 12;
             }
+        }
+
+        // 2.5) Theater Commander DEFEND_BASE urgency: slight intercept priority on base intruder (within [-16, +34] cap).
+        const tOrder = ctx._theaterOrder || null;
+        if (tOrder && tOrder.mission === 'DEFEND_BASE' && (st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 26) {
+            delta += 6;
         }
 
         // Cap pressure bias so survival (-80/-60) & arena envelope always stay authoritative.

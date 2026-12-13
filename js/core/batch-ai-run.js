@@ -6,7 +6,7 @@
 // Does not replace in-game decide(); only boots the real browser match.
 // ============================================================================
 (function initAirArenaBatchRun(root) {
-    const KNOWN = Object.freeze(['Asuke_01', 'Rei_04', 'Rei_03', 'test_01']);
+    const KNOWN = Object.freeze(['Asuke_02', 'Asuke_01', 'Rei_04', 'Rei_03', 'test_01']);
     const ARENAS = Object.freeze([
         'blank', 'visual-only', 'sparse-urban', 'medium-urban',
         'dense-urban', 'buildings', 'obstacle-stress'

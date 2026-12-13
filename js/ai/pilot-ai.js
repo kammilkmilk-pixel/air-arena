@@ -12045,11 +12045,14 @@ window.AirArenaAI = {
         if (!ctx.tuning) ctx.tuning = tuning;
         score = this.applyFarReengageTacticalScore(score, candidate, ctx);
 
-        // Asuke_01 Stage C: pair contract + proactive intercept-corridor pressure (soft only; yields to survival).
+        // Asuke_01/02 Stage C + Theater Commander: pair contract + proactive intercept-corridor pressure (soft only; yields to survival).
         ctx._pairDoctrineNote = null;
         if (typeof AirArenaPairDoctrine !== 'undefined' && typeof AirArenaPairDoctrine.scorePressureCandidate === 'function') {
             if (!ctx._pairContract && this._activePairContractByTeam && ctx.teamId) {
                 ctx._pairContract = this._activePairContractByTeam[ctx.teamId] || null;
+            }
+            if (!ctx._theaterOrder && this._activeTheaterOrderByTeam && ctx.teamId) {
+                ctx._theaterOrder = this._activeTheaterOrderByTeam[ctx.teamId] || null;
             }
             score = AirArenaPairDoctrine.scorePressureCandidate(score, evalResult, candidate, ctx);
         }
@@ -18820,15 +18823,37 @@ window.AirArenaAI = {
         {
             const wingmanAction = this.tryDecideGate('wingmanSupport', () => {
                 if (!(leadId && liveSelf && liveSelf.aiEnabled && this.isWingmanSupportOrder(wingmanOrder))) return null;
+                const leadTeam = (typeof GameContext !== 'undefined' && GameContext.getTeam) ? GameContext.getTeam(leadId) : null;
+                // In Asuke_02, AI-AI element pairs (e.g. 4v4 red3+red4) use Theater Commander + Pair Doctrine instead of passive human-follow.
+                if (this.enableTheaterCommander !== false && leadTeam && leadTeam.aiEnabled) return null;
                 return this.decideWingmanSupport(teamId, battleState, leadId, wingmanOrder) || null;
             });
             if (wingmanAction) return wingmanAction;
         }
 
-        // Stage C: evaluate AI-AI pair contract once per turn (supports split / pinch / drag_trap / cover_engaged / strike_cover / 4v4 elements).
+        // Layer 1 (Asuke_02 Theater Commander) + Layer 2 (Stage C Pair Doctrine)
         let enemyId = this.getEnemyId(teamId);
         this._activePairContractByTeam = this._activePairContractByTeam || {};
         this._activePairContractByTeam[teamId] = null;
+        this._activeTheaterOrderByTeam = this._activeTheaterOrderByTeam || {};
+        this._activeTheaterOrderByTeam[teamId] = null;
+
+        // If AI aircraft already safely landed & rearmed on a friendly runway, smoothly take off!
+        if (liveSelf && liveSelf.aiEnabled && liveSelf.landed) {
+            return {
+                state: 'runwayTakeoff',
+                statusText: 'NPC: 補給完成起飛',
+                throttle: 4,
+                joyX: 0,
+                joyY: 0.28,
+                roll: 0,
+                weapon: 'gun',
+                queueAction: 'none',
+                ready: true,
+                reason: 'Theater Commander: runway takeoff after rearm'
+            };
+        }
+
         const usePairDoctrine = !!(
             liveSelf &&
             liveSelf.aiEnabled &&
@@ -18851,42 +18876,104 @@ window.AirArenaAI = {
                 ? AirArenaPairDoctrine.resolvePartnerId(teamId, battleState, cfg && cfg.mode)
                 : null;
             const liveTeamsById = { [teamId]: liveSelf };
-            if (partnerIdHint && typeof GameContext !== 'undefined' && typeof GameContext.getTeam === 'function') {
-                const livePartner = GameContext.getTeam(partnerIdHint);
-                if (livePartner) liveTeamsById[partnerIdHint] = livePartner;
+            if (typeof GameContext !== 'undefined' && typeof GameContext.getTeam === 'function') {
+                const rosterIds = (GameContext.getActiveMatchIds && GameContext.getActiveMatchIds()) || (partnerIdHint ? [partnerIdHint] : []);
+                rosterIds.forEach((rid) => {
+                    const lt = GameContext.getTeam(rid);
+                    if (lt) liveTeamsById[rid] = lt;
+                });
             }
+            const turnNow = (battleState && battleState.turn) || (GameContext.state && GameContext.state.currentTurn) || 1;
+            const gtSnap = (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
+                ? AirArenaGroundTargets.list({ includeDestroyed: true })
+                : undefined;
+
+            // Layer 1: Asuke_02 Theater Commander strategic order (disabled on frozen Asuke_01/Rei_04/Rei_03).
+            let theaterOrder = null;
+            if (
+                this.enableTheaterCommander !== false &&
+                typeof AirArenaTheaterCommander !== 'undefined' &&
+                typeof AirArenaTheaterCommander.getUnitOrder === 'function'
+            ) {
+                const inboundAny = liveMissiles.some((m) => m && m.targetTeam === teamId && !m.exploded);
+                theaterOrder = AirArenaTheaterCommander.getUnitOrder(teamId, battleState, {
+                    turnNo: turnNow,
+                    matchMode: cfg && cfg.mode,
+                    gameRule: cfg && cfg.gameRule,
+                    liveTeamsById,
+                    groundTargets: gtSnap,
+                    underMissileThreat: inboundAny
+                });
+                this._activeTheaterOrderByTeam[teamId] = theaterOrder || null;
+                if (theaterOrder && theaterOrder.priorityMode === 'ground' && theaterOrder.preferredGroundTargetId) {
+                    liveSelf.designatedGroundTargetId = theaterOrder.preferredGroundTargetId;
+                }
+                // RTB_REARM: if near friendly runway and safe, arm guided final approach to land & rearm!
+                if (
+                    theaterOrder &&
+                    theaterOrder.priorityMode === 'rtb' &&
+                    liveSelf.wrapper &&
+                    typeof AirArenaBaseFlags !== 'undefined' &&
+                    typeof AirArenaBaseFlags.findNearestFriendlyCheckpoint === 'function'
+                ) {
+                    const nearCp = AirArenaBaseFlags.findNearestFriendlyCheckpoint(
+                        liveSelf.wrapper.position,
+                        AirArenaBaseFlags.teamFaction(teamId),
+                        gtSnap || []
+                    );
+                    if (nearCp && nearCp.distXZ <= AirArenaBaseFlags.LANDING_CONFIG.assistRange && liveSelf.wrapper.position.y <= AirArenaBaseFlags.LANDING_CONFIG.assistMaxAlt) {
+                        liveSelf.landingArmed = true;
+                        return {
+                            state: 'rtbLandingApproach',
+                            statusText: `NPC: 返航降落補給 (${Math.round(nearCp.distXZ)}m)`,
+                            throttle: 1.8,
+                            joyX: 0,
+                            joyY: -0.3,
+                            roll: 0,
+                            weapon: 'gun',
+                            queueAction: 'none',
+                            ready: true,
+                            reason: theaterOrder.note || 'Theater Commander: RTB landing approach',
+                            debug: { tree: [theaterOrder.note || 'theaterCmd: RTB_REARM'] }
+                        };
+                    }
+                }
+            }
+
             const pc = AirArenaPairDoctrine.selectPairContract(teamId, battleState, {
-                turnNo: (battleState && battleState.turn) || (GameContext.state && GameContext.state.currentTurn) || 1,
+                turnNo: turnNow,
                 matchMode: cfg && cfg.mode,
-                currentTargetId: enemyId,
+                currentTargetId: (theaterOrder && theaterOrder.mission === 'DEFEND_BASE' && theaterOrder.preferredAirTargetId)
+                    ? theaterOrder.preferredAirTargetId
+                    : enemyId,
                 isWeaponCommitted,
                 liveTeamsById,
-                groundTargets: (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
-                    ? AirArenaGroundTargets.list()
-                    : undefined
+                groundTargets: gtSnap,
+                theaterOrder
             });
             this._activePairContractByTeam[teamId] = pc || null;
         }
         const activePairContract = this._activePairContractByTeam[teamId];
+        const activeTheaterOrder = this._activeTheaterOrderByTeam[teamId];
 
-        // Phase B + Stage C strike_cover: explicit strike order OR pair striker OR solo A2G-only autoStrike.
-        // Escort wingman under strike_cover intentionally suppresses autoStrike to provide air cover.
+        // Phase B + Stage C strike_cover + Theater Commander SEAD/STRIKE_FLAGS
         const pairStrikeRun = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'strike_run');
         const pairEscortCover = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'escort_cover');
-        const autoStrike = !leadId && wingmanOrder !== 'break' && !pairEscortCover
+        const commanderGroundRun = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'ground' && !pairEscortCover);
+        const commanderAirHold = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'air' && (activeTheaterOrder.mission === 'CAP_SWEEP' || activeTheaterOrder.mission === 'DEFEND_BASE' || activeTheaterOrder.mission === 'FLANK_SWEEP'));
+        const autoStrike = !leadId && wingmanOrder !== 'break' && !pairEscortCover && !commanderAirHold
             && typeof AirArenaA2GStoresDoctrine !== 'undefined'
             && typeof AirArenaA2GStoresDoctrine.shouldAutoStrikeGround === 'function'
             && AirArenaA2GStoresDoctrine.shouldAutoStrikeGround(liveSelf, battleState);
-        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || pairStrikeRun || autoStrike)) {
+        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || pairStrikeRun || commanderGroundRun || autoStrike)) {
             const strikeAction = this.tryDecideGate('wingmanStrike', () =>
                 this.decideWingmanStrike(teamId, battleState, leadId) || null
             );
             if (strikeAction) {
-                if (pairStrikeRun) {
-                    if (!strikeAction.debug) strikeAction.debug = {};
-                    if (Array.isArray(strikeAction.debug.tree)) {
-                        strikeAction.debug.tree.push(`pairDoctrine: contract=strike_cover role=strike_run gt=${activePairContract.strikeTargetId || 'gt'}`);
-                    }
+                if (!strikeAction.debug) strikeAction.debug = {};
+                if (Array.isArray(strikeAction.debug.tree)) {
+                    if (activeTheaterOrder && activeTheaterOrder.note) strikeAction.debug.tree.push(activeTheaterOrder.note);
+                    if (pairStrikeRun) strikeAction.debug.tree.push(`pairDoctrine: contract=strike_cover role=strike_run gt=${activePairContract.strikeTargetId || 'gt'}`);
                 }
                 return strikeAction;
             }
