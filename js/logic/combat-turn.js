@@ -655,21 +655,54 @@ function finishTurnSimultaneously() {
     const blueElim = GameContext.isFactionEliminated('blue');
     const wreckPending = combatActiveIds().some((id) => teams[id] && teams[id].wreckPhase === 'falling');
 
+    const evalNonCompleteAssetLoss = (contextLabel) => {
+        if (typeof AirArenaBaseFlags === 'undefined' || typeof AirArenaBaseFlags.evaluateAssetLossWinner !== 'function') {
+            return null;
+        }
+        const gts = (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
+            ? AirArenaGroundTargets.list({ includeDestroyed: true })
+            : [];
+        return AirArenaBaseFlags.evaluateAssetLossWinner({
+            teams,
+            activeIds: combatActiveIds(),
+            groundTargets: gts,
+            contextLabel
+        });
+    };
+
     // Capture-the-Flag 3-checkpoint destruction game-over settlement
     if (lastLog && lastLog.flagVictory && lastLog.flagVictory.gameOver) {
-        const flagWinner = lastLog.flagVictory.winner || lastLog.winner || 'DRAW (基地旗幟全毀)';
+        let flagWinner = lastLog.flagVictory.winner || lastLog.winner || 'DRAW (基地旗幟全毀)';
+        let assetLoss = null;
+        if (lastLog.flagVictory.reason === 'flags_draw') {
+            assetLoss = evalNonCompleteAssetLoss('雙方旗幟同毀');
+            if (assetLoss) {
+                flagWinner = assetLoss.winnerText;
+                lastLog.winner = flagWinner;
+                lastLog.assetLoss = assetLoss;
+            }
+        }
+        GameContext.state.lastAssetLoss = assetLoss;
         clearWreckFallAutoTimer();
         GameContext.state.phase = 'game_over';
-        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner: flagWinner } }));
+        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner: flagWinner, assetLoss } }));
         return;
     }
 
     if (redElim || blueElim) {
         let settleLog = battleLog[battleLog.length-1];
         let winner = (settleLog && settleLog.winner) ? settleLog.winner : "DRAW (雙方同歸於盡)";
+        let assetLoss = null;
         if (redElim && !blueElim) winner = "BLUE TEAM 勝利";
         if (!redElim && blueElim) winner = "RED TEAM 勝利";
-        if (redElim && blueElim) winner = "DRAW (雙方同歸於盡)";
+        if (redElim && blueElim) {
+            assetLoss = evalNonCompleteAssetLoss('雙方全滅');
+            winner = assetLoss ? assetLoss.winnerText : "DRAW (雙方同歸於盡)";
+            if (settleLog) {
+                settleLog.winner = winner;
+                if (assetLoss) settleLog.assetLoss = assetLoss;
+            }
+        }
 
         if (wreckPending && !is1v1SkirmishMatch()) {
             // Delay game-over until soft wrecks finish their fall + debris burst.
@@ -694,9 +727,10 @@ function finishTurnSimultaneously() {
         combatActiveIds().forEach((id) => {
             if (teams[id] && teams[id].isDestroyed) GameContext.stateMachine.markDestroyedFlightState(id);
         });
+        GameContext.state.lastAssetLoss = assetLoss;
         clearWreckFallAutoTimer();
         GameContext.state.phase = 'game_over';
-        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner: winner } }));
+        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner: winner, assetLoss } }));
         return; 
     }
 
@@ -709,13 +743,16 @@ function finishTurnSimultaneously() {
         : baseMaxTurns;
     const turnNow = Number(GameContext.state.currentTurn || 1);
     if (maxEngagementTurns > 0 && turnNow >= maxEngagementTurns) {
-        const winner = (isBaseFlagsNow && typeof AirArenaBaseFlags.evaluateTimeLimitWinner === 'function' && typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
-            ? AirArenaBaseFlags.evaluateTimeLimitWinner(AirArenaGroundTargets.list({ includeDestroyed: true }), maxEngagementTurns)
-            : 'DRAW (回合上限)';
-        if (lastLog) lastLog.winner = winner;
+        const assetLoss = evalNonCompleteAssetLoss(`回合上限 ${maxEngagementTurns}`);
+        const winner = assetLoss ? assetLoss.winnerText : `DRAW (回合上限 ${maxEngagementTurns})`;
+        if (lastLog) {
+            lastLog.winner = winner;
+            if (assetLoss) lastLog.assetLoss = assetLoss;
+        }
+        GameContext.state.lastAssetLoss = assetLoss;
         clearWreckFallAutoTimer();
         GameContext.state.phase = 'game_over';
-        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner } }));
+        window.dispatchEvent(new CustomEvent('EnginePhaseChanged', { detail: { phase: 'game_over', winner, assetLoss } }));
         return;
     }
     

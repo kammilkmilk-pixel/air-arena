@@ -65,6 +65,16 @@
         parkedY: 0.65
     });
 
+    const ASSET_LOSS_VALUES = Object.freeze({
+        aircraft: 100,
+        flag: 60,
+        radar: 50,
+        depot: 50,
+        aaa: 40,
+        bunker: 40,
+        default: 40
+    });
+
     function sanitizeGameRule(raw) {
         const s = String(raw || '').trim().toLowerCase();
         if (s === 'base-flags' || s === 'ctf' || s === 'flags' || s === 'flag') return 'base-flags';
@@ -80,15 +90,138 @@
         return Number.isFinite(n) && n > 0 ? n : 150;
     }
 
-    function evaluateTimeLimitWinner(groundTargets, maxTurns) {
-        const cap = Number(maxTurns) || BASE_FLAGS_MAX_TURNS;
-        const counts = countFlagsByFaction(groundTargets);
-        if (counts.redTotal > 0 && counts.blueTotal > 0 && counts.redAlive !== counts.blueAlive) {
-            return counts.redAlive > counts.blueAlive
-                ? `RED TEAM 勝利 (回合上限 ${cap} · 旗幟 ${counts.redAlive}:${counts.blueAlive})`
-                : `BLUE TEAM 勝利 (回合上限 ${cap} · 旗幟 ${counts.blueAlive}:${counts.redAlive})`;
+    /**
+     * Compute combined aircraft + ground-facility asset losses for Red and Blue.
+     * Used whenever a match ends without complete victory (time limit or mutual destruction).
+     */
+    function computeAssetLossSummary(opts = {}) {
+        const teamsMap = opts.teams || null;
+        const activeIds = Array.isArray(opts.activeIds)
+            ? opts.activeIds
+            : (teamsMap ? Object.keys(teamsMap).filter((id) => teamsMap[id] && teamsMap[id].matchActive !== false) : []);
+        const gts = Array.isArray(opts.groundTargets) ? opts.groundTargets : [];
+        const defaultAcMaxHp = Number.isFinite(Number(opts.aircraftMaxHp)) ? Number(opts.aircraftMaxHp) : 100;
+
+        const makeSide = () => ({
+            aircraftTotal: 0,
+            aircraftLost: 0,
+            aircraftLossScore: 0,
+            aircraftHpLost: 0,
+            groundTotal: 0,
+            groundLost: 0,
+            flagsLost: 0,
+            groundLossScore: 0,
+            groundHpLost: 0,
+            totalLoss: 0,
+            totalHpLost: 0
+        });
+        const out = { red: makeSide(), blue: makeSide() };
+
+        for (let i = 0; i < activeIds.length; i++) {
+            const id = activeIds[i];
+            const t = teamsMap && teamsMap[id];
+            if (!t || t.matchActive === false) continue;
+            const fac = teamFaction(id) || (t.faction ? String(t.faction).toLowerCase() : null);
+            if (fac !== 'red' && fac !== 'blue') continue;
+            const s = out[fac];
+            s.aircraftTotal += 1;
+            const maxHp = Number.isFinite(Number(t.maxHp)) && Number(t.maxHp) > 0 ? Number(t.maxHp) : defaultAcMaxHp;
+            const destroyed = !!(t.isDestroyed || (typeof t.hp === 'number' && t.hp <= 0));
+            if (destroyed) {
+                s.aircraftLost += 1;
+                s.aircraftLossScore += ASSET_LOSS_VALUES.aircraft;
+                s.aircraftHpLost += maxHp;
+            } else if (typeof t.hp === 'number') {
+                s.aircraftHpLost += Math.max(0, maxHp - Math.max(0, t.hp));
+            }
         }
-        return `DRAW (回合上限 ${cap})`;
+
+        for (let i = 0; i < gts.length; i++) {
+            const gt = gts[i];
+            if (!gt) continue;
+            const fac = String(gt.faction || '').toLowerCase();
+            if (fac !== 'red' && fac !== 'blue') continue;
+            const s = out[fac];
+            s.groundTotal += 1;
+            const kind = String(gt.kind || 'default').toLowerCase();
+            const val = ASSET_LOSS_VALUES[kind] != null ? ASSET_LOSS_VALUES[kind] : ASSET_LOSS_VALUES.default;
+            const hpMax = Number.isFinite(Number(gt.hpMax)) && Number(gt.hpMax) > 0
+                ? Number(gt.hpMax)
+                : (Number.isFinite(Number(gt.hp)) && Number(gt.hp) > 0 ? Number(gt.hp) : 50);
+            const destroyed = !!(gt.destroyed || (typeof gt.hp === 'number' && gt.hp <= 0));
+            if (destroyed) {
+                s.groundLost += 1;
+                if (kind === 'flag') s.flagsLost += 1;
+                s.groundLossScore += val;
+                s.groundHpLost += hpMax;
+            } else if (typeof gt.hp === 'number') {
+                s.groundHpLost += Math.max(0, hpMax - Math.max(0, gt.hp));
+            }
+        }
+
+        for (const fac of ['red', 'blue']) {
+            const s = out[fac];
+            s.aircraftHpLost = Math.round(s.aircraftHpLost);
+            s.groundHpLost = Math.round(s.groundHpLost);
+            s.totalLoss = s.aircraftLossScore + s.groundLossScore;
+            s.totalHpLost = s.aircraftHpLost + s.groundHpLost;
+        }
+        return out;
+    }
+
+    /**
+     * Settle non-complete-victory matches by comparing total asset losses (aircraft + ground facilities).
+     * The faction with HIGHER asset loss loses; ties fall back to cumulative HP damage taken.
+     */
+    function evaluateAssetLossWinner(opts = {}) {
+        const summary = computeAssetLossSummary(opts);
+        const r = summary.red;
+        const b = summary.blue;
+        const prefix = opts.contextLabel ? `${opts.contextLabel} · ` : '';
+
+        let winnerFaction = 'draw';
+        let decidedBy = 'draw';
+        if (r.totalLoss !== b.totalLoss) {
+            winnerFaction = r.totalLoss < b.totalLoss ? 'red' : 'blue';
+            decidedBy = 'asset_loss';
+        } else if (r.totalHpLost !== b.totalHpLost) {
+            winnerFaction = r.totalHpLost < b.totalHpLost ? 'red' : 'blue';
+            decidedBy = 'hp_damage';
+        }
+
+        const countsPart = `戰機損 ${r.aircraftLost}:${b.aircraftLost} / 地面損 ${r.groundLost}:${b.groundLost}`;
+        const hpTiePart = decidedBy === 'hp_damage' ? ` · 累計受損 紅 ${r.totalHpLost} : 藍 ${b.totalHpLost}` : '';
+        const detailLine = `資產戰損 紅 ${r.totalLoss} : 藍 ${b.totalLoss}（${countsPart}${hpTiePart}）`;
+
+        let winnerText;
+        if (winnerFaction === 'red') {
+            winnerText = `RED TEAM 勝利 (${prefix}資產戰損 紅 ${r.totalLoss}:${b.totalLoss})`;
+        } else if (winnerFaction === 'blue') {
+            winnerText = `BLUE TEAM 勝利 (${prefix}資產戰損 紅 ${r.totalLoss}:${b.totalLoss})`;
+        } else {
+            winnerText = `DRAW (${prefix}資產戰損平手 ${r.totalLoss}:${b.totalLoss})`;
+        }
+
+        return {
+            winnerFaction,
+            winnerText,
+            detailLine,
+            decidedBy,
+            red: r,
+            blue: b
+        };
+    }
+
+    function evaluateTimeLimitWinner(groundTargets, maxTurns, opts = {}) {
+        const cap = Number(maxTurns) || BASE_FLAGS_MAX_TURNS;
+        const res = evaluateAssetLossWinner({
+            teams: opts && opts.teams,
+            activeIds: opts && opts.activeIds,
+            groundTargets,
+            maxTurns: cap,
+            contextLabel: `回合上限 ${cap}`
+        });
+        return res.winnerText;
     }
 
     function isBaseFlagsMode(matchCfg) {
@@ -697,11 +830,14 @@
     return {
         GAME_RULES,
         BASE_FLAGS_MAX_TURNS,
+        ASSET_LOSS_VALUES,
         AAA_CONFIG,
         LANDING_CONFIG,
         sanitizeGameRule,
         isBaseFlagsMode,
         getMaxTurnsForRule,
+        computeAssetLossSummary,
+        evaluateAssetLossWinner,
         evaluateTimeLimitWinner,
         teamFaction,
         getRunwaysForMap,

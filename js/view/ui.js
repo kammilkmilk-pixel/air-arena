@@ -3232,11 +3232,12 @@ function uiBuildAIRosterSnapshot() {
     });
     const redAlive = rosterSummary.filter((r) => r.faction === 'red' && !r.isDestroyed).length;
     const blueAlive = rosterSummary.filter((r) => r.faction === 'blue' && !r.isDestroyed).length;
+    const lastAssetLoss = (GameContext && GameContext.state && GameContext.state.lastAssetLoss) || null;
     let winner = null;
     let endReason = null;
     if (redAlive === 0 && blueAlive === 0) {
-        winner = 'draw';
-        endReason = 'mutual_destruction';
+        winner = (lastAssetLoss && lastAssetLoss.winnerFaction) || 'draw';
+        endReason = lastAssetLoss && lastAssetLoss.winnerFaction !== 'draw' ? 'asset_loss' : 'mutual_destruction';
     } else if (redAlive === 0 && blueAlive > 0) {
         winner = 'blue';
         endReason = 'elimination';
@@ -3244,8 +3245,8 @@ function uiBuildAIRosterSnapshot() {
         winner = 'red';
         endReason = 'elimination';
     } else if (GameContext && GameContext.state && GameContext.state.phase === 'game_over') {
-        winner = 'draw';
-        endReason = 'turn_limit';
+        winner = (lastAssetLoss && lastAssetLoss.winnerFaction) || 'draw';
+        endReason = lastAssetLoss && lastAssetLoss.winnerFaction !== 'draw' ? 'asset_loss' : 'turn_limit';
     }
     return {
         schema: 'air-arena-ai-debug-roster-v2',
@@ -3255,6 +3256,7 @@ function uiBuildAIRosterSnapshot() {
         arenaMode,
         winner,
         endReason,
+        assetLoss: lastAssetLoss,
         unitIds: ids.slice(),
         trailMax: AI_DECISION_TRAIL_MAX,
         rosterSummary,
@@ -4938,7 +4940,10 @@ function uiOnEnginePhaseChanged(e) {
                 repSlider.step = 0.01;
                 repSlider.disabled = false;
             }
-            uiShowPhaseBanner(`<span style="font-size: 40px; color: #ffeb3b; text-shadow: 2px 2px 10px #ff0000;">ENGAGEMENT OVER</span><br><span style="font-size: 24px; color: #fff;">${data.winner || 'RESULT UNKNOWN'}</span>`, true);
+            const assetSub = (data.assetLoss && data.assetLoss.detailLine)
+                ? `<br><span style="font-size: 15px; color: #cbd5e1; letter-spacing: 0.5px;">${data.assetLoss.detailLine}</span>`
+                : '';
+            uiShowPhaseBanner(`<span style="font-size: 40px; color: #ffeb3b; text-shadow: 2px 2px 10px #ff0000;">ENGAGEMENT OVER</span><br><span style="font-size: 24px; color: #fff;">${data.winner || 'RESULT UNKNOWN'}</span>${assetSub}`, true);
             showSMSAlert(`戰鬥結束：${data.winner || 'RESULT UNKNOWN'}`, '#ffeb3b');
             break;
     }

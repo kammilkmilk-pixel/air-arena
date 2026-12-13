@@ -298,6 +298,77 @@ test('base-flags turn limit is 300 turns (standard stays 150) and breaks ties by
     assert.ok(redLead.includes('RED TEAM 勝利') && redLead.includes('300'), `expected RED win at 300, got ${redLead}`);
 });
 
+test('evaluateAssetLossWinner settles non-complete endings by higher combined aircraft + ground facility loss losing', () => {
+    const mkGts = () => BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
+
+    // 1. Red loses 1 fighter (100), Blue loses 1 AAA (40) -> Red loss higher -> Blue wins
+    const gts1 = mkGts();
+    gts1.find((g) => g.faction === 'blue' && g.kind === 'aaa').destroyed = true;
+    const teams1 = {
+        red:   { matchActive: true, hp: 0, isDestroyed: true },
+        red2:  { matchActive: true, hp: 100, isDestroyed: false },
+        blue:  { matchActive: true, hp: 100, isDestroyed: false },
+        blue2: { matchActive: true, hp: 100, isDestroyed: false }
+    };
+    const r1 = BaseFlags.evaluateAssetLossWinner({ teams: teams1, groundTargets: gts1, contextLabel: '回合上限 300' });
+    assert.strictEqual(r1.winnerFaction, 'blue');
+    assert.strictEqual(r1.decidedBy, 'asset_loss');
+    assert.strictEqual(r1.red.totalLoss, 100);
+    assert.strictEqual(r1.blue.totalLoss, 40);
+    assert.ok(r1.winnerText.includes('BLUE TEAM 勝利'));
+
+    // 2. Both lose 1 fighter (100 each), Blue also loses 1 radar (50) + 1 flag (60) -> Blue loss 210 > Red 100 -> Red wins
+    const gts2 = mkGts();
+    gts2.find((g) => g.faction === 'blue' && g.kind === 'radar').destroyed = true;
+    gts2.find((g) => g.faction === 'blue' && g.kind === 'flag').destroyed = true;
+    const teams2 = {
+        red:   { matchActive: true, hp: 0, isDestroyed: true },
+        red2:  { matchActive: true, hp: 100, isDestroyed: false },
+        blue:  { matchActive: true, hp: 0, isDestroyed: true },
+        blue2: { matchActive: true, hp: 100, isDestroyed: false }
+    };
+    const r2 = BaseFlags.evaluateAssetLossWinner({ teams: teams2, groundTargets: gts2 });
+    assert.strictEqual(r2.winnerFaction, 'red');
+    assert.strictEqual(r2.red.totalLoss, 100);
+    assert.strictEqual(r2.blue.totalLoss, 210);
+
+    // 3. Mutual aircraft wipeout (both lost all 2 jets = 200), Red also lost depot (50) -> Red 250 > Blue 200 -> Blue wins
+    const gts3 = mkGts();
+    gts3.find((g) => g.faction === 'red' && g.kind === 'depot').destroyed = true;
+    const teams3 = {
+        red:   { matchActive: true, hp: 0, isDestroyed: true },
+        red2:  { matchActive: true, hp: 0, isDestroyed: true },
+        blue:  { matchActive: true, hp: 0, isDestroyed: true },
+        blue2: { matchActive: true, hp: 0, isDestroyed: true }
+    };
+    const r3 = BaseFlags.evaluateAssetLossWinner({ teams: teams3, groundTargets: gts3, contextLabel: '雙方全滅' });
+    assert.strictEqual(r3.winnerFaction, 'blue');
+    assert.strictEqual(r3.red.totalLoss, 250);
+    assert.strictEqual(r3.blue.totalLoss, 200);
+
+    // 4. Zero destroyed assets: tie broken by cumulative HP damage taken
+    const gts4 = mkGts();
+    const teams4 = {
+        red:  { matchActive: true, hp: 55, isDestroyed: false },
+        blue: { matchActive: true, hp: 90, isDestroyed: false }
+    };
+    const r4 = BaseFlags.evaluateAssetLossWinner({ teams: teams4, groundTargets: gts4 });
+    assert.strictEqual(r4.winnerFaction, 'blue');
+    assert.strictEqual(r4.decidedBy, 'hp_damage');
+    assert.strictEqual(r4.red.totalHpLost, 45);
+    assert.strictEqual(r4.blue.totalHpLost, 10);
+
+    // 5. Truly identical losses & HP -> DRAW
+    const gts5 = mkGts();
+    const teams5 = {
+        red:  { matchActive: true, hp: 100, isDestroyed: false },
+        blue: { matchActive: true, hp: 100, isDestroyed: false }
+    };
+    const r5 = BaseFlags.evaluateAssetLossWinner({ teams: teams5, groundTargets: gts5 });
+    assert.strictEqual(r5.winnerFaction, 'draw');
+    assert.strictEqual(r5.decidedBy, 'draw');
+});
+
 test('source wiring connects index.html, combat, render, and ui cleanly', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const cr = fs.readFileSync(path.join(ROOT, 'js', 'logic', 'combat-resolution.js'), 'utf8');
@@ -311,6 +382,7 @@ test('source wiring connects index.html, combat, render, and ui cleanly', () => 
     assert.ok(cr.includes('AirArenaBaseFlags.evaluateLandingTouchdown'), 'combat-resolution hooks landing touchdown');
     assert.ok(ct.includes('AirArenaBaseFlags.planAaaFireForTurn'), 'combat-turn hooks AAA autocannon');
     assert.ok(ct.includes('AirArenaBaseFlags.evaluateFlagVictory'), 'combat-turn hooks 3-flag victory');
+    assert.ok(ct.includes('AirArenaBaseFlags.evaluateAssetLossWinner'), 'combat-turn hooks asset-loss non-complete settlement');
     assert.ok(rend.includes('_aaaTracerPool'), 'render.js renders AAA tracers');
 });
 

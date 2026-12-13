@@ -223,6 +223,7 @@ window.StateMachineMatchApi = {
     applyMatchConfig(config) {
         const cfg = GameContext.setMatchConfig(config || GameContext.getMatchConfig());
         GameContext.state.matchReady = false;
+        GameContext.state.lastAssetLoss = null;
         const perSide = GameContext.getTeamSizeForMode
             ? GameContext.getTeamSizeForMode(cfg.mode)
             : (cfg.mode === '4v4' ? 4 : (cfg.mode === '3v3' ? 3 : (cfg.mode === '2v2' ? 2 : 1)));
