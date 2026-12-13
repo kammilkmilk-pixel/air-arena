@@ -44,6 +44,13 @@
         } else if (raw.enabled) {
             heights = new Array(expected).fill(0);
         }
+        const pal = (raw.palette && typeof raw.palette === 'object') ? {
+            mud: raw.palette.mud != null ? (Number(raw.palette.mud) >>> 0) : null,
+            shore: raw.palette.shore != null ? (Number(raw.palette.shore) >>> 0) : null,
+            hill: raw.palette.hill != null ? (Number(raw.palette.hill) >>> 0) : null,
+            rock: raw.palette.rock != null ? (Number(raw.palette.rock) >>> 0) : null,
+            snow: raw.palette.snow != null ? (Number(raw.palette.snow) >>> 0) : null
+        } : null;
         return {
             enabled: !!raw.enabled,
             segX,
@@ -51,7 +58,8 @@
             heights,
             waterEnabled: raw.waterEnabled !== false,
             waterLevel: Number.isFinite(Number(raw.waterLevel)) ? Number(raw.waterLevel) : d.waterLevel,
-            waterColor: Number(raw.waterColor != null ? raw.waterColor : d.waterColor) >>> 0
+            waterColor: Number(raw.waterColor != null ? raw.waterColor : d.waterColor) >>> 0,
+            palette: pal
         };
     }
 
@@ -171,13 +179,14 @@
         return touched;
     }
 
-    function elevationVertexColor(THREE, h, baseColorHex, waterLevel) {
+    function elevationVertexColor(THREE, h, baseColorHex, waterLevel, palette) {
+        const pal = palette || {};
         const base = new THREE.Color(baseColorHex >>> 0);
-        const mud = new THREE.Color(0x28363a);
-        const shore = new THREE.Color(0x88816c);
-        const hill = new THREE.Color(0x5b644a);
-        const rock = new THREE.Color(0x73767b);
-        const snow = new THREE.Color(0xb2bac2);
+        const mud = new THREE.Color((pal.mud != null ? pal.mud : 0x28363a) >>> 0);
+        const shore = new THREE.Color((pal.shore != null ? pal.shore : 0x88816c) >>> 0);
+        const hill = new THREE.Color((pal.hill != null ? pal.hill : 0x5b644a) >>> 0);
+        const rock = new THREE.Color((pal.rock != null ? pal.rock : 0x73767b) >>> 0);
+        const snow = new THREE.Color((pal.snow != null ? pal.snow : 0xb2bac2) >>> 0);
 
         if (h < waterLevel - 0.8) {
             return mud;
@@ -205,6 +214,40 @@
         return rock.clone().lerp(snow, t);
     }
 
+    function buildPrismGeometry(THREE, obj) {
+        const w = Math.max(0.1, Number(obj && obj.w) || 4);
+        const h = Math.max(0.1, Number(obj && obj.h) || 10);
+        const d = Math.max(0.1, Number(obj && obj.d) || 4);
+        const shape = String((obj && obj.shape) || 'box').toLowerCase();
+        if (shape === 'cylinder') {
+            const geo = new THREE.CylinderGeometry(0.5, 0.5, h, 14);
+            geo.scale(w, 1, d);
+            return geo;
+        }
+        if (shape === 'hex') {
+            const geo = new THREE.CylinderGeometry(0.5, 0.5, h, 6);
+            geo.scale(w, 1, d);
+            return geo;
+        }
+        if (shape === 'oct') {
+            const geo = new THREE.CylinderGeometry(0.5, 0.5, h, 8);
+            geo.scale(w, 1, d);
+            return geo;
+        }
+        if (shape === 'tri') {
+            const geo = new THREE.CylinderGeometry(0.5, 0.5, h, 3);
+            geo.scale(w, 1, d);
+            return geo;
+        }
+        if (shape === 'taper') {
+            const geo = new THREE.CylinderGeometry(0.32, 0.54, h, 4);
+            geo.rotateY(Math.PI / 4);
+            geo.scale(w, 1, d);
+            return geo;
+        }
+        return new THREE.BoxGeometry(w, h, d);
+    }
+
     function updateTerrainGeometry(terrainMesh, terrain, ground) {
         if (!terrainMesh || !terrainMesh.geometry || !terrain || !terrain.enabled) return;
         const THREE = root.THREE;
@@ -220,7 +263,7 @@
             const h = terrain.heights[i] || 0;
             pos.setY(i, h);
             if (colAttr) {
-                const c = elevationVertexColor(THREE, h, baseColor, wl);
+                const c = elevationVertexColor(THREE, h, baseColor, wl, terrain.palette);
                 colAttr.setXYZ(i, c.r, c.g, c.b);
             }
         }
@@ -788,6 +831,7 @@
         applySculptBrush,
         updateTerrainGeometry,
         buildTerrainGroup,
+        buildPrismGeometry,
         collectTerrainRoofBoxes,
         normalizeTree,
         scatterTreesInArea,

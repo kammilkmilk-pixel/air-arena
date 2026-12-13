@@ -451,16 +451,28 @@ window.MapEditorScene = (function () {
         const c = colorHex(color);
         rootObj.traverse((child) => {
             if (!child.isMesh || !child.material) return;
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((m) => {
-                if (m && m.color) m.color.copy(c);
-            });
+            if (Array.isArray(child.material)) {
+                child.material = child.material.map((m) => {
+                    if (!m) return m;
+                    const cloned = m.clone();
+                    if (cloned.color) cloned.color.multiply(c);
+                    return cloned;
+                });
+            } else {
+                const cloned = child.material.clone();
+                if (cloned.color) cloned.color.multiply(c);
+                child.material = cloned;
+            }
         });
     }
 
     function buildBoxMesh(obj) {
+        const mf = MF();
+        const geo = (mf && typeof mf.buildPrismGeometry === 'function')
+            ? mf.buildPrismGeometry(THREE, obj)
+            : new THREE.BoxGeometry(obj.w, obj.h, obj.d);
         const mesh = new THREE.Mesh(
-            new THREE.BoxGeometry(obj.w, obj.h, obj.d),
+            geo,
             new THREE.MeshStandardMaterial({
                 color: colorHex(obj.color != null ? obj.color : 0x2c2c2c),
                 roughness: 0.85,

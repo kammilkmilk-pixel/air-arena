@@ -100,6 +100,9 @@ window.MapDocument = (function () {
             o.w = Math.max(0.1, Number(raw.w) || 4);
             o.d = Math.max(0.1, Number(raw.d) || 4);
             o.h = Math.max(0.1, Number(raw.h) || 10);
+            if (raw && typeof raw.shape === 'string' && raw.shape && raw.shape !== 'box') {
+                o.shape = raw.shape;
+            }
         } else {
             let src = String(raw.src || 'assets/models/city.glb');
             if (window.MapEditorAssets && window.MapEditorAssets.normalizeGamePath) {

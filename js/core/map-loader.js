@@ -46,6 +46,9 @@ window.MapLoader = (function () {
             base.w = Math.max(0.1, Number(raw.w) || 4);
             base.d = Math.max(0.1, Number(raw.d) || 4);
             base.h = Math.max(0.1, Number(raw.h) || 10);
+            if (raw && typeof raw.shape === 'string' && raw.shape && raw.shape !== 'box') {
+                base.shape = raw.shape;
+            }
         } else {
             base.src = String((raw && raw.src) || (CONFIG.assets && CONFIG.assets.models && CONFIG.assets.models.city) || 'assets/models/city.glb');
             base.scaleX = Math.max(0.001, Number(raw.scaleX != null ? raw.scaleX : 1));
@@ -295,16 +298,27 @@ window.MapLoader = (function () {
         const c = new THREE.Color(color >>> 0);
         root.traverse((child) => {
             if (!child.isMesh || !child.material) return;
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((mat) => {
-                if (mat && mat.color) mat.color.copy(c);
-            });
+            if (Array.isArray(child.material)) {
+                child.material = child.material.map((mat) => {
+                    if (!mat) return mat;
+                    const cloned = mat.clone();
+                    if (cloned.color) cloned.color.multiply(c);
+                    return cloned;
+                });
+            } else {
+                const cloned = child.material.clone();
+                if (cloned.color) cloned.color.multiply(c);
+                child.material = cloned;
+            }
         });
     }
 
     function buildBox(obj) {
+        const geo = (typeof AirArenaMapFeatures !== 'undefined' && typeof AirArenaMapFeatures.buildPrismGeometry === 'function')
+            ? AirArenaMapFeatures.buildPrismGeometry(THREE, obj)
+            : new THREE.BoxGeometry(obj.w, obj.h, obj.d);
         const mesh = new THREE.Mesh(
-            new THREE.BoxGeometry(obj.w, obj.h, obj.d),
+            geo,
             new THREE.MeshStandardMaterial({
                 color: (obj.color != null ? obj.color : 0x2c2c2c) >>> 0,
                 roughness: 0.85,
