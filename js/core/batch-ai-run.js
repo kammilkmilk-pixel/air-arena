@@ -6,7 +6,7 @@
 // Does not replace in-game decide(); only boots the real browser match.
 // ============================================================================
 (function initAirArenaBatchRun(root) {
-    const KNOWN = Object.freeze(['Asuke_02', 'Asuke_01', 'Rei_04', 'Rei_03', 'test_01']);
+    const KNOWN = Object.freeze(['Asuke_03', 'Asuke_02', 'Asuke_01', 'Rei_04', 'Rei_03', 'test_01']);
     const ARENAS = Object.freeze([
         'blank', 'visual-only', 'sparse-urban', 'medium-urban',
         'dense-urban', 'buildings', 'obstacle-stress'
@@ -25,6 +25,10 @@
             return v === '1' || v === 'true';
         };
         const brains = sanitizeBrain(q.get('brains') || q.get('brain'));
+        const redBrain = q.get('redBrain') ? sanitizeBrain(q.get('redBrain')) : null;
+        const blueBrain = q.get('blueBrain') ? sanitizeBrain(q.get('blueBrain')) : null;
+        const rawRule = String(q.get('rule') || q.get('gameRule') || '').trim().toLowerCase();
+        const gameRule = (rawRule === 'base-flags' || rawRule === 'ctf' || rawRule === 'flags') ? 'base-flags' : 'standard';
         const batchN = clampInt(q.get('batch'), 1, 40, 1);
         const batchIndex = clampInt(q.get('batchIndex'), 1, 40, 1);
         const maxTurns = q.get('maxTurns') != null && q.get('maxTurns') !== ''
@@ -70,6 +74,9 @@
             arena: sanitizeArena(q.get('arena')),
             mapId: sanitizeToken(q.get('map'), 40) || 'citymap',
             brains,
+            redBrain,
+            blueBrain,
+            gameRule,
             autoExport: flag('autoExport') || !!ingest || hasBatchHint,
             ingest,
             batchN,
@@ -89,7 +96,7 @@
         };
     }
 
-    const LOADOUTS = Object.freeze(['standard', 'gun-priority', 'fox2-priority', 'fox1-priority', 'fox2-rocket', 'strike']);
+    const LOADOUTS = Object.freeze(['standard', 'gun-priority', 'fox2-priority', 'fox1-priority', 'fox2-rocket', 'strike', 'mixed']);
 
     function sanitizeLoadout(raw) {
         const id = String(raw || 'standard').trim().toLowerCase();
@@ -246,6 +253,7 @@
             };
         cfg.challengeId = 'lab';
         cfg.mapId = o.mapId;
+        cfg.gameRule = o.gameRule === 'base-flags' ? 'base-flags' : 'standard';
         cfg.spawnAltitude = o.spawnAltitude != null ? o.spawnAltitude : 45;
         cfg.spawnSeparation = o.spawnSeparation != null ? o.spawnSeparation : 100;
         cfg.spawnFormation = o.spawnFormation === 'cross' ? 'cross' : 'pair';
@@ -257,14 +265,21 @@
         for (let i = 1; i <= perSide; i++) seatIds.push(`red-${i}`);
         for (let i = 1; i <= perSide; i++) seatIds.push(`blue-${i}`);
         const loadout = o.loadout || 'standard';
-        const pylons = pylonsForLoadout(loadout);
         seatIds.forEach((seatId) => {
             const prev = cfg.seats[seatId] || {};
+            const isBlue = seatId.startsWith('blue-');
+            const slotNum = Number(seatId.split('-')[1]) || 1;
+            const seatBrain = isBlue ? (o.blueBrain || brains) : (o.redBrain || brains);
+            let seatLoadout = loadout;
+            if (loadout === 'mixed') {
+                seatLoadout = slotNum >= 3 ? (slotNum === 3 ? 'strike' : 'fox2-rocket') : 'standard';
+            }
+            const seatPylons = pylonsForLoadout(seatLoadout);
             cfg.seats[seatId] = Object.assign({}, prev, {
                 control: 'ai',
-                aiModel: brains,
-                loadout,
-                pylons: pylons.slice()
+                aiModel: seatBrain,
+                loadout: seatLoadout,
+                pylons: seatPylons.slice()
             });
         });
         return cfg;
@@ -309,6 +324,9 @@
         const next = roster || {};
         next.batch = {
             brains: o.brains,
+            redBrain: o.redBrain || o.brains,
+            blueBrain: o.blueBrain || o.brains,
+            gameRule: o.gameRule || 'standard',
             mode: o.mode,
             arena: o.arena,
             mapId: o.mapId,

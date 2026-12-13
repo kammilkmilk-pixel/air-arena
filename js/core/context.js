@@ -152,6 +152,7 @@ window.GameContext = {
         // Model ids in the control field still mean AI (legacy / mis-set).
         if (
             control === 'ai' ||
+            control === 'Asuke_03' ||
             control === 'Asuke_02' ||
             control === 'Asuke_01' ||
             control === 'Rei_04' ||
@@ -169,11 +170,11 @@ window.GameContext = {
 
     sanitizeMatchAiModel(model, control) {
         if (control !== 'ai') return null;
-        // Legacy frozen baselines → Rei_03; test_01 alias → Asuke_02.
+        // Legacy frozen baselines → Rei_03; test_01 alias → Asuke_03.
         if (model === 'Rei_00' || model === 'Rei_01' || model === 'Rei_02' || model === 'ling_0') return 'Rei_03';
-        if (model === 'test_01') return 'Asuke_02';
-        if (model === 'Rei_03' || model === 'Rei_04' || model === 'Asuke_01' || model === 'Asuke_02') return model;
-        return 'Asuke_02';
+        if (model === 'test_01') return 'Asuke_03';
+        if (model === 'Rei_03' || model === 'Rei_04' || model === 'Asuke_01' || model === 'Asuke_02' || model === 'Asuke_03') return model;
+        return 'Asuke_03';
     },
 
     sanitizeMatchLoadout(loadout) {
@@ -213,13 +214,13 @@ window.GameContext = {
             gameRule: 'standard',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red', pilotId: 'nori' },
-                'red-2': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: perSide < 2, pilotId: 'hawk' },
-                'red-3': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red3', deferred: perSide < 3, pilotId: 'viper' },
-                'red-4': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red4', deferred: perSide < 4, pilotId: 'nova' },
-                'blue-1': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue', pilotId: 'fox' },
-                'blue-2': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue2', deferred: perSide < 2, pilotId: 'kite' },
-                'blue-3': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue3', deferred: perSide < 3, pilotId: 'echo' },
-                'blue-4': { control: 'ai', aiModel: 'Asuke_02', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue4', deferred: perSide < 4, pilotId: 'apex' }
+                'red-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: perSide < 2, pilotId: 'hawk' },
+                'red-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red3', deferred: perSide < 3, pilotId: 'viper' },
+                'red-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red4', deferred: perSide < 4, pilotId: 'nova' },
+                'blue-1': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue', pilotId: 'fox' },
+                'blue-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue2', deferred: perSide < 2, pilotId: 'kite' },
+                'blue-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue3', deferred: perSide < 3, pilotId: 'echo' },
+                'blue-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue4', deferred: perSide < 4, pilotId: 'apex' }
             }
         };
     },
@@ -375,7 +376,8 @@ window.GameContext = {
             // Prefer explicit aiModel; if control was a model id, peel into aiModel.
             let aiModel = src.aiModel;
             if (
-                (rawControl === 'Asuke_02' ||
+                (rawControl === 'Asuke_03' ||
+                    rawControl === 'Asuke_02' ||
                     rawControl === 'Asuke_01' ||
                     rawControl === 'Rei_04' ||
                     rawControl === 'Rei_03' ||
@@ -389,10 +391,10 @@ window.GameContext = {
                 aiModel =
                     (rawControl === 'Rei_00' || rawControl === 'Rei_01' || rawControl === 'Rei_02' || rawControl === 'ling_0')
                         ? 'Rei_03'
-                        : (rawControl === 'test_01' ? 'Asuke_02' : rawControl);
+                        : (rawControl === 'test_01' ? 'Asuke_03' : rawControl);
             }
             if (aiModel == null && control === 'ai') {
-                aiModel = base.seats[seatId].aiModel || 'Asuke_02';
+                aiModel = base.seats[seatId].aiModel || 'Asuke_03';
             }
             base.seats[seatId].control = control;
             base.seats[seatId].aiModel = this.sanitizeMatchAiModel(aiModel, control);

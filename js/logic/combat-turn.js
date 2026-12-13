@@ -738,9 +738,14 @@ function finishTurnSimultaneously() {
         ? AirArenaBaseFlags.isBaseFlagsMode()
         : false;
     const baseMaxTurns = Number(CONFIG.rules.maxEngagementTurns || 0);
-    const maxEngagementTurns = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.getMaxTurnsForRule === 'function')
-        ? AirArenaBaseFlags.getMaxTurnsForRule(isBaseFlagsNow ? 'base-flags' : 'standard', baseMaxTurns)
-        : baseMaxTurns;
+    const batchExplicitMax = (typeof window !== 'undefined' && window.AirArenaBatchRun && typeof window.AirArenaBatchRun.readQuery === 'function')
+        ? window.AirArenaBatchRun.readQuery().maxTurns
+        : null;
+    const maxEngagementTurns = (batchExplicitMax != null && batchExplicitMax > 0)
+        ? batchExplicitMax
+        : ((typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.getMaxTurnsForRule === 'function')
+            ? AirArenaBaseFlags.getMaxTurnsForRule(isBaseFlagsNow ? 'base-flags' : 'standard', baseMaxTurns)
+            : baseMaxTurns);
     const turnNow = Number(GameContext.state.currentTurn || 1);
     if (maxEngagementTurns > 0 && turnNow >= maxEngagementTurns) {
         const assetLoss = evalNonCompleteAssetLoss(`回合上限 ${maxEngagementTurns}`);

@@ -214,4 +214,59 @@ test('frozen Asuke_01 baseline is isolated (enableTheaterCommander=false) while 
     assert.strictEqual(sandbox.window.AirArenaAIModels.Asuke_01.enableTheaterCommander, false);
 });
 
+test('Asuke_03 asset-loss doctrine shifts posture (PROTECT_LEAD vs PRESS_ASSETS), prioritizes wounded 100pt kills and high-EV ground assets', () => {
+    Cmd.resetMemory();
+    const gts = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
+
+    // Case A: Red leads by +100 (Blue lost blue2) -> PROTECT_LEAD: wounded red2 (hp=60) triggers RTB_REARM early & preserveAirframe
+    const leadState = {
+        turn: 20,
+        teams: {
+            red:   makeUnit(-10, 55, -170, { faction: 'red', hp: 100, pylons: A2A }),
+            red2:  makeUnit(10,  55, -170, { faction: 'red', hp: 60,  pylons: A2A }),
+            blue:  makeUnit(0,   55, 140,  { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } }
+        }
+    };
+    const rtbLead = Cmd.getUnitOrder('red2', leadState, {
+        turnNo: 20, maxTurns: 60, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true
+    });
+    assert.strictEqual(rtbLead.posture, 'PROTECT_LEAD');
+    assert.strictEqual(rtbLead.mission, 'RTB_REARM', 'wounded jet (60 HP) preserves 100pt airframe via early RTB when protecting lead');
+    // Same scenario under Asuke_02 (assetLossDoctrine: false) does NOT RTB at 60 HP
+    const v2Order = Cmd.getUnitOrder('red2', leadState, {
+        turnNo: 20, maxTurns: 60, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: false
+    });
+    assert.notStrictEqual(v2Order.mission, 'RTB_REARM');
+
+    // Case B: Red trails (red lost 1 jet) -> PRESS_ASSETS: prioritizes finishing damaged enemy flag/target & wounded enemy fighter
+    Cmd.resetMemory();
+    const gtsB = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
+    const blueFlag = gtsB.find((g) => g.faction === 'blue' && g.kind === 'flag');
+    blueFlag.hp = 15; // damaged 60pt flag!
+    // Clear enemy AAA so unguarded flag is top EV
+    gtsB.filter((g) => g.faction === 'blue' && g.kind === 'aaa').forEach((a) => { a.destroyed = true; a.hp = 0; });
+    const trailState = {
+        turn: 22,
+        teams: {
+            red:   makeUnit(-20, 55, -100, { faction: 'red', hp: 100, pylons: A2A }),
+            red2:  { faction: 'red', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } },
+            red3:  makeUnit(20,  55, 140,  { faction: 'red', hp: 90,  pylons: A2A }),
+            red4:  makeUnit(35,  55, 145,  { faction: 'red', hp: 90,  pylons: A2A }),
+            blue:  makeUnit(-25, 55, -10,  { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: makeUnit(15,  55, -40,  { faction: 'blue', hp: 35,  pylons: A2A }) // wounded 100pt kill target!
+        }
+    };
+    const capOrder = Cmd.getUnitOrder('red', trailState, {
+        turnNo: 22, maxTurns: 60, gameRule: 'base-flags', groundTargets: gtsB, assetLossDoctrine: true
+    });
+    assert.strictEqual(capOrder.preferredAirTargetId, 'blue2', 'Asuke_03 CAP focus-fires wounded 35-HP enemy fighter for +100pt kill');
+    const strikeOrder = Cmd.getUnitOrder('red3', trailState, {
+        turnNo: 22, maxTurns: 60, gameRule: 'base-flags', groundTargets: gtsB, assetLossDoctrine: true
+    });
+    assert.strictEqual(strikeOrder.priorityMode, 'ground', 'Asuke_03 Element 2 harvests unguarded damaged 60pt flag via safe gun strafe');
+    assert.strictEqual(strikeOrder.preferredGroundTargetId, blueFlag.id);
+    assert.strictEqual(strikeOrder.allowGunStrafe, true);
+});
+
 console.log(`theater-commander-smoke: ${passed} passed, 0 failed`);

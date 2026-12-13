@@ -41,7 +41,10 @@ function parseArgs(argv) {
         spawnFacing: 'tangent',
         maxTurns: null,
         loadout: 'standard',
-        session: null
+        session: null,
+        redBrain: null,
+        blueBrain: null,
+        rule: null
     };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
@@ -84,6 +87,9 @@ function parseArgs(argv) {
             out.session = String(next || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 80) || null;
             i++;
         }
+        else if (a === '--red-brain') { out.redBrain = next; i++; }
+        else if (a === '--blue-brain') { out.blueBrain = next; i++; }
+        else if (a === '--rule') { out.rule = next; i++; }
     }
     return out;
 }
@@ -269,6 +275,9 @@ function buildUrl(opts, brains, session) {
     } else {
         q.set('spawnFacing', 'tangent');
     }
+    if (opts.redBrain) q.set('redBrain', opts.redBrain);
+    if (opts.blueBrain) q.set('blueBrain', opts.blueBrain);
+    if (opts.rule) q.set('rule', opts.rule);
     if (opts.loadout && opts.loadout !== 'standard') q.set('loadout', opts.loadout);
     return `http://127.0.0.1:${opts.port}/?${q.toString()}`;
 }

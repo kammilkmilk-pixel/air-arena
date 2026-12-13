@@ -9011,6 +9011,14 @@ window.AirArenaAI = {
             aimPos = new THREE.Vector3(plan.aimPos.x, plan.aimPos.y, plan.aimPos.z);
             throttle = plan.throttle;
             diveCue = Number(plan.diveCue) || 0;
+            // Asuke_03 high-altitude fast transit: fly cleanly ABOVE 61m Midtown skyscrapers during long transit
+            // (avoiding 10+ turns of urban safetyLevelOut interruptions) and sprint at MIL/AB when heat permits!
+            if (this.enableAssetLossDoctrine && plan.phase === 'transit' && horiz > 110) {
+                const roofNeed = Math.max(68, (Number(plan.maxRoofAhead) || 0) + 12);
+                aimPos.y = Math.min(84, Math.max(aimPos.y, roofNeed));
+                const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
+                throttle = heat < 210 ? 5 : 4;
+            }
         } else {
             const toGt = new THREE.Vector3(gt.x - selfPos.x, 0, gt.z - selfPos.z);
             if (toGt.lengthSq() < 1e-4) toGt.copy(selfForward.clone().setY(0));
@@ -9075,14 +9083,28 @@ window.AirArenaAI = {
         }
 
         // Release when Impact / bomb window is good (simulate planned maneuver instead of stale pathPoints).
+        let committedStore = false;
         if (typeof AirArenaA2GStoresDoctrine !== 'undefined') {
             const plannedSelf = this.buildPlannedTeamForStores(liveSelf, action, true);
+            const angleToGtDeg = Number(steer.local && Math.acos(this.clamp(steer.local.z, -1, 1)) * 180 / Math.PI);
             const commit = AirArenaA2GStoresDoctrine.pickStrikeStoresCommit(action, plannedSelf, gt, {
                 distance: horiz,
-                angleDeg: Number(steer.local && Math.acos(this.clamp(steer.local.z, -1, 1)) * 180 / Math.PI)
+                angleDeg: angleToGtDeg
             });
             if (commit) {
                 AirArenaA2GStoresDoctrine.applyStoresCommit(action, commit);
+                committedStore = true;
+            }
+        }
+        // Asuke_03 asset-loss doctrine: when no bomb/rocket committed on a ground run, use autocannon strafing inside gun envelope!
+        if (!committedStore && this.enableAssetLossDoctrine) {
+            const angleToGtDeg = Number(steer.local && Math.acos(this.clamp(steer.local.z, -1, 1)) * 180 / Math.PI);
+            if (horiz <= 98 && (!Number.isFinite(angleToGtDeg) || angleToGtDeg <= 28)) {
+                action.weapon = 'gun';
+                action.statusText = `NPC: 機砲掃射地面｜${gt.name || gt.id}`;
+                if (action.debug && Array.isArray(action.debug.tree)) {
+                    action.debug.tree.push(`asuke03: gunStrafe gt=${gt.id} horiz=${horiz.toFixed(1)}`);
+                }
             }
         }
         return action;
@@ -18888,7 +18910,7 @@ window.AirArenaAI = {
                 ? AirArenaGroundTargets.list({ includeDestroyed: true })
                 : undefined;
 
-            // Layer 1: Asuke_02 Theater Commander strategic order (disabled on frozen Asuke_01/Rei_04/Rei_03).
+            // Layer 1: Asuke_02 / Asuke_03 Theater Commander strategic order (disabled on frozen Asuke_01/Rei_04/Rei_03).
             let theaterOrder = null;
             if (
                 this.enableTheaterCommander !== false &&
@@ -18896,13 +18918,23 @@ window.AirArenaAI = {
                 typeof AirArenaTheaterCommander.getUnitOrder === 'function'
             ) {
                 const inboundAny = liveMissiles.some((m) => m && m.targetTeam === teamId && !m.exploded);
+                const batchMaxTurns = (typeof window !== 'undefined' && window.AirArenaBatchRun && typeof window.AirArenaBatchRun.readQuery === 'function')
+                    ? window.AirArenaBatchRun.readQuery().maxTurns
+                    : null;
+                const maxTurnsNow = (batchMaxTurns != null && batchMaxTurns > 0)
+                    ? batchMaxTurns
+                    : ((typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.getMaxTurnsForRule === 'function')
+                        ? AirArenaBaseFlags.getMaxTurnsForRule(cfg && cfg.gameRule, CONFIG && CONFIG.rules && CONFIG.rules.maxEngagementTurns)
+                        : (CONFIG && CONFIG.rules && CONFIG.rules.maxEngagementTurns) || 150);
                 theaterOrder = AirArenaTheaterCommander.getUnitOrder(teamId, battleState, {
                     turnNo: turnNow,
+                    maxTurns: maxTurnsNow,
                     matchMode: cfg && cfg.mode,
                     gameRule: cfg && cfg.gameRule,
                     liveTeamsById,
                     groundTargets: gtSnap,
-                    underMissileThreat: inboundAny
+                    underMissileThreat: inboundAny,
+                    assetLossDoctrine: !!this.enableAssetLossDoctrine
                 });
                 this._activeTheaterOrderByTeam[teamId] = theaterOrder || null;
                 if (theaterOrder && theaterOrder.priorityMode === 'ground' && theaterOrder.preferredGroundTargetId) {
@@ -18961,11 +18993,15 @@ window.AirArenaAI = {
         const pairEscortCover = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'escort_cover');
         const commanderGroundRun = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'ground' && !pairEscortCover);
         const commanderAirHold = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'air' && (activeTheaterOrder.mission === 'CAP_SWEEP' || activeTheaterOrder.mission === 'DEFEND_BASE' || activeTheaterOrder.mission === 'FLANK_SWEEP'));
-        const autoStrike = !leadId && wingmanOrder !== 'break' && !pairEscortCover && !commanderAirHold
+        // Asuke_03: Theater Commander air/rtb authority overrides pairStrikeRun & autoStrike so 100pt fighters
+        // never stay tunnel-visioned on ground transit while enemy fighters are engaging!
+        const v3CommanderBlocksStrike = !!(this.enableAssetLossDoctrine && activeTheaterOrder && activeTheaterOrder.priorityMode !== 'ground');
+        const effectivePairStrike = pairStrikeRun && !v3CommanderBlocksStrike;
+        const autoStrike = !leadId && wingmanOrder !== 'break' && !pairEscortCover && !commanderAirHold && !v3CommanderBlocksStrike
             && typeof AirArenaA2GStoresDoctrine !== 'undefined'
             && typeof AirArenaA2GStoresDoctrine.shouldAutoStrikeGround === 'function'
             && AirArenaA2GStoresDoctrine.shouldAutoStrikeGround(liveSelf, battleState);
-        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || pairStrikeRun || commanderGroundRun || autoStrike)) {
+        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || effectivePairStrike || commanderGroundRun || autoStrike)) {
             const strikeAction = this.tryDecideGate('wingmanStrike', () =>
                 this.decideWingmanStrike(teamId, battleState, leadId) || null
             );
@@ -26044,6 +26080,68 @@ altitude,
                 safeAction.debug.fratricideHold = 1;
                 if (Array.isArray(safeAction.debug.tree)) {
                     safeAction.debug.tree.push('fratricideGate: hold=1 (friendly heat in seeker)');
+                }
+            }
+        }
+
+        // Asuke_03 Asset-Loss Protection: withhold VT proximity rocket salvo if a friendly 100pt fighter
+        // sits in our forward rocket cone or near the target merge (prevents costly friendly-fire losses).
+        if (
+            this.enableAssetLossDoctrine &&
+            safeAction &&
+            safeAction.queueAction === 'rocket' &&
+            safeAction.rocketFuze !== 'impact' &&
+            team &&
+            team.wrapper &&
+            typeof GameContext !== 'undefined' &&
+            typeof GameContext.getTeamIds === 'function'
+        ) {
+            const myPos = team.wrapper.position;
+            const myFwd = (typeof THREE !== 'undefined' && typeof THREE.Vector3 === 'function')
+                ? new THREE.Vector3(0, 0, -1).applyQuaternion(team.wrapper.quaternion).normalize()
+                : null;
+            const prefId = this.getEnemyId(teamId);
+            const prefTeam = GameContext.getTeam ? GameContext.getTeam(prefId) : null;
+            const prefPos = prefTeam && prefTeam.wrapper ? prefTeam.wrapper.position : null;
+            const myFac = team.faction || (String(teamId).startsWith('blue') ? 'blue' : 'red');
+            let friendlyInVtCone = false;
+            const allIds = GameContext.getTeamIds() || [];
+            for (let fi = 0; fi < allIds.length; fi++) {
+                const oid = allIds[fi];
+                if (!oid || oid === teamId) continue;
+                const ally = GameContext.getTeam ? GameContext.getTeam(oid) : null;
+                if (!ally || ally.isDestroyed || ally.matchActive === false || !ally.wrapper) continue;
+                const allyFac = ally.faction || (String(oid).startsWith('blue') ? 'blue' : 'red');
+                if (allyFac !== myFac) continue;
+                const ap = ally.wrapper.position;
+                const dx = ap.x - myPos.x;
+                const dy = ap.y - myPos.y;
+                const dz = ap.z - myPos.z;
+                const distAlly = Math.hypot(dx, dy, dz);
+                if (distAlly > 0.1 && distAlly <= 135 && myFwd) {
+                    const dot = (dx * myFwd.x + dy * myFwd.y + dz * myFwd.z) / distAlly;
+                    if (dot >= 0.86) {
+                        friendlyInVtCone = true;
+                        break;
+                    }
+                }
+                if (prefPos) {
+                    const dAllyToTarget = Math.hypot(ap.x - prefPos.x, ap.y - prefPos.y, ap.z - prefPos.z);
+                    if (dAllyToTarget <= 22 && distAlly <= 145) {
+                        friendlyInVtCone = true;
+                        break;
+                    }
+                }
+            }
+            if (friendlyInVtCone) {
+                safeAction.queueAction = 'none';
+                if (safeAction.statusText && String(safeAction.statusText).indexOf('避免誤擊') < 0) {
+                    safeAction.statusText = `${safeAction.statusText}｜避免誤擊`;
+                }
+                if (!safeAction.debug) safeAction.debug = {};
+                safeAction.debug.rocketFratricideHold = 1;
+                if (Array.isArray(safeAction.debug.tree)) {
+                    safeAction.debug.tree.push('rocketFratricideGate: hold=1 (friendly jet in VT cone)');
                 }
             }
         }

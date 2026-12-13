@@ -610,10 +610,41 @@
             }
         }
 
-        // 2.5) Theater Commander DEFEND_BASE urgency: slight intercept priority on base intruder (within [-16, +34] cap).
+        // 2.5) Theater Commander DEFEND_BASE urgency & Asuke_03 asset-loss tactical biases (within [-16, +34] cap).
         const tOrder = ctx._theaterOrder || null;
         if (tOrder && tOrder.mission === 'DEFEND_BASE' && (st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 26) {
             delta += 6;
+        }
+        if (tOrder && tOrder.assetLossDoctrine) {
+            // Skyline energy discipline: climb smoothly over 61m skyscrapers during long-range transit (>120m)
+            // instead of getting trapped in urban facade canyons!
+            const curAlt = Number(ctx.altitude);
+            const joyY = Number(candidate.joyY) || 0;
+            if (Number.isFinite(ctx.distance) && ctx.distance > 120) {
+                if (Number.isFinite(curAlt) && curAlt < 68) {
+                    if (joyY >= 0.08 && joyY <= 0.55 && (!Number.isFinite(minAlt) || minAlt >= curAlt - 2)) {
+                        delta += 14;
+                    } else if (joyY < -0.05) {
+                        delta -= 12;
+                    }
+                }
+                if (Number.isFinite(minAlt)) {
+                    if (minAlt >= 64 && minAlt <= 86) delta += 10;
+                    else if (minAlt < 48) delta -= 8;
+                }
+            }
+            // Kill-conversion focus: convert wounded 100pt enemy fighters aggressively in clear airspace!
+            if (tOrder.targetWounded && (st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 26) {
+                delta += 10;
+            }
+        }
+        if (tOrder && tOrder.preserveAirframe) {
+            // Wounded 100pt airframe preservation: prefer stand-off cruise/beam over close-range merge trades!
+            if (st === 'tacticalEnergyCruise' || st === 'tacticalBeamReposition' || st === 'tacticalLagPursuit') {
+                delta += 14;
+            } else if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(ctx.distance) && ctx.distance < 85) {
+                delta -= 12;
+            }
         }
 
         // Cap pressure bias so survival (-80/-60) & arena envelope always stay authoritative.

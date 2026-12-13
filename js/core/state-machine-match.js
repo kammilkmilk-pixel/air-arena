@@ -400,7 +400,7 @@ window.StateMachineMatchApi = {
                 else t.aiPolicyMode = 'hybrid';
                 const modelId = (typeof AirArenaAIRegistry !== 'undefined' && AirArenaAIRegistry.isKnownModel && AirArenaAIRegistry.isKnownModel(seat.aiModel))
                     ? seat.aiModel
-                    : ((typeof AirArenaAIRegistry !== 'undefined' && AirArenaAIRegistry.DEFAULT_MODEL) || 'Asuke_02');
+                    : ((typeof AirArenaAIRegistry !== 'undefined' && AirArenaAIRegistry.DEFAULT_MODEL) || 'Asuke_03');
                 t.aiModel = modelId;
                 this.setAIEnabled(teamId, true);
                 if (seat.loadout === 'fox2-priority' || seat.loadout === 'fox1-priority') {

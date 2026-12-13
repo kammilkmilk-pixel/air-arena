@@ -122,6 +122,192 @@
         return !!(gt && gt.alive !== false && !gt.destroyed && (gt.hp == null || gt.hp > 0));
     }
 
+    const ASSET_VALUES = Object.freeze({
+        aircraft: 100,
+        flag: 60,
+        radar: 50,
+        depot: 50,
+        aaa: 40,
+        bunker: 40,
+        default: 40
+    });
+
+    function assetValueOfKind(kind) {
+        const k = String(kind || 'default').toLowerCase();
+        return ASSET_VALUES[k] != null ? ASSET_VALUES[k] : ASSET_VALUES.default;
+    }
+
+    /**
+     * Evaluate live asset-loss scoreboard delta for `faction` (Asuke_03 doctrine).
+     * Positive scoreLead means WE are winning on asset loss (enemy lost more than us).
+     */
+    function computeAssetScoreDelta(faction, battleState, allGts, opts = {}) {
+        const fac = String(faction || '').toLowerCase();
+        const enemyFac = fac === 'red' ? 'blue' : 'red';
+        const turnNo = Number(opts.turnNo != null ? opts.turnNo : (battleState && battleState.turn)) || 1;
+        const isBaseFlags = !!opts.isBaseFlags;
+        const maxTurns = Number(opts.maxTurns) || (isBaseFlags ? 300 : 150);
+        const turnsRemaining = Math.max(0, maxTurns - turnNo);
+        const endgame = turnsRemaining <= 25 || turnNo >= Math.floor(maxTurns * 0.72);
+
+        let ownLoss = 0, enemyLoss = 0, ownHpLost = 0, enemyHpLost = 0;
+        const teamsMap = (opts.liveTeamsById && Object.keys(opts.liveTeamsById).length)
+            ? opts.liveTeamsById
+            : (battleState && battleState.teams) || {};
+
+        if (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.computeAssetLossSummary === 'function') {
+            const sum = AirArenaBaseFlags.computeAssetLossSummary({
+                teams: teamsMap,
+                groundTargets: allGts
+            });
+            ownLoss = sum[fac].totalLoss;
+            enemyLoss = sum[enemyFac].totalLoss;
+            ownHpLost = sum[fac].totalHpLost;
+            enemyHpLost = sum[enemyFac].totalHpLost;
+        } else {
+            Object.keys(teamsMap).forEach((id) => {
+                const t = teamsMap[id];
+                if (!t || t.matchActive === false) return;
+                const f = factionOf(id, teamsMap);
+                if (f !== fac && f !== enemyFac) return;
+                const dead = !isAliveSnap(t);
+                const maxHp = Number(t.maxHp) || 100;
+                const hpLoss = dead ? maxHp : Math.max(0, maxHp - (Number(t.hp) || maxHp));
+                if (f === fac) {
+                    if (dead) ownLoss += ASSET_VALUES.aircraft;
+                    ownHpLost += hpLoss;
+                } else {
+                    if (dead) enemyLoss += ASSET_VALUES.aircraft;
+                    enemyHpLost += hpLoss;
+                }
+            });
+            (allGts || []).forEach((gt) => {
+                if (!gt) return;
+                const f = String(gt.faction || '').toLowerCase();
+                if (f !== fac && f !== enemyFac) return;
+                const dead = !isLivingGt(gt);
+                const hpMax = Number(gt.hpMax) || 50;
+                const hpLoss = dead ? hpMax : Math.max(0, hpMax - (Number(gt.hp) || hpMax));
+                const val = assetValueOfKind(gt.kind);
+                if (f === fac) {
+                    if (dead) ownLoss += val;
+                    ownHpLost += hpLoss;
+                } else {
+                    if (dead) enemyLoss += val;
+                    enemyHpLost += hpLoss;
+                }
+            });
+        }
+
+        const scoreLead = enemyLoss - ownLoss;
+        const hpLead = Math.round(enemyHpLost - ownHpLost);
+        let posture = 'BALANCED';
+        if (scoreLead >= 40 || (endgame && (scoreLead > 0 || (scoreLead === 0 && hpLead >= 15)))) {
+            posture = 'PROTECT_LEAD';
+        } else if (scoreLead < 0 || (scoreLead === 0 && hpLead < 0)) {
+            posture = 'PRESS_ASSETS';
+        }
+        return {
+            ownLoss,
+            enemyLoss,
+            scoreLead,
+            hpLead,
+            turnsRemaining,
+            endgame,
+            posture
+        };
+    }
+
+    /**
+     * Asuke_03 asset-value-weighted ground target selector.
+     * Prefers high pts/HP targets (Flag 60pt, Radar/Depot 50pt > AAA 40pt), finishing damaged targets,
+     * and avoiding unshielded dives into live enemy AAA when damaged or protecting a lead.
+     */
+    function selectGroundObjectiveAssetAware(elementIds, teamsMap, liveById, enemyGrounds, assetState) {
+        const livingAll = enemyGrounds.filter((g) => isLivingGt(g));
+        if (!livingAll.length) return null;
+        const livingFlags = livingAll.filter((g) => g.kind === 'flag');
+        const livingAaas = livingAll.filter((g) => g.kind === 'aaa');
+
+        let cx = 0, cz = 0, n = 0, hpSum = 0;
+        let hasBomb = false;
+        let hasRocket = false;
+        elementIds.forEach((id) => {
+            const u = teamsMap[id];
+            if (!u || !u.position) return;
+            cx += Number(u.position.x) || 0;
+            cz += Number(u.position.z) || 0;
+            hpSum += Number(u.hp != null ? u.hp : 100);
+            n++;
+            const st = inspectStores(u, liveById && liveById[id]);
+            if (st.bomb > 0) hasBomb = true;
+            if (st.rocket > 0) hasRocket = true;
+        });
+        const refPos = n > 0 ? { x: cx / n, y: 50, z: cz / n } : { x: 0, y: 50, z: 0 };
+        const avgHp = n > 0 ? hpSum / n : 100;
+        const hasA2g = hasBomb || hasRocket;
+        const posture = (assetState && assetState.posture) || 'BALANCED';
+
+        // 1) Last-flag instant complete victory always wins!
+        if (livingFlags.length === 1) {
+            return {
+                mission: 'STRIKE_FLAGS',
+                target: livingFlags[0],
+                targetKind: 'flag',
+                guardedByAaa: livingAaas.some((a) => distXZ(gtPos(a), gtPos(livingFlags[0])) <= 125),
+                why: 'finish_last_flag'
+            };
+        }
+
+        let best = null;
+        let bestScore = -Infinity;
+        for (let i = 0; i < livingAll.length; i++) {
+            const g = livingAll[i];
+            const val = assetValueOfKind(g.kind); // flag=60, radar/depot=50, aaa=40
+            const hpMax = Number(g.hpMax) || 50;
+            const curHp = g.hp != null ? Math.max(1, Number(g.hp)) : hpMax;
+            const dmgFrac = Math.max(0, Math.min(1, (hpMax - curHp) / hpMax));
+            const d = distXZ(refPos, gtPos(g));
+            const guarded = livingAaas.some((a) => a.id !== g.id && distXZ(gtPos(a), gtPos(g)) <= 125);
+            const isAaa = g.kind === 'aaa';
+
+            // Never dive a 100pt fighter into active 125m AAA unless carrying stand-off bombs (or finishing last flag)
+            if ((guarded || isAaa) && !hasBomb) {
+                continue;
+            }
+            if ((guarded || isAaa) && (avgHp < 65 || posture === 'PROTECT_LEAD')) {
+                continue;
+            }
+
+            let score = val * 1.45;                    // 60pt flag=87, 50pt radar/depot=72.5, 40pt aaa=58
+            score += dmgFrac * 42;                     // strongly prioritize finishing wounded ground targets!
+            score -= d * 0.11;                         // prefer closer high-value assets
+            if (guarded) {
+                score -= hasBomb ? 10 : (hasA2g ? 26 : 44);
+            }
+            if (isAaa && !hasA2g) {
+                score -= 22;                           // gun-strafing active AAA is poor EV for a 100pt jet
+            }
+            if (posture === 'PRESS_ASSETS' && g.kind === 'flag') {
+                score += 12;                           // flags give 60pt + threaten complete victory
+            }
+
+            if (score > bestScore) {
+                bestScore = score;
+                best = {
+                    mission: g.kind === 'flag' ? 'STRIKE_FLAGS' : 'SEAD',
+                    target: g,
+                    targetKind: g.kind || 'radar',
+                    guardedByAaa: guarded || isAaa,
+                    why: dmgFrac > 0.15
+                        ? `finish_damaged_${g.kind || 'gt'}`
+                        : (g.kind === 'flag' ? 'asset_ev_flag_60' : `asset_ev_${g.kind || 'gt'}_${val}`)
+                };
+            }
+        }
+        return best;
+    }
+
     /**
      * Decide ground target priority: SEAD (destroy enemy AAA first) vs STRIKE_FLAGS (destroy enemy flags directly).
      */
@@ -229,10 +415,19 @@
 
         const turnNo = Number(opts.turnNo != null ? opts.turnNo : (battleState && battleState.turn)) || 1;
         const liveById = opts.liveTeamsById || null;
+        const assetLossDoctrine = !!opts.assetLossDoctrine;
         const allGts = getGroundTargetsSnapshot(opts, battleState);
         const isBaseFlags = opts.gameRule === 'base-flags' ||
             (typeof AirArenaBaseFlags !== 'undefined' && AirArenaBaseFlags.isBaseFlagsMode && AirArenaBaseFlags.isBaseFlagsMode()) ||
             allGts.some((g) => g && g.kind === 'flag');
+        const assetState = assetLossDoctrine
+            ? computeAssetScoreDelta(fac, battleState, allGts, {
+                turnNo,
+                isBaseFlags,
+                maxTurns: opts.maxTurns,
+                liveTeamsById: liveById
+            })
+            : null;
 
         const { el1, el2 } = resolveElements(fac, teamsMap);
         const friendlies = [...el1, ...el2];
@@ -256,7 +451,9 @@
             baseCenter = { x: bx / baseRefs.length, y: 30, z: bz / baseRefs.length };
         }
 
-        // Detect base intruder (enemy jet within 190m of our living base/flags, prioritizing A2G-armed enemies!)
+        // Detect base intruder (enemy jet within 195m — or 235m when Asuke_03 is protecting a lead — prioritizing A2G-armed enemies!)
+        const intruderMaxDist = (assetState && assetState.posture === 'PROTECT_LEAD') ? 235 : 195;
+        const crisisDist = (assetState && assetState.posture === 'PROTECT_LEAD') ? 205 : 165;
         let baseIntruder = null;
         let intruderScore = Infinity;
         if (baseCenter) {
@@ -265,7 +462,7 @@
                 const d = distXZ(hu.position, baseCenter);
                 const hStores = inspectStores(hu, liveById && liveById[hid]);
                 const effDist = hStores.a2g > 0 ? d * 0.72 : d;
-                if (d < 195 && effDist < intruderScore) {
+                if (d < intruderMaxDist && effDist < intruderScore) {
                     intruderScore = effDist;
                     baseIntruder = { id: hid, dist: d, hasA2g: hStores.a2g > 0 };
                 }
@@ -274,19 +471,20 @@
 
         const baseCrisis = !!(baseCenter && (
             (isBaseFlags && ownFlagsAlive.length === 1) ||
-            (baseIntruder && baseIntruder.dist < 165)
+            (baseIntruder && baseIntruder.dist < crisisDist)
         ));
 
-        // Reuse held strategic plan if still valid and no new base crisis occurred
-        const prev = factionMemory[fac];
-        if (prev && turnNo <= prev.untilTurn && !baseCrisis) {
+        // Reuse held strategic plan if still valid and no new base crisis / posture shift occurred
+        const memKey = `${fac}:${assetLossDoctrine ? 'v3' : 'v2'}`;
+        const prev = factionMemory[memKey];
+        if (prev && turnNo <= prev.untilTurn && !baseCrisis && (!assetState || prev.posture === assetState.posture)) {
             const gtStillValid = (elPlan) => !elPlan || !elPlan.groundTargetId || enemyGrounds.some((g) => g.id === elPlan.groundTargetId && isLivingGt(g));
             if (gtStillValid(prev.elements[1]) && gtStillValid(prev.elements[2])) {
                 return Object.assign({}, prev, { held: true });
             }
         }
 
-        // Pick priority air targets (prefer A2G strikers & closest enemies to base/midfield)
+        // Pick priority air targets (Asuke_03 adds strong kill-conversion priority on wounded 100pt bandits!)
         const rankHostilesForCap = (elemIds) => {
             let cx = 0, cz = 0;
             elemIds.forEach((id) => { cx += Number(teamsMap[id].position.x) || 0; cz += Number(teamsMap[id].position.z) || 0; });
@@ -296,7 +494,13 @@
                 const d = dist3(ref, hu.position);
                 const hs = inspectStores(hu, liveById && liveById[hid]);
                 const baseD = baseCenter ? distXZ(hu.position, baseCenter) : 300;
-                const priority = d - (hs.a2g > 0 ? 45 : 0) - (baseD < 180 ? 35 : 0);
+                const hHp = Number(hu.hp != null ? hu.hp : 100);
+                let priority = d - (hs.a2g > 0 ? 45 : 0) - (baseD < 180 ? 35 : 0);
+                if (assetLossDoctrine) {
+                    if (hHp <= 45) priority -= 70;         // convert imminent +100pt fighter kill!
+                    else if (hHp <= 70) priority -= 32;    // focus-fire wounded fighter instead of spreading damage
+                    if (hs.a2g > 0 && baseD < 235) priority -= 40; // deny 50-60pt base facility kills
+                }
                 return { id: hid, priority };
             }).sort((a, b) => a.priority - b.priority);
         };
@@ -313,9 +517,35 @@
         if (hasTwoElements) {
             const a2g1 = elemA2gCount(el1);
             const a2g2 = elemA2gCount(el2);
-            const groundObj1 = selectGroundObjective(el1, teamsMap, liveById, enemyGrounds);
-            const groundObj2 = selectGroundObjective(el2, teamsMap, liveById, enemyGrounds);
-            const canRunGroundOp = !!(isBaseFlags || a2g1 > 0 || a2g2 > 0) && !!(groundObj1 || groundObj2);
+            const groundObj1 = assetLossDoctrine
+                ? selectGroundObjectiveAssetAware(el1, teamsMap, liveById, enemyGrounds, assetState)
+                : selectGroundObjective(el1, teamsMap, liveById, enemyGrounds);
+            const groundObj2 = assetLossDoctrine
+                ? selectGroundObjectiveAssetAware(el2, teamsMap, liveById, enemyGrounds, assetState)
+                : selectGroundObjective(el2, teamsMap, liveById, enemyGrounds);
+            // Asuke_03 Air-First Asset-Loss Discipline:
+            // A 100pt fighter is worth 1.67x a Flag (60pt) and 2.5x an AAA (40pt).
+            // Do NOT send Element 2 away on slow ground transit while enemy fighters are at full parity and within 220m!
+            // Hold 4v4 air superiority (CAP + FLANK_SWEEP) until we hold numeric air advantage, enemy is far (>220m),
+            // or enemy is down to 1 last flag (instant win)!
+            let v3GroundLaneClear = true;
+            if (assetLossDoctrine) {
+                const lastFlagKill = isBaseFlags && enemyFlagsAlive.length === 1;
+                const airAdvantage = friendlies.length > hostiles.length;
+                const strikeIdsTmp = (a2g1 > a2g2) ? el1 : el2;
+                let minHostileToStrike = Infinity;
+                strikeIdsTmp.forEach((sid) => {
+                    hostiles.forEach((hid) => {
+                        const d = dist3(teamsMap[sid].position, teamsMap[hid].position);
+                        if (d < minHostileToStrike) minHostileToStrike = d;
+                    });
+                });
+                v3GroundLaneClear = lastFlagKill || (airAdvantage && minHostileToStrike > 145) || (minHostileToStrike > 230 && (a2g1 > 0 || a2g2 > 0) && assetState && assetState.posture === 'PRESS_ASSETS');
+            }
+            const canHarvestAssetsV3 = !!(assetLossDoctrine && v3GroundLaneClear && assetState && assetState.posture !== 'PROTECT_LEAD' && (groundObj1 || groundObj2));
+            const canRunGroundOp = assetLossDoctrine
+                ? (v3GroundLaneClear && !!(groundObj1 || groundObj2) && (a2g1 > 0 || a2g2 > 0 || canHarvestAssetsV3))
+                : (!!(isBaseFlags || a2g1 > 0 || a2g2 > 0) && !!(groundObj1 || groundObj2));
 
             if (baseCrisis && baseIntruder) {
                 // Assign closer element to DEFEND_BASE; other element counter-strikes or sweeps!
@@ -351,7 +581,7 @@
                         why: 'counter_cap_sweep'
                     };
                 }
-            } else if (canRunGroundOp && (a2g1 > 0 || a2g2 > 0 || isBaseFlags)) {
+            } else if (canRunGroundOp && (a2g1 > 0 || a2g2 > 0 || isBaseFlags || canHarvestAssetsV3)) {
                 // Classic 4v4 Combined Arms: one element owns CAP_SWEEP, the A2G-heavier (or Element 2) owns SEAD/STRIKE_FLAGS!
                 const strikeEl = (a2g1 > a2g2) ? 1 : 2;
                 const capEl = strikeEl === 1 ? 2 : 1;
@@ -373,6 +603,7 @@
                         preferredAirTargetId: rankHostilesForCap(strikeIds)[0].id,
                         groundTargetId: groundObj.target.id,
                         groundTargetKind: groundObj.targetKind,
+                        guardedByAaa: !!groundObj.guardedByAaa,
                         why: groundObj.why
                     };
                 } else {
@@ -411,7 +642,10 @@
             const activeEl = el1.length ? 1 : 2;
             const ids = activeEl === 1 ? el1 : el2;
             const hasA2g = elemA2gCount(ids) > 0;
-            const groundObj = selectGroundObjective(ids, teamsMap, liveById, enemyGrounds);
+            const groundObj = assetLossDoctrine
+                ? selectGroundObjectiveAssetAware(ids, teamsMap, liveById, enemyGrounds, assetState)
+                : selectGroundObjective(ids, teamsMap, liveById, enemyGrounds);
+            const pressAssetsSingle = !!(assetLossDoctrine && assetState && assetState.posture === 'PRESS_ASSETS' && groundObj);
 
             if (baseCrisis && baseIntruder) {
                 elements[activeEl] = {
@@ -421,12 +655,13 @@
                     groundTargetKind: null,
                     why: ownFlagsAlive.length === 1 ? 'last_flag_defense' : 'intercept_base_intruder'
                 };
-            } else if ((hasA2g || (isBaseFlags && enemyFlagsAlive.length === 1)) && groundObj) {
+            } else if ((hasA2g || pressAssetsSingle || (isBaseFlags && enemyFlagsAlive.length === 1)) && groundObj) {
                 elements[activeEl] = {
                     mission: groundObj.mission,
                     preferredAirTargetId: rankHostilesForCap(ids)[0].id,
                     groundTargetId: groundObj.target.id,
                     groundTargetKind: groundObj.targetKind,
+                    guardedByAaa: !!groundObj.guardedByAaa,
                     why: groundObj.why
                 };
             } else {
@@ -445,13 +680,16 @@
             turnNo,
             untilTurn: turnNo + PLAN_HOLD_TURNS,
             isBaseFlags,
+            assetLossDoctrine,
+            posture: assetState ? assetState.posture : null,
+            assetState,
             ownFlagsAlive: ownFlagsAlive.length,
             enemyFlagsAlive: enemyFlagsAlive.length,
             baseCrisis,
             elements,
             held: false
         };
-        factionMemory[fac] = plan;
+        factionMemory[memKey] = plan;
         return plan;
     }
 
@@ -492,89 +730,144 @@
         });
 
         const underMissileThreat = !!opts.underMissileThreat;
+        const assetLossDoctrine = !!opts.assetLossDoctrine;
+        const posture = (plan.assetState && plan.assetState.posture) || null;
+        const preserveAirframe = !!(assetLossDoctrine && (
+            (posture === 'PROTECT_LEAD' && hp <= 62) ||
+            (hp <= 42)
+        ));
 
         // 1) Check RTB_REARM eligibility in base-flags mode:
-        //    Only when dry of all pylon ordnance OR badly wounded (HP < 45), friendly flag exists, and no close bandit (< 125m).
+        //    Asuke_03 triggers earlier wounded preservation (hp <= 66 when protecting lead, <= 56 otherwise)
+        //    to save the 100pt airframe and heal back to 100 HP on a friendly runway!
         if (plan.isBaseFlags && plan.ownFlagsAlive > 0 && !underMissileThreat) {
-            const needsRearm = (stores.total === 0) || (hp < 45);
-            const safeToRtb = nearAirDist > 125;
+            const hpThresh = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 66 : 56) : 45;
+            const rtbAirClear = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 95 : 105) : 125;
+            const needsRearm = (stores.total === 0) || (hp < hpThresh);
+            const safeToRtb = nearAirDist > rtbAirClear;
             if (needsRearm && safeToRtb) {
-                const rearmPylons = chooseRearmPylons(elOrder.mission);
+                const rearmMission = (assetLossDoctrine && posture === 'PRESS_ASSETS' && elId === 2)
+                    ? 'STRIKE_FLAGS'
+                    : elOrder.mission;
+                const rearmPylons = chooseRearmPylons(rearmMission);
                 return {
                     faction: fac,
                     elementId: elId,
                     mission: 'RTB_REARM',
                     baseMission: elOrder.mission,
+                    posture,
+                    preserveAirframe,
                     priorityMode: 'rtb',
                     preferredAirTargetId: nearAirId,
                     preferredGroundTargetId: null,
                     groundTargetKind: null,
                     rearmPylons,
-                    why: stores.total === 0 ? 'ordnance_dry_rtb' : 'low_hp_rtb',
-                    note: `theaterCmd: el=${elId} mission=RTB_REARM mode=rtb hp=${Math.round(hp)} stores=${stores.total} why=${stores.total === 0 ? 'dry' : 'lowHp'}`
+                    why: stores.total === 0 ? 'ordnance_dry_rtb' : (posture === 'PROTECT_LEAD' ? 'preserve_lead_rtb' : 'low_hp_rtb'),
+                    note: `theaterCmd: el=${elId} mission=RTB_REARM mode=rtb hp=${Math.round(hp)} stores=${stores.total} posture=${posture || '-'} why=${stores.total === 0 ? 'dry' : 'lowHp'}`
                 };
             }
         }
 
         // 2) Simultaneous Air vs Ground Threat Arbitration:
-        //    - Hard close air threat (< 85m) or incoming missile -> ALWAYS prioritize AIR defense/combat!
-        if (underMissileThreat || nearAirDist < 85) {
+        //    Asuke_03 widens air-override buffer: 135m during long ground transit (so strikers aren't ambushed mid-map
+        //    for a -100pt loss), tightening to 78m only when already in final attack run (< 105m from enemy ground target).
+        let distToAssignedGt = Infinity;
+        if (elOrder.groundTargetId) {
+            const gtObj = getGroundTargetsSnapshot(opts, battleState).find((g) => g && g.id === elOrder.groundTargetId);
+            if (gtObj) distToAssignedGt = distXZ(self.position, gtPos(gtObj));
+        }
+        const inFinalAttackWindow = Number.isFinite(distToAssignedGt) && distToAssignedGt < 105;
+        const airOverrideDist = assetLossDoctrine
+            ? (inFinalAttackWindow ? 78 : 135)
+            : 85;
+        if (underMissileThreat || nearAirDist < airOverrideDist) {
             return {
                 faction: fac,
                 elementId: elId,
                 mission: elOrder.mission,
+                assetLossDoctrine,
+                posture,
+                preserveAirframe,
                 priorityMode: 'air',
                 preferredAirTargetId: nearAirId || elOrder.preferredAirTargetId,
                 preferredGroundTargetId: null,
                 groundTargetKind: null,
                 rearmPylons: chooseRearmPylons(elOrder.mission),
                 why: underMissileThreat ? 'air_override_missile' : 'air_override_close_bandit',
-                note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=air air=${nearAirId || '-'} why=close_air_threat`
+                note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=air air=${nearAirId || '-'} posture=${posture || '-'} why=close_air_threat`
             };
         }
 
-        // 3) Ground mission (SEAD / STRIKE_FLAGS): stay on ground objective if this unit has A2G (or last-flag rush)
-        //    and air threat is not critically pressing; otherwise escort/CAP air!
+        // 3) Ground mission (SEAD / STRIKE_FLAGS):
+        //    Asuke_03 also permits safe gun-strafing on 50-HP high-value ground targets when clear of air & AAA threat,
+        //    while refusing to send wounded jets (< 58 HP) into live AAA coverage!
         if ((elOrder.mission === 'SEAD' || elOrder.mission === 'STRIKE_FLAGS') && elOrder.groundTargetId) {
-            const canAttackGround = stores.a2g > 0 || (elOrder.mission === 'STRIKE_FLAGS' && plan.enemyFlagsAlive === 1 && nearAirDist > 110);
+            const safeGunStrafeV3 = !!(
+                assetLossDoctrine &&
+                !preserveAirframe &&
+                hp >= 58 &&
+                nearAirDist > 125 &&
+                !elOrder.guardedByAaa &&
+                posture !== 'PROTECT_LEAD'
+            );
+            const woundedIntoAaa = !!(assetLossDoctrine && hp < 58 && elOrder.guardedByAaa && stores.bomb === 0);
+            const canAttackGround = !woundedIntoAaa && (
+                stores.a2g > 0 ||
+                safeGunStrafeV3 ||
+                (elOrder.mission === 'STRIKE_FLAGS' && plan.enemyFlagsAlive === 1 && nearAirDist > 110)
+            );
             if (canAttackGround) {
                 return {
                     faction: fac,
                     elementId: elId,
                     mission: elOrder.mission,
+                    assetLossDoctrine,
+                    posture,
+                    preserveAirframe: false,
+                    allowGunStrafe: safeGunStrafeV3 || stores.a2g === 0,
                     priorityMode: 'ground',
                     preferredAirTargetId: elOrder.preferredAirTargetId || nearAirId,
                     preferredGroundTargetId: elOrder.groundTargetId,
                     groundTargetKind: elOrder.groundTargetKind,
                     rearmPylons: chooseRearmPylons(elOrder.mission),
-                    why: elOrder.why,
-                    note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=ground gt=${elOrder.groundTargetId} why=${elOrder.why}`
+                    why: safeGunStrafeV3 && stores.a2g === 0 ? `gun_strafe_${elOrder.why}` : elOrder.why,
+                    note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=ground gt=${elOrder.groundTargetId} posture=${posture || '-'} why=${elOrder.why}`
                 };
             }
         }
 
         // 4) Air missions (CAP_SWEEP / FLANK_SWEEP / DEFEND_BASE / A2A-only escort)
         const airTarget = elOrder.preferredAirTargetId || nearAirId;
+        const airTargetHp = airTarget && teamsMap[airTarget] && typeof teamsMap[airTarget].hp === 'number'
+            ? Number(teamsMap[airTarget].hp)
+            : 100;
         return {
             faction: fac,
             elementId: elId,
             mission: elOrder.mission,
+            assetLossDoctrine,
+            posture,
+            preserveAirframe,
+            targetWounded: assetLossDoctrine && airTargetHp <= 55,
             priorityMode: 'air',
             preferredAirTargetId: airTarget,
             preferredGroundTargetId: null,
             groundTargetKind: null,
             rearmPylons: chooseRearmPylons(elOrder.mission),
-            why: elOrder.why,
-            note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=air air=${airTarget || '-'} why=${elOrder.why}`
+            why: preserveAirframe ? `preserve_${elOrder.why}` : elOrder.why,
+            note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=air air=${airTarget || '-'} posture=${posture || '-'}${preserveAirframe ? ' preserve=1' : ''} why=${elOrder.why}`
         };
     }
 
     return {
         PLAN_HOLD_TURNS,
         MISSIONS,
+        ASSET_VALUES,
         resetMemory,
         resolveElements,
+        computeAssetScoreDelta,
         selectGroundObjective,
+        selectGroundObjectiveAssetAware,
         chooseRearmPylons,
         planFactionStrategy,
         getUnitOrder

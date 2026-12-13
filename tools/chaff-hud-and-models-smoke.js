@@ -12,24 +12,34 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-// 1) Registry: DEFAULT_MODEL=Asuke_02, Asuke_01 + Rei_04 + Rei_03 registered, test_01 migrates to Asuke_02
+// 1) Registry: DEFAULT_MODEL=Asuke_03, Asuke_02 + Asuke_01 + Rei_04 + Rei_03 registered, test_01 migrates to Asuke_03
 {
     const sandbox = { window: {}, console };
     sandbox.globalThis = sandbox;
-    sandbox.window.AirArenaAI = { decide() { return { from: 'Asuke_02' }; } };
+    sandbox.window.AirArenaAI = { decide() { return { from: 'Asuke_03' }; } };
+    sandbox.AirArenaAI = sandbox.window.AirArenaAI;
+    // Simulate frozen asuke_01-pilot-ai.js pre-binding Asuke_02 === AirArenaAI
+    sandbox.AirArenaAIModels = { Asuke_02: sandbox.AirArenaAI };
+    sandbox.window.AirArenaAIModels = sandbox.AirArenaAIModels;
     vm.runInNewContext(read('js/ai/ai-model-registry.js'), sandbox);
     const Reg = sandbox.AirArenaAIRegistry || sandbox.window.AirArenaAIRegistry;
 
-    assert.strictEqual(Reg.DEFAULT_MODEL, 'Asuke_02', 'default model must be Asuke_02');
+    assert.strictEqual(Reg.DEFAULT_MODEL, 'Asuke_03', 'default model must be Asuke_03');
     const ids = Array.from(Reg.listModels()).map((m) => m.id);
-    assert.deepStrictEqual(ids, ['Rei_03', 'Rei_04', 'Asuke_01', 'Asuke_02'], 'registered models list');
-    assert.strictEqual(Reg.migrateModelId('test_01'), 'Asuke_02', 'test_01 migrates to Asuke_02');
+    assert.deepStrictEqual(ids, ['Rei_03', 'Rei_04', 'Asuke_01', 'Asuke_02', 'Asuke_03'], 'registered models list');
+    assert.strictEqual(Reg.migrateModelId('test_01'), 'Asuke_03', 'test_01 migrates to Asuke_03');
     assert.strictEqual(Reg.isKnownModel('Rei_04'), true, 'Rei_04 is known');
     assert.strictEqual(Reg.isKnownModel('Asuke_01'), true, 'Asuke_01 is known');
     assert.strictEqual(Reg.isKnownModel('Asuke_02'), true, 'Asuke_02 is known');
+    assert.strictEqual(Reg.isKnownModel('Asuke_03'), true, 'Asuke_03 is known');
     assert.strictEqual(Reg.normalizeControlValue('Rei_04').aiModel, 'Rei_04');
     assert.strictEqual(Reg.normalizeControlValue('Asuke_01').aiModel, 'Asuke_01');
     assert.strictEqual(Reg.normalizeControlValue('Asuke_02').aiModel, 'Asuke_02');
+    assert.strictEqual(Reg.normalizeControlValue('Asuke_03').aiModel, 'Asuke_03');
+    const models = Reg.ensureModels();
+    assert.notStrictEqual(models.Asuke_03, models.Asuke_02, 'Asuke_03 and Asuke_02 must be decoupled objects');
+    assert.strictEqual(models.Asuke_03.enableAssetLossDoctrine, true, 'Asuke_03 enables asset-loss doctrine');
+    assert.strictEqual(models.Asuke_02.enableAssetLossDoctrine, false, 'Asuke_02 isolates asset-loss doctrine OFF');
 }
 
 // 2) Frozen Rei_04 file exists, registers AirArenaAIModels.Rei_04, and preserves prev AirArenaAI
