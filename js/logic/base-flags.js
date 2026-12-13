@@ -243,40 +243,40 @@
         const highAlt = Math.min(92, lowAlt + 14);
 
         if (mode === '4v4') {
-            // 4-ship stacked High/Low two-row formation (Element 1 = lower row, Element 2 = upper row +14m)
+            // 4-ship stacked High/Low two-row formation tightly centered over the airport runway (width 28m -> right ±7m)
             return {
-                red:   placeRel(rx, rz, redYaw,   0, -10, lowAlt),
-                red2:  placeRel(rx, rz, redYaw,  -4,  10, lowAlt),
-                red3:  placeRel(rx, rz, redYaw,  -8, -10, highAlt),
-                red4:  placeRel(rx, rz, redYaw, -12,  10, highAlt),
-                blue:  placeRel(bx, bz, blueYaw,  0, -10, lowAlt),
-                blue2: placeRel(bx, bz, blueYaw, -4,  10, lowAlt),
-                blue3: placeRel(bx, bz, blueYaw, -8, -10, highAlt),
-                blue4: placeRel(bx, bz, blueYaw,-12,  10, highAlt)
+                red:   placeRel(rx, rz, redYaw,   14, -7, lowAlt),
+                red2:  placeRel(rx, rz, redYaw,    8,  7, lowAlt),
+                red3:  placeRel(rx, rz, redYaw,   -6, -7, highAlt),
+                red4:  placeRel(rx, rz, redYaw,  -12,  7, highAlt),
+                blue:  placeRel(bx, bz, blueYaw,  14, -7, lowAlt),
+                blue2: placeRel(bx, bz, blueYaw,   8,  7, lowAlt),
+                blue3: placeRel(bx, bz, blueYaw,  -6, -7, highAlt),
+                blue4: placeRel(bx, bz, blueYaw, -12,  7, highAlt)
             };
         }
         if (mode === '3v3') {
             return {
-                red:   placeRel(rx, rz, redYaw,   0,   0, alt),
-                red2:  placeRel(rx, rz, redYaw,  -5,  12, alt),
-                red3:  placeRel(rx, rz, redYaw,  -5, -12, alt),
-                red4:  placeRel(rx, rz, redYaw, -10,  12, highAlt),
-                blue:  placeRel(bx, bz, blueYaw,  0,   0, alt),
-                blue2: placeRel(bx, bz, blueYaw, -5,  12, alt),
-                blue3: placeRel(bx, bz, blueYaw, -5, -12, alt),
-                blue4: placeRel(bx, bz, blueYaw,-10,  12, highAlt)
+                red:   placeRel(rx, rz, redYaw,   10,  0, alt),
+                red2:  placeRel(rx, rz, redYaw,   -2,  8, alt),
+                red3:  placeRel(rx, rz, redYaw,   -2, -8, alt),
+                red4:  placeRel(rx, rz, redYaw,  -12,  7, highAlt),
+                blue:  placeRel(bx, bz, blueYaw,  10,  0, alt),
+                blue2: placeRel(bx, bz, blueYaw,  -2,  8, alt),
+                blue3: placeRel(bx, bz, blueYaw,  -2, -8, alt),
+                blue4: placeRel(bx, bz, blueYaw, -12,  7, highAlt)
             };
         }
-        // 1v1 / 2v2
+        // 1v1 / 2v2: centered right over the airport runway strip
         return {
-            red:   placeRel(rx, rz, redYaw,   0,  -8, alt),
-            red2:  placeRel(rx, rz, redYaw,  -5,   8, alt),
-            red3:  placeRel(rx, rz, redYaw,  -8,  -8, highAlt),
-            red4:  placeRel(rx, rz, redYaw, -12,   8, highAlt),
-            blue:  placeRel(bx, bz, blueYaw,  0,  -8, alt),
-            blue2: placeRel(bx, bz, blueYaw, -5,   8, alt),
-            blue3: placeRel(bx, bz, blueYaw, -8,  -8, highAlt),
-            blue4: placeRel(bx, bz, blueYaw,-12,   8, highAlt)
+            red:   placeRel(rx, rz, redYaw,    8, -6, alt),
+            red2:  placeRel(rx, rz, redYaw,   -4,  6, alt),
+            red3:  placeRel(rx, rz, redYaw,   -8, -6, highAlt),
+            red4:  placeRel(rx, rz, redYaw,  -14,  6, highAlt),
+            blue:  placeRel(bx, bz, blueYaw,   8, -6, alt),
+            blue2: placeRel(bx, bz, blueYaw,  -4,  6, alt),
+            blue3: placeRel(bx, bz, blueYaw,  -8, -6, highAlt),
+            blue4: placeRel(bx, bz, blueYaw, -14,  6, highAlt)
         };
     }
 

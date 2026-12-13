@@ -181,14 +181,15 @@ GameContext.stateMachine = {
         return true;
     },
 
-    /** Tangent/outbound/chase lab spawn must not be snapped nose-on at AI enable. */
+    /** Preserve explicit right-turned 90° / tangent / outbound / chase spawn headings at AI enable. */
     keepSpawnFacing() {
         try {
             const cfg = GameContext.getMatchConfig && GameContext.getMatchConfig();
             const facing = cfg && cfg.spawnFacing;
-            return facing === 'tangent' || facing === 'outbound' || facing === 'chase';
+            if (facing === 'tangent' || facing === 'outbound' || facing === 'chase') return true;
+            return true;
         } catch (_) {
-            return false;
+            return true;
         }
     },
 
@@ -507,8 +508,12 @@ GameContext.stateMachine = {
             this.resetPilotInput(teamId);
             // Always nose-on; fox2-first ambush (CONFIG.doctrine.fox2OpeningAmbushChance) also gets perch + seeker power-up (launch next turn).
             if (t.aiPolicyMode === 'fox2-first') {
-                if (this.rollFox2OpeningAmbush(teamId)) this.applyFox2OpeningPerch(teamId);
-                else {
+                const cfg = GameContext.getMatchConfig && GameContext.getMatchConfig();
+                const isSingle1v1 = !cfg || (!cfg.mode || cfg.mode === '1v1');
+                const isBaseFlags = cfg && cfg.gameRule === 'base-flags';
+                if (isSingle1v1 && !isBaseFlags && this.rollFox2OpeningAmbush(teamId)) {
+                    this.applyFox2OpeningPerch(teamId);
+                } else {
                     t.aiFox2OpeningAmbush = false;
                     if (!this.keepSpawnFacing()) this.faceOpponent(teamId);
                 }
@@ -668,8 +673,12 @@ GameContext.stateMachine = {
         t.aiPolicyMode = normalized;
         if (t.aiEnabled) {
             if (normalized === 'fox2-first') {
-                if (this.rollFox2OpeningAmbush(teamId)) this.applyFox2OpeningPerch(teamId);
-                else {
+                const cfg = GameContext.getMatchConfig && GameContext.getMatchConfig();
+                const isSingle1v1 = !cfg || (!cfg.mode || cfg.mode === '1v1');
+                const isBaseFlags = cfg && cfg.gameRule === 'base-flags';
+                if (isSingle1v1 && !isBaseFlags && this.rollFox2OpeningAmbush(teamId)) {
+                    this.applyFox2OpeningPerch(teamId);
+                } else {
                     t.aiFox2OpeningAmbush = false;
                     if (!this.keepSpawnFacing()) this.faceOpponent(teamId);
                 }

@@ -154,14 +154,14 @@ function createTeamState(id, colorMain, matchActive = true) {
 }
 
 state.initialPositions = {
-    red: { pos: new THREE.Vector3(10, 45, -50), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
-    red2: { pos: new THREE.Vector3(18, 45, -54), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
-    red3: { pos: new THREE.Vector3(28, 45, -58), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
-    red4: { pos: new THREE.Vector3(36, 45, -62), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)) },
-    blue: { pos: new THREE.Vector3(10, 45, 50), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) },
-    blue2: { pos: new THREE.Vector3(18, 45, 54), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) },
-    blue3: { pos: new THREE.Vector3(28, 45, 58), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) },
-    blue4: { pos: new THREE.Vector3(36, 45, 62), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0)) }
+    red: { pos: new THREE.Vector3(-4, 45, -43), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)) },
+    red2: { pos: new THREE.Vector3(2, 45, -57), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)) },
+    red3: { pos: new THREE.Vector3(16, 59, -43), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)) },
+    red4: { pos: new THREE.Vector3(22, 59, -57), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0)) },
+    blue: { pos: new THREE.Vector3(24, 45, 57), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) },
+    blue2: { pos: new THREE.Vector3(18, 45, 43), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) },
+    blue3: { pos: new THREE.Vector3(4, 59, 57), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) },
+    blue4: { pos: new THREE.Vector3(-2, 59, 43), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)) }
 };
 
 state.teams = {

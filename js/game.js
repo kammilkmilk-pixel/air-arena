@@ -262,25 +262,20 @@ async function bootGame() {
         ]);
         await GameContext.vfxReadyPromise;
 
-        GameContext.registerTeamWrapper('red', setupModel(redGltf, 10, -50, 0));
-        GameContext.registerTeamWrapper('red2', setupModel(redGltf, 18, -54, 0));
-        GameContext.registerTeamWrapper('red3', setupModel(redGltf, 28, -58, 0));
-        GameContext.registerTeamWrapper('red4', setupModel(redGltf, 36, -62, 0));
-        GameContext.registerTeamWrapper('blue', setupModel(blueGltf, 10, 50, Math.PI));
-        GameContext.registerTeamWrapper('blue2', setupModel(blueGltf, 18, 54, Math.PI));
-        GameContext.registerTeamWrapper('blue3', setupModel(blueGltf, 28, 58, Math.PI));
-        GameContext.registerTeamWrapper('blue4', setupModel(blueGltf, 36, 62, Math.PI));
+        GameContext.registerTeamWrapper('red', setupModel(redGltf, -4, -43, -Math.PI / 2));
+        GameContext.registerTeamWrapper('red2', setupModel(redGltf, 2, -57, -Math.PI / 2));
+        GameContext.registerTeamWrapper('red3', setupModel(redGltf, 16, -43, -Math.PI / 2));
+        GameContext.registerTeamWrapper('red4', setupModel(redGltf, 22, -57, -Math.PI / 2));
+        GameContext.registerTeamWrapper('blue', setupModel(blueGltf, 24, 57, Math.PI / 2));
+        GameContext.registerTeamWrapper('blue2', setupModel(blueGltf, 18, 43, Math.PI / 2));
+        GameContext.registerTeamWrapper('blue3', setupModel(blueGltf, 4, 57, Math.PI / 2));
+        GameContext.registerTeamWrapper('blue4', setupModel(blueGltf, -2, 43, Math.PI / 2));
         // Wings stay invisible until Match Setup selects 2v2 / 3v3 / 4v4.
         ['red2', 'red3', 'red4', 'blue2', 'blue3', 'blue4'].forEach((id) => {
             const t = GameContext.getTeam(id);
             if (t) t.matchActive = false;
             if (t && t.wrapper) t.wrapper.visible = false;
         });
-        // Guarantee mutual nose-on before planning (logicalQuat drives sim).
-        if (GameContext.stateMachine && typeof GameContext.stateMachine.faceOpponent === 'function') {
-            GameContext.stateMachine.faceOpponent('red');
-            GameContext.stateMachine.faceOpponent('blue');
-        }
 
         if (foxGltf) {
             // Same recenter + offsetY path as bomb/rocket so FOX hangs under new underwing stations.

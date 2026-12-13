@@ -47,13 +47,22 @@ test('buildCombinedGroundTargets adds 6 flags only in base-flags mode', () => {
     assert.strictEqual(ctf.filter((g) => g.kind === 'flag' && g.faction === 'blue').length, 3);
 });
 
-test('computeBaseSpawnSpots rotates headings right 90 deg and forms high/low 2-row 4v4 formation', () => {
+test('computeBaseSpawnSpots keeps all 8 jets over own airport runway with uniform right-90 deg headings and high/low 4v4 tiers', () => {
+    const runways = BaseFlags.getRunwaysForMap(nycDoc);
+    const redRwy = runways.find((r) => r.faction === 'red');
+    const blueRwy = runways.find((r) => r.faction === 'blue');
     for (const mode of ['1v1', '2v2', '3v3', '4v4']) {
         const spots = BaseFlags.computeBaseSpawnSpots({ mapDoc: nycDoc, mode, altitude: 52 });
-        assert.ok(spots.red.z < -230 && spots.red.z > -275, `${mode} red spawns over Red base (${spots.red.z})`);
-        assert.ok(spots.blue.z > 230 && spots.blue.z < 275, `${mode} blue spawns over Blue base (${spots.blue.z})`);
-        assert.strictEqual(spots.red.yaw, -Math.PI / 2, 'Red heading rotated right 90° (-PI/2, West along runway)');
-        assert.strictEqual(spots.blue.yaw, Math.PI / 2, 'Blue heading rotated right 90° (+PI/2, East along runway)');
+        for (const id of ['red', 'red2', 'red3', 'red4']) {
+            assert.strictEqual(spots[id].yaw, -Math.PI / 2, `${mode} ${id} heading must be -PI/2 (West along Red runway)`);
+            assert.ok(Math.abs(spots[id].x - redRwy.x) <= redRwy.halfW - 20, `${mode} ${id} x=${spots[id].x} must stay over Red runway`);
+            assert.ok(Math.abs(spots[id].z - redRwy.z) <= 10, `${mode} ${id} z=${spots[id].z} must stay inside Red runway width`);
+        }
+        for (const id of ['blue', 'blue2', 'blue3', 'blue4']) {
+            assert.strictEqual(spots[id].yaw, Math.PI / 2, `${mode} ${id} heading must be +PI/2 (East along Blue runway)`);
+            assert.ok(Math.abs(spots[id].x - blueRwy.x) <= blueRwy.halfW - 20, `${mode} ${id} x=${spots[id].x} must stay over Blue runway`);
+            assert.ok(Math.abs(spots[id].z - blueRwy.z) <= 10, `${mode} ${id} z=${spots[id].z} must stay inside Blue runway width`);
+        }
     }
     const s4 = BaseFlags.computeBaseSpawnSpots({ mapDoc: nycDoc, mode: '4v4', altitude: 52 });
     assert.strictEqual(s4.red.y, 52, 'Element 1 low row');
@@ -61,7 +70,14 @@ test('computeBaseSpawnSpots rotates headings right 90 deg and forms high/low 2-r
     assert.strictEqual(s4.red3.y, 66, 'Element 2 high row (+14m)');
     assert.strictEqual(s4.red4.y, 66, 'Element 2 high row (+14m)');
     assert.strictEqual(s4.blue.y, 52);
+    assert.strictEqual(s4.blue2.y, 52);
     assert.strictEqual(s4.blue3.y, 66);
+    assert.strictEqual(s4.blue4.y, 66);
+    const smSrc = fs.readFileSync(path.join(ROOT, 'js', 'core', 'state-machine.js'), 'utf8');
+    const keepStart = smSrc.indexOf('keepSpawnFacing()');
+    const keepSlice = keepStart >= 0 ? smSrc.slice(keepStart, smSrc.indexOf('faceOpponent(', keepStart)) : '';
+    assert.ok(keepSlice.includes('return true;') && !keepSlice.includes('return false;'),
+        'keepSpawnFacing() must always return true so setAIEnabled never snaps AI jets back to nose-on');
 });
 
 test('evaluateLandingTouchdown accepts safe friendly checkpoint landing and rejects enemy/steep/fast/inverted', () => {

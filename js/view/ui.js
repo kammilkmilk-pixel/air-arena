@@ -3676,18 +3676,10 @@ function uiApplyArenaSpawnFromPanel() {
         facing: (GameContext.getMatchConfig && GameContext.getMatchConfig().spawnFacing)
     });
     const ids = (GameContext.getActiveMatchIds && GameContext.getActiveMatchIds()) || ['red', 'blue'];
-    if (!applied || applied.facing === 'face') {
-        ids.forEach((id) => {
-            if (typeof sm.faceOpponent === 'function') sm.faceOpponent(id);
-            const t = GameContext.getTeam(id);
-            if (t && typeof window.updateTacticalPreview === 'function') window.updateTacticalPreview(t);
-        });
-    } else {
-        ids.forEach((id) => {
-            const t = GameContext.getTeam(id);
-            if (t && typeof window.updateTacticalPreview === 'function') window.updateTacticalPreview(t);
-        });
-    }
+    ids.forEach((id) => {
+        const t = GameContext.getTeam(id);
+        if (t && typeof window.updateTacticalPreview === 'function') window.updateTacticalPreview(t);
+    });
     if (typeof showSMSAlert === 'function') {
         showSMSAlert(`起飛位置: ALT ${applied.altitude}m · SEP ${applied.separation}m`, '#00ff88');
     }

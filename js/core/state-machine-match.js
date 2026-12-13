@@ -53,12 +53,21 @@ window.StateMachineMatchApi = {
         const isBaseFlags = (typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.isBaseFlagsMode === 'function')
             ? AirArenaBaseFlags.isBaseFlagsMode(opts.gameRule ? { gameRule: opts.gameRule } : cfg)
             : (cfg && cfg.gameRule === 'base-flags');
-        if (isBaseFlags && typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.computeBaseSpawnSpots === 'function') {
+        const activeDoc = (typeof window !== 'undefined' && window._activeMapDoc) || null;
+        const hasMapRunways = !!(activeDoc && Array.isArray(activeDoc.runways) && activeDoc.runways.length >= 2);
+        const isLabRun = !!(
+            (typeof AirArenaChallenges !== 'undefined' && AirArenaChallenges.isLab && AirArenaChallenges.isLab(cfg && cfg.challengeId))
+            || (typeof window !== 'undefined' && window.AirArenaBatchRun && typeof window.AirArenaBatchRun.isActive === 'function' && window.AirArenaBatchRun.isActive())
+        );
+        const useAirportSpawn = (isBaseFlags || (hasMapRunways && !isLabRun && formation !== 'cross' && facing !== 'chase'))
+            && typeof AirArenaBaseFlags !== 'undefined'
+            && typeof AirArenaBaseFlags.computeBaseSpawnSpots === 'function';
+        if (useAirportSpawn) {
             const matchMode = GameContext.sanitizeMatchMode
                 ? GameContext.sanitizeMatchMode(opts.mode || (cfg && cfg.mode))
                 : ((cfg && cfg.mode) || '2v2');
             spots = AirArenaBaseFlags.computeBaseSpawnSpots({
-                mapDoc: (typeof window !== 'undefined' && window._activeMapDoc) || null,
+                mapDoc: activeDoc,
                 mode: matchMode,
                 altitude: Math.max(45, altitude)
             });
@@ -142,14 +151,14 @@ window.StateMachineMatchApi = {
             if (matchMode === '4v4') {
                 // 4v4: Stacked High/Low two-row formation (Element 1 = lower row, Element 2 = upper row +14m).
                 spots = {
-                    red:   placeRel(cx, -half, redYaw,   0, -10, lowAlt),
-                    red2:  placeRel(cx, -half, redYaw,  -4,  10, lowAlt),
-                    red3:  placeRel(cx, -half, redYaw,  -8, -10, highAlt),
-                    red4:  placeRel(cx, -half, redYaw, -12,  10, highAlt),
-                    blue:  placeRel(cx,  half, blueYaw,  0, -10, lowAlt),
-                    blue2: placeRel(cx,  half, blueYaw, -4,  10, lowAlt),
-                    blue3: placeRel(cx,  half, blueYaw, -8, -10, highAlt),
-                    blue4: placeRel(cx,  half, blueYaw,-12,  10, highAlt)
+                    red:   placeRel(cx, -half, redYaw,   14, -7, lowAlt),
+                    red2:  placeRel(cx, -half, redYaw,    8,  7, lowAlt),
+                    red3:  placeRel(cx, -half, redYaw,   -6, -7, highAlt),
+                    red4:  placeRel(cx, -half, redYaw,  -12,  7, highAlt),
+                    blue:  placeRel(cx,  half, blueYaw,  14, -7, lowAlt),
+                    blue2: placeRel(cx,  half, blueYaw,   8,  7, lowAlt),
+                    blue3: placeRel(cx,  half, blueYaw,  -6, -7, highAlt),
+                    blue4: placeRel(cx,  half, blueYaw, -12,  7, highAlt)
                 };
             } else if (matchMode === '3v3') {
                 // 3v3: 3-ship Vic formation aligned to right-turned heading.
