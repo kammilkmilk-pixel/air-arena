@@ -1,0 +1,75 @@
+# Asuke_01 vs Rei_04 每日演化評測紀錄
+
+- **對照基準（凍結）**：`Rei_04`（`js/ai/baselines/rei_04-pilot-ai.js`，凍結於 2026-12-13）
+- **開發目標（`Asuke_01`）**：嚴守 `building=0 / ground=0` 與 `ai-regression` A–G 全綠生存底線，強化進攻路徑選擇與對人類玩家的壓迫感。
+
+---
+
+## 2026-12-13（初始基準試跑 · Day 0）
+
+### 1. 硬性安全門
+- `node tools/ai-regression.js`：**Overall PASS / Safety PASS / Combat PASS**（A–G 全階段通過）
+- 2v2 真實瀏覽器對戰（`nyc_theater` · `alt=60 / sep=200 / cross / tangent / T45`）：
+
+| AI 腦 | 回合 | building | ground | midair | airspace | gunQ | fox1Env / fox2Env | illum | shot/prep | kills |
+|-------|-----:|---------:|-------:|-------:|---------:|-----:|------------------:|------:|----------:|------:|
+| **`Rei_04`（凍結）** | 45 | **0** | **0** | **0** | **0** | 5 | 2 / 6 | 11 | 0/16 (0.000) | 0 |
+| **`Asuke_01`（初始）** | 45 | **0** | **0** | **0** | **0** | 5 | 2 / 6 | 11 | 0/16 (0.000) | 0 |
+
+### 2. 壓迫感診斷與下一把路徑優化方向
+- **確認基準完全對齊**：`Asuke_01` 與 `Rei_04` 初始行為 100% 一致，可作為乾淨的起點基準。
+- **發現主要瓶頸**：在 `nyc_theater` 切線開場出現 `16` 次飛彈準備（`prep`）與 `11` 次雷達照射（`illum`），但最終飛彈發射率為 **`0/16`**；代表目前路徑偏向保守外圈繞行，未能主動切入內側前置走廊把敵機逼進發射窗。
+- **下一步建議刀口（不改生存閘，只強化進攻選路）**：
+  1. **獨立雙機分側模組（階段 C `js/ai/pair-doctrine.js`）**：先上 `split`（各鎖一敵）＋ `pinch`（一壓一繞左右夾擊），避免雙機疊在同一條走廊被玩家一次閃掉。
+  2. **進攻走廊前置偏置**：在 `clearAbove` 或無建築威脅時，強化 `seek_angle` / `press` 的領先切角權重，提高 `shot/prep` 與近距接敵壓迫感（目標：`shot/prep ≥ 0.15` 且維持 `building=0`）。
+
+---
+
+## 2026-12-13 01:30（手動觸發全量評測 · Run 1：`citymap` + `nyc_theater`）
+
+### 1. 硬性安全門
+- `npm run test:ai`：**全部 54 項煙霧測試＋`ai-regression.js`（A–G）100% PASS**。
+
+### 2. 真實瀏覽器 2v2 A/B 對照（`alt=60 / sep=200 / cross / tangent / T45`）
+
+| 地圖 | AI 腦 | building | ground | midair | airspace | mslQ | gunQ | illum | shot/prep | kills | chaffEsc |
+|------|-------|---------:|-------:|-------:|---------:|-----:|-----:|------:|----------:|------:|---------:|
+| **`citymap`** | `Rei_04` | **0** | **0** | **0** | **0** | 6 | 2 | 13 | **6/11 (0.545)** | 1 | 2 |
+| **`citymap`** | `Asuke_01` | **0** | **0** | **0** | **0** | 6 | 2 | 13 | **6/11 (0.545)** | 1 | 2 |
+| **`nyc_theater`** | `Rei_04` | **0** | **0** | **0** | **0** | 0 | 5 | 11 | **0/16 (0.000)** | 0 | 0 |
+| **`nyc_theater`** | `Asuke_01` | **0** | **0** | **0** | **0** | 0 | 5 | 11 | **0/16 (0.000)** | 0 | 0 |
+
+### 3. 觀察與 `Asuke_01` 第一刀建議
+- **關鍵對比**：在緊湊的 `citymap`（`softRadius=140m`）雙方高頻交火（`shot/prep=0.545`、6 發飛彈、1 擊墜）；但到了大場地 `nyc_theater`（`softRadius=350m`），切線繞圈拉開距離導致 `16` 次 `prep` 全部空轉（`shot/prep=0.000`）。
+- **`Asuke_01` 第一刀（保持 `building=0 / ground=0` 前提下強化壓迫感）**：
+  1. 新增獨立編隊契約模組 **`js/ai/pair-doctrine.js`**：實作 `split`（雙機各鎖一敵，不搶同目標）與 `pinch`（一機直壓 `press`、一機切內側左右包抄 `seek_angle`）。
+  2. 在 `clearAbove` 或寬闊空域（如 `nyc_theater` 河面與高空）強化主動切入內側前置走廊的權重，將 `nyc_theater` 的 `shot/prep` 從 `0.000` 拉高到 `≥ 0.25`，同時守住 `citymap` 與 `nyc_theater` 皆 `building=0 / ground=0`。
+
+---
+
+## 2026-12-13（`Asuke_01` 第一刀落地 · Run 2：Stage C `pair-doctrine.js` + 路徑壓迫評分）
+
+### 1. 改動摘要
+- 新增獨立零 Three.js 依賴模組 **`js/ai/pair-doctrine.js`**，僅掛載於 live **`Asuke_01`**（`js/ai/pilot-ai.js`），凍結基準 `Rei_03` / `Rei_04` 零更動：
+  - **雙機編隊契約（WE-GO hold=2）**：`split`、`pinch`（含單機孤立 `<130m` 而另一敵機 `>185m` 時自動轉夾擊）、`cover_engaged`、`pair_reset`、`solo_pressure`，並支援 4v4 兩組雙機編隊（`1↔2`、`3↔4`）。
+  - **武器承諾保護（`preserveCommittedTarget`）**：若本機已鎖定目標、正在預熱飛彈或導引 Fox-1，或目標已在近距 `<115m`，契約重算絕不強行把目標切走。
+  - **安全 TAP 壓迫評分（`scorePressureCandidate`）**：任何撞樓／兩回合陷阱／空撞／低空（`<14m`）／低能（`<78 AP`）／高風險立即原樣退讓；僅在安全空域對前置切角（`tacticalLeadIntercept` / `tacticalCutInside` / `tacticalLagPursuit` / `tacticalBeamReposition`）與夾擊分側給予有上限偏置（`[-16, +34]`），抑制高能外圈被動巡航。
+- 新增單元回歸測試 **`tools/pair-doctrine-smoke.js`**（8/8 PASS）並納入 `npm run test:ai`。
+
+### 2. 硬性安全門
+- `npm run test:ai`：**全部 55 項煙霧測試＋`ai-regression.js`（A–G）100% PASS**（`Overall PASS / Safety PASS / Combat PASS`）。
+
+### 3. 真實瀏覽器 2v2 A/B 對照（`alt=60 / sep=200 / T45`）
+
+| 場景 | AI 腦 | building | ground | midair | airspace | mslQ | gunQ | illum | shot/prep | hits / kills |
+|------|-------|---------:|-------:|-------:|---------:|-----:|-----:|------:|----------:|-------------:|
+| **`nyc_theater` (`pair/face`)** | `Rei_04`（凍結） | **1** | 0 | 0 | 0 | 1 | 3 | 10 | 1/11 (0.091) | 0 hit / 0 kill |
+| **`nyc_theater` (`pair/face`)** | **`Asuke_01`（Knife #1）** | **0** | **0** | **0** | **0** | **2** | **7** | 8 | **2/18 (0.111)** | **1 Fox-2 hit** |
+| **`citymap` (`cross/tangent`)** | `Rei_04`（凍結） | 0 | 0 | 0 | 0 | 6 | 2 | 13 | 6/11 (0.545) | 1 kill |
+| **`citymap` (`cross/tangent`)** | **`Asuke_01`（Knife #1）** | **0** | **0** | **0** | **0** | 4 | 1 | **16** | 4/9 (0.444) | 0 kill |
+| **`nyc_theater` (`cross/tangent`)** | `Rei_04`（凍結） | 0 | 0 | 0 | 0 | 0 | 5 | 11 | 0/16 (0.000) | 0 kill |
+| **`nyc_theater` (`cross/tangent`)** | **`Asuke_01`（Knife #1）** | **0** | **0** | **0** | **0** | 0 | 5 | **12** | 0/17 (0.000) | 0 kill |
+
+### 4. 觀察與下一刀（Knife #2）方向
+- **生存零退步且超越基線**：3 場實機總計 540 counterTurns **`building=0 / ground=0 / midair=0 / airspace=0`**；在最貼近玩家對戰開局的 **`nyc_theater`（`pair/face` 迎頭雙機編隊）** 中，`Asuke_01` 以 `b0`（零撞樓）、`mslQ 2`（含 Fox-2 直接命中）、`gunQ 7`（+133%）、`shot/prep 0.111` 全面勝過 `Rei_04`（`b1`、`mslQ 1` 零命中、`gunQ 3`、`shot/prep 0.091`）。
+- **下一刀重點（Knife #2）**：`nyc_theater` 切線開局中多數回合卡在 `missilePrep`（`FOX-2 launch held: front`、`FOX-1 launch held: rearRange`）與 `alignFirst`，並未進入 TAP 評分；下一刀可針對 **開局寬場前置轉向 / 尾後切角（`drag_trap` 與 rear-quarter 導引）** 做小步驗證，進一步拉高大場地切線轉進攻的射擊轉換率。

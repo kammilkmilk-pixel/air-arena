@@ -205,6 +205,9 @@ window.StateMachineMatchApi = {
         if (typeof AirArenaAI !== 'undefined' && AirArenaAI.mergeDivergeMemory) {
             AirArenaAI.mergeDivergeMemory = {};
         }
+        if (typeof AirArenaPairDoctrine !== 'undefined' && typeof AirArenaPairDoctrine.resetMemory === 'function') {
+            AirArenaPairDoctrine.resetMemory();
+        }
 
         // Spawn altitude / separation before facing / AI enable.
         const laid = this.applySpawnLayout({

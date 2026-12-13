@@ -37,7 +37,7 @@
 |------|------|------|
 | **A 單機空戰** | A.0：`seek_angle` 優先目錄＋回退；A.1 dump 已關；A.2a press／extend 目錄閘（碼已上）。目前基準 `-pulloverclean`（80／140 n=6 building 0、combat 6、gate 6/6）。可選新 A2A（佔位、不進 `decide`） | **狀態凍結（2026-11-19）** |
 | **B 對地武器** | 地圖地面目標 schema（含陣營過濾）；`findBakeCorridorToPoint` 對地烘焙 A* 低空走廊；`planStrikeApproach` 四階段進場（`transit`/`ip_align`/`attack_run`/`egress`）＋`shouldAutoStrikeGround`＋`a2g-corridor-smoke` | **已關帳（2026-12-12）**（編隊 `strike_cover` 待 C） |
-| **C 編隊 AI** | 兩架 AI 共用契約（不是人類 HUD）；A2G 已上才可選 `strike_cover` | 全 AI 仍各打各的 |
+| **C 編隊 AI** | 兩架 AI 共用契約（不是人類 HUD）；第一刀 `js/ai/pair-doctrine.js`（`split`／`pinch`／`cover_engaged`／`pair_reset`＋武器承諾鎖＋安全 TAP 壓迫評分＋4v4 雙組編隊配對＋`pair-doctrine-smoke`）已於 live `Asuke_01` 上線；`drag_trap` / `strike_cover` 待續 | **第一刀已上線（2026-12-13 · `Asuke_01`）** |
 
 ```
 A 單機空戰 → B 對地武器 → C 編隊 AI

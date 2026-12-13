@@ -12006,6 +12006,15 @@ window.AirArenaAI = {
         if (!ctx.tuning) ctx.tuning = tuning;
         score = this.applyFarReengageTacticalScore(score, candidate, ctx);
 
+        // Asuke_01 Stage C: pair contract + proactive intercept-corridor pressure (soft only; yields to survival).
+        ctx._pairDoctrineNote = null;
+        if (typeof AirArenaPairDoctrine !== 'undefined' && typeof AirArenaPairDoctrine.scorePressureCandidate === 'function') {
+            if (!ctx._pairContract && this._activePairContractByTeam && ctx.teamId) {
+                ctx._pairContract = this._activePairContractByTeam[ctx.teamId] || null;
+            }
+            score = AirArenaPairDoctrine.scorePressureCandidate(score, evalResult, candidate, ctx);
+        }
+
         // High perch near hard ceiling / rim loses (T102 airspace).
         if (st === 'tacticalHighPerch') {
             const bandHard = Number(tuning.combatBandHardMax) || 108;
@@ -12668,7 +12677,8 @@ window.AirArenaAI = {
                 candidate,
                 score,
                 evalResult: ev,
-                phaseB: ctx._phaseBNote || null
+                phaseB: ctx._phaseBNote || null,
+                pairDoctrine: ctx._pairDoctrineNote || null
             });
         }
         if (!scored.length) return fail('emptyScored');
@@ -12714,6 +12724,7 @@ window.AirArenaAI = {
         const bestEval = bestEntry.evalResult;
         const bestScore = Number(bestEntry.score);
         const bestPhaseB = bestEntry.phaseB;
+        const bestPairDoctrine = bestEntry.pairDoctrine;
 
         // Reject only clearly suicidal winners.
         if (bestEval.buildingHit && Number.isFinite(bestEval.minAltitude) && bestEval.minAltitude < 12) {
@@ -12733,6 +12744,7 @@ window.AirArenaAI = {
                 finalAngleDeg: bestEval.finalAngleDeg,
                 minAltitude: bestEval.minAltitude,
                 ...(bestPhaseB ? { phaseB: bestPhaseB } : {}),
+                ...(bestPairDoctrine ? { pairDoctrine: bestPairDoctrine } : {}),
                 ...(rngTieNote ? { rngTie: rngTieNote } : {}),
                 ...(tapRoleGateNote ? { tapRoleGate: tapRoleGateNote } : {}),
                 ...(ctx._farReengageNote ? { farReengage: ctx._farReengageNote } : {}),
@@ -12757,6 +12769,7 @@ window.AirArenaAI = {
                 `tacticalApproach: selected=${meta.source} score=${meta.score} horizon=${meta.horizon} nb=${meta.nearestBuilding} apN=${meta.finalAP} ang=${meta.finalAngleDeg}`
             );
             if (meta.phaseB) tree.push(meta.phaseB);
+            if (meta.pairDoctrine) tree.push(meta.pairDoctrine);
             if (meta.rngTie) tree.push(meta.rngTie);
             if (meta.tapRoleGate) tree.push(meta.tapRoleGate);
             if (meta.farReengage) tree.push(meta.farReengage);
@@ -18787,6 +18800,8 @@ window.AirArenaAI = {
 
         // Attack-my-target: lead lock / nearest living hostile of lead only.
         let enemyId = this.getEnemyId(teamId);
+        this._activePairContractByTeam = this._activePairContractByTeam || {};
+        this._activePairContractByTeam[teamId] = null;
         if (leadId && liveSelf && liveSelf.aiEnabled && wingmanOrder === 'attack') {
             const leadTarget = (GameContext.getTargetId && GameContext.getTargetId(leadId))
                 || (GameContext.getNearestHostileId && GameContext.getNearestHostileId(leadId));
@@ -18806,6 +18821,27 @@ window.AirArenaAI = {
                 });
                 if (supportFallback) return supportFallback;
                 enemyId = null;
+            }
+        } else if (liveSelf && liveSelf.aiEnabled && typeof AirArenaPairDoctrine !== 'undefined' && typeof AirArenaPairDoctrine.selectPairContract === 'function') {
+            const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig) ? GameContext.getMatchConfig() : null;
+            const liveMissiles = (typeof GameContext !== 'undefined' && GameContext.state && Array.isArray(GameContext.state.activeMissiles))
+                ? GameContext.state.activeMissiles
+                : [];
+            const hasAirborneFox1 = liveMissiles.some((m) => m && m.ownerTeam === teamId && m.guidance === 'sarh');
+            const isWeaponCommitted = !!(
+                hasAirborneFox1 ||
+                (liveSelf.lockedTargetId && liveSelf.lockedTargetId === enemyId) ||
+                (Number(liveSelf.missilePower) > 0 && enemyId)
+            );
+            const pc = AirArenaPairDoctrine.selectPairContract(teamId, battleState, {
+                turnNo: (battleState && battleState.turn) || (GameContext.state && GameContext.state.currentTurn) || 1,
+                matchMode: cfg && cfg.mode,
+                currentTargetId: enemyId,
+                isWeaponCommitted
+            });
+            this._activePairContractByTeam[teamId] = pc || null;
+            if (pc && pc.targetId && this.isLivingEnemy(pc.targetId, battleState)) {
+                enemyId = pc.targetId;
             }
         }
         // free / 主動進攻: keep enemyId from getEnemyId (own nearest hostile).
