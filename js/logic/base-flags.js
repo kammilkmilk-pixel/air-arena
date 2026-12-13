@@ -14,18 +14,43 @@
     const BASE_FLAGS_MAX_TURNS = 300;
 
     const AAA_CONFIG = Object.freeze({
-        range: 165,
-        maxAlt: 115,
+        range: 125,
+        maxAlt: 95,
         roundsPerTurn: 14,
-        damagePerHit: 7,
-        maxHitsPerGunPerTurn: 2,
-        // Intentionally weakened aim: lagging lead + wide angular cone so maneuvering planes dodge most rounds.
-        leadFactor: 0.52,
-        spreadRad: 0.115, // ~6.6 deg cone (fighter cannon is 0.012 rad)
+        damagePerHit: 8,
+        maxHitsPerGunPerTurn: 4,
+        // Accurate lead tracking & tight autocannon cone (bounded by shorter 125m range + barrel heat capacity).
+        leadFactor: 0.95,
+        spreadRad: 0.024, // ~1.38 deg tight flak cone
         hitRadius: 2.0,
         muzzleHeight: 2.4,
         muzzleSpeed: 195
     });
+
+    function getAaaGunHeatConfig() {
+        const gun = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.weapons && CONFIG.weapons.gun)
+            ? CONFIG.weapons.gun : {};
+        return {
+            heatPerShot: Number.isFinite(Number(gun.heatPerShot)) ? Number(gun.heatPerShot) : 0.3,
+            coolPerTurn: Number.isFinite(Number(gun.coolPerTurn)) ? Number(gun.coolPerTurn) : 0.4,
+            overheatAt: Number.isFinite(Number(gun.overheatAt)) ? Number(gun.overheatAt) : 1.0
+        };
+    }
+
+    function isAaaOverheated(aaa) {
+        const cfg = getAaaGunHeatConfig();
+        return Math.max(0, Math.min(1, Number(aaa && aaa.gunHeat) || 0)) >= cfg.overheatAt - 1e-6;
+    }
+
+    function settleAaaGunHeat(aaa, fired) {
+        if (!aaa) return 0;
+        const cfg = getAaaGunHeatConfig();
+        let next = Math.max(0, Math.min(1, Number(aaa.gunHeat) || 0));
+        if (fired) next += cfg.heatPerShot;
+        else next -= cfg.coolPerTurn;
+        aaa.gunHeat = Number(Math.max(0, Math.min(1, next)).toFixed(4));
+        return aaa.gunHeat;
+    }
 
     const LANDING_CONFIG = Object.freeze({
         touchdownBandY: 2.4,
@@ -442,11 +467,19 @@
         const aaas = gts.filter((g) => g && g.kind === 'aaa' && !g.destroyed && (g.hp == null || g.hp > 0));
         const shots = [];
         const hitsByTeam = {};
+        const aaaHeatById = {};
 
         for (let ai = 0; ai < aaas.length; ai++) {
             const aaa = aaas[ai];
             const aaaFac = String(aaa.faction || '').toLowerCase();
             if (!aaaFac) continue;
+
+            // Enforce aircraft-identical gun barrel heat capacity & overheat cooldown.
+            if (isAaaOverheated(aaa)) {
+                aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, false);
+                continue;
+            }
+
             const origin = {
                 x: Number(aaa.x) || 0,
                 y: (Number(aaa.y) || 0) + AAA_CONFIG.muzzleHeight,
@@ -468,9 +501,13 @@
                     target = ac;
                 }
             }
-            if (!target) continue;
+            if (!target) {
+                aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, false);
+                continue;
+            }
 
             let gunHits = 0;
+            let firedAny = false;
             const nRounds = AAA_CONFIG.roundsPerTurn;
             for (let r = 0; r < nRounds; r++) {
                 const ratio = (r + 0.5) / nRounds;
@@ -478,10 +515,11 @@
                 const pNow = target.samplePos(ratio);
                 if (!pNow || pNow.y > AAA_CONFIG.maxAlt) continue;
                 const distNow = Math.hypot(pNow.x - origin.x, pNow.y - origin.y, pNow.z - origin.z);
-                if (distNow > AAA_CONFIG.range + 15) continue;
+                if (distNow > AAA_CONFIG.range + 10) continue;
                 if (isLosBlocked && isLosBlocked(origin, pNow)) continue;
+                firedAny = true;
 
-                // Weakened lead: sample slightly ahead (imperfect leadFactor 0.52) + wide random cone spread.
+                // Accurate lead prediction + tight autocannon dispersion cone.
                 const flightRatio = Math.min(0.25, (distNow / AAA_CONFIG.muzzleSpeed) * 0.45);
                 const pFuture = target.samplePos(Math.min(1, ratio + flightRatio));
                 const aimX = pNow.x + (pFuture.x - pNow.x) * AAA_CONFIG.leadFactor;
@@ -531,14 +569,14 @@
                 let hitTeamId = null;
                 let hitStep = null;
                 let damage = 0;
-                const traceLen = Math.min(AAA_CONFIG.range + 20, Math.max(40, proj + 18));
+                const traceLen = Math.min(AAA_CONFIG.range + 15, Math.max(35, proj + 15));
                 let endX = origin.x + dirX * traceLen;
                 let endY = Math.max(0.5, origin.y + dirY * traceLen);
                 let endZ = origin.z + dirZ * traceLen;
 
                 if (
                     gunHits < AAA_CONFIG.maxHitsPerGunPerTurn &&
-                    proj > 4 && proj <= AAA_CONFIG.range + 15 &&
+                    proj > 4 && proj <= AAA_CONFIG.range + 10 &&
                     missDist <= AAA_CONFIG.hitRadius
                 ) {
                     gunHits++;
@@ -569,9 +607,10 @@
                     damage
                 });
             }
+            aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, firedAny);
         }
 
-        return { shots, hitsByTeam };
+        return { shots, hitsByTeam, aaaHeatById };
     }
 
     /**
@@ -654,6 +693,9 @@
         computeLandingAssistStick,
         countFlagsByFaction,
         evaluateFlagVictory,
+        getAaaGunHeatConfig,
+        isAaaOverheated,
+        settleAaaGunHeat,
         planAaaFireForTurn,
         rearmTeamPylons
     };

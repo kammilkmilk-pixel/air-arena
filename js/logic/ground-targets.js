@@ -47,6 +47,7 @@
             hpMax,
             kind: String((raw && raw.kind) || 'default'),
             faction: (raw && raw.faction) || 'neutral',
+            gunHeat: Math.max(0, Math.min(1, Number(raw && raw.gunHeat) || 0)),
             destroyed: false
         };
     }
@@ -266,6 +267,7 @@
         targets.forEach((t) => {
             if (!t) return;
             t.hp = t.hpMax;
+            t.gunHeat = 0;
             t.destroyed = false;
         });
         syncVisuals();
@@ -405,6 +407,7 @@
             hpMax: t.hpMax,
             kind: t.kind,
             faction: t.faction,
+            gunHeat: Math.max(0, Math.min(1, Number(t.gunHeat) || 0)),
             destroyed: !!t.destroyed
         }));
     }

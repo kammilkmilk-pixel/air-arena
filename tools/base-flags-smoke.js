@@ -161,46 +161,50 @@ test('evaluateFlagVictory triggers defeat only when all 3 flags of a team are de
     assert.strictEqual(draw.reason, 'flags_draw');
 });
 
-test('planAaaFireForTurn fires weakened-aim bursts at nearby enemies, ignores friendlies & LOS-blocked targets', () => {
-    const gts = nycDoc.groundTargets;
-    // Blue aircraft flying laterally past Red West AAA (-96, -205) at ~65m distance
-    let totalShots = 0;
-    let totalHits = 0;
-    for (let turn = 1; turn <= 30; turn++) {
-        const res = BaseFlags.planAaaFireForTurn({
-            turnNo: turn,
-            stepsPerTurn: 100,
-            groundTargets: gts,
-            aircrafts: [
-                {
-                    id: 'blue',
-                    faction: 'blue',
-                    alive: true,
-                    samplePos: (r) => ({ x: -130 + r * 60, y: 38 + Math.sin(r * 3) * 6, z: -155 })
-                },
-                {
-                    id: 'red',
-                    faction: 'red',
-                    alive: true,
-                    samplePos: () => ({ x: -96, y: 20, z: -200 }) // friendly right on top of Red AAA
-                }
-            ]
-        });
-        assert.ok(res.shots.length > 0, 'Red AAA should fire at hostile Blue in range');
-        assert.strictEqual(res.hitsByTeam.red, undefined, 'Red AAA must never hit friendly Red');
-        totalShots += res.shots.length;
-        const bHits = res.hitsByTeam.blue || [];
-        assert.ok(bHits.length <= BaseFlags.AAA_CONFIG.maxHitsPerGunPerTurn * 2, 'hits capped per gun');
-        totalHits += bHits.length;
-    }
-    const hitRate = totalHits / Math.max(1, totalShots);
-    assert.ok(hitRate < 0.28, `AAA aim must be appropriately weakened (<28% hit rate), got ${(hitRate * 100).toFixed(1)}%`);
+test('planAaaFireForTurn uses shorter 125m range, accurate aim, and aircraft-identical barrel heat/overheat cooldown', () => {
+    const gts = nycDoc.groundTargets.map((g) => Object.assign({}, g, { gunHeat: 0 }));
 
-    // LOS blocked by building -> 0 shots
-    const blocked = BaseFlags.planAaaFireForTurn({
+    // 1) Shorter range (125m): enemy at 145m from Red West AAA (-96, -205) is out of range (0 shots)
+    const outOfRange = BaseFlags.planAaaFireForTurn({
         turnNo: 1,
         stepsPerTurn: 100,
         groundTargets: gts,
+        aircrafts: [{ id: 'blue', faction: 'blue', alive: true, samplePos: () => ({ x: -96, y: 35, z: -60 }) }] // 148m away
+    });
+    assert.strictEqual(outOfRange.shots.length, 0, 'target beyond 125m must be out of AAA range');
+
+    // 2) Inside 125m (~60m): restored accurate aim scores solid hits, ignores friendlies, and builds +0.3 heat/turn
+    const freshGts = nycDoc.groundTargets.map((g) => Object.assign({}, g, { gunHeat: 0 }));
+    const acInRange = [
+        { id: 'blue', faction: 'blue', alive: true, samplePos: (r) => ({ x: -115 + r * 35, y: 32, z: -155 }) },
+        { id: 'red',  faction: 'red',  alive: true, samplePos: () => ({ x: -96, y: 20, z: -200 }) }
+    ];
+    let hitsOver4 = 0;
+    for (let t = 1; t <= 4; t++) {
+        const res = BaseFlags.planAaaFireForTurn({ turnNo: t, stepsPerTurn: 100, groundTargets: freshGts, aircrafts: acInRange });
+        assert.ok(res.shots.length > 0, `Turn ${t} should fire before overheat`);
+        assert.strictEqual(res.hitsByTeam.red, undefined, 'Red AAA must never hit friendly Red');
+        hitsOver4 += (res.hitsByTeam.blue || []).length;
+    }
+    assert.ok(hitsOver4 >= 4, `restored accurate AAA should score >=4 hits across 4 bursts, got ${hitsOver4}`);
+    const redWest = freshGts.find((g) => g.id === 'gt_red_aaa');
+    assert.strictEqual(redWest.gunHeat, 1, `after 4 firing turns (+0.3 each), gunHeat must reach 1.0 overheat (got ${redWest.gunHeat})`);
+
+    // 3) Turn 5: overheated AAA MUST hold fire and cool down by -0.4 to 0.6!
+    const t5 = BaseFlags.planAaaFireForTurn({ turnNo: 5, stepsPerTurn: 100, groundTargets: freshGts, aircrafts: acInRange });
+    assert.strictEqual(t5.shots.filter((s) => s.aaaId === 'gt_red_aaa').length, 0, 'overheated AAA must not fire');
+    assert.ok(Math.abs(redWest.gunHeat - 0.6) < 1e-4, `cooldown should reduce gunHeat from 1.0 to 0.6, got ${redWest.gunHeat}`);
+
+    // 4) Turn 6: cooled down below 1.0 -> resumes firing cleanly!
+    const t6 = BaseFlags.planAaaFireForTurn({ turnNo: 6, stepsPerTurn: 100, groundTargets: freshGts, aircrafts: acInRange });
+    assert.ok(t6.shots.filter((s) => s.aaaId === 'gt_red_aaa').length > 0, 'cooled AAA resumes firing on Turn 6');
+
+    // 5) LOS blocked by building -> 0 shots
+    const losGts = nycDoc.groundTargets.map((g) => Object.assign({}, g, { gunHeat: 0 }));
+    const blocked = BaseFlags.planAaaFireForTurn({
+        turnNo: 1,
+        stepsPerTurn: 100,
+        groundTargets: losGts,
         aircrafts: [{ id: 'blue', faction: 'blue', alive: true, samplePos: () => ({ x: -96, y: 30, z: -160 }) }],
         isLosBlocked: () => true
     });
