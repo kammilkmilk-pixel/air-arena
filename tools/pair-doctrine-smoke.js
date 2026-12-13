@@ -361,6 +361,88 @@ test('computeFox2FrontOffsetStick replaces dead-straight overshoot in clear sky 
     assert.strictEqual(PairDoctrine.computeFox2FrontOffsetStick({ joyX: 0.6, joyY: 0, throttle: 4 }, safeCtx), null);
 });
 
+test('selectPairContract triggers strike_cover only with living hostile ground targets + A2G stores, and yields if bandit < 70m', () => {
+    const a2gPylons = [{ weaponType: 'bomb', state: 'armed' }, { weaponType: 'fox2', state: 'armed' }];
+    const a2aPylons = [{ weaponType: 'fox1', state: 'armed' }, { weaponType: 'fox2', state: 'armed' }];
+    const state = {
+        turn: 10,
+        teams: {
+            red: makeUnit(-40, 60, -140, { faction: 'red' }),
+            red2: makeUnit(20, 60, -150, { faction: 'red' }),
+            blue: makeUnit(-30, 60, 40, { faction: 'blue' }),     // ~180m from red (nearest to striker)
+            blue2: makeUnit(190, 60, 90, { faction: 'blue' })     // farther from red
+        }
+    };
+    const liveMix = {
+        red: { pylons: a2gPylons },
+        red2: { pylons: a2aPylons }
+    };
+    const friendlyOnlyGts = [{ id: 'gt_red_sam', faction: 'red', alive: true, hp: 100, x: 0, y: 0, z: -200 }];
+    const hostileGts = [{ id: 'gt_blue_aaa', faction: 'blue', alive: true, hp: 100, x: -20, y: 0, z: 220 }];
+
+    // 1) Never triggers without hostile ground targets
+    const noGt = PairDoctrine.selectPairContract('red', state, { turnNo: 10, liveTeamsById: liveMix, groundTargets: friendlyOnlyGts });
+    assert.notStrictEqual(noGt.contract, 'strike_cover');
+
+    // 2) Single A2G jet -> red is strike_run, red2 is escort_cover targeting bandit nearest red (blue)
+    PairDoctrine.resetMemory();
+    const cStr = PairDoctrine.selectPairContract('red', state, { turnNo: 10, liveTeamsById: liveMix, groundTargets: hostileGts });
+    const cEsc = PairDoctrine.selectPairContract('red2', state, { turnNo: 10, liveTeamsById: liveMix, groundTargets: hostileGts });
+    assert.strictEqual(cStr.contract, 'strike_cover');
+    assert.strictEqual(cEsc.contract, 'strike_cover');
+    assert.strictEqual(cStr.role, 'strike_run');
+    assert.strictEqual(cStr.strikeTargetId, 'gt_blue_aaa');
+    assert.strictEqual(cEsc.role, 'escort_cover');
+    assert.strictEqual(cEsc.targetId, 'blue');
+
+    // 3) Both have A2G stores (loadout=strike) -> closer jet strikes, partner escorts
+    PairDoctrine.resetMemory();
+    const liveBoth = { red: { pylons: a2gPylons }, red2: { pylons: a2gPylons } };
+    const b1 = PairDoctrine.selectPairContract('red', state, { turnNo: 10, liveTeamsById: liveBoth, groundTargets: hostileGts });
+    const b2 = PairDoctrine.selectPairContract('red2', state, { turnNo: 10, liveTeamsById: liveBoth, groundTargets: hostileGts });
+    assert.strictEqual(b1.contract, 'strike_cover');
+    assert.strictEqual(b2.contract, 'strike_cover');
+    assert.notStrictEqual(b1.role, b2.role);
+
+    // 4) Knife-close bandit (< 70m to striker) -> yields back to A2A defense
+    PairDoctrine.resetMemory();
+    state.teams.blue.position = { x: -35, y: 60, z: -90 }; // 50m from red
+    const knifeYield = PairDoctrine.selectPairContract('red', state, { turnNo: 10, liveTeamsById: liveMix, groundTargets: hostileGts });
+    assert.notStrictEqual(knifeYield.contract, 'strike_cover');
+
+    // 5) scorePressureCandidate boosts escort_cover intercept
+    const escScore = PairDoctrine.scorePressureCandidate(
+        100,
+        { minAltitude: 50, finalAP: 112, finalAngleDeg: 18 },
+        { state: 'tacticalCorridorCut', joyX: 0.4 },
+        { distance: 120, angleDeg: 35, coverInfo: { collisionRisk: 'low' }, _pairContract: cEsc }
+    );
+    assert.ok(escScore >= 130, `expected escort_cover bonus >= 130, got ${escScore}`);
+});
+
+test('4v4 two-ship elements deconflict split targets across Element 1 and Element 2', () => {
+    const state = {
+        turn: 4,
+        teams: {
+            red: makeUnit(-60, 60, -100, { faction: 'red' }),
+            red2: makeUnit(-20, 60, -100, { faction: 'red' }),
+            red3: makeUnit(20, 60, -100, { faction: 'red' }),
+            red4: makeUnit(60, 60, -100, { faction: 'red' }),
+            blue: makeUnit(-60, 60, 100, { faction: 'blue' }),
+            blue2: makeUnit(-20, 60, 100, { faction: 'blue' }),
+            blue3: makeUnit(20, 60, 100, { faction: 'blue' }),
+            blue4: makeUnit(60, 60, 100, { faction: 'blue' })
+        }
+    };
+    const r1 = PairDoctrine.selectPairContract('red', state, { turnNo: 4, matchMode: '4v4' });
+    const r2 = PairDoctrine.selectPairContract('red2', state, { turnNo: 4, matchMode: '4v4' });
+    const r3 = PairDoctrine.selectPairContract('red3', state, { turnNo: 4, matchMode: '4v4' });
+    const r4 = PairDoctrine.selectPairContract('red4', state, { turnNo: 4, matchMode: '4v4' });
+
+    const targets = new Set([r1.targetId, r2.targetId, r3.targetId, r4.targetId]);
+    assert.strictEqual(targets.size, 4, `all 4 Red jets should cover all 4 distinct Blue jets, got ${[...targets]}`);
+});
+
 test('source wiring hooks Asuke_01 only and keeps frozen baselines untouched', () => {
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const stateMatch = fs.readFileSync(path.join(ROOT, 'js', 'core', 'state-machine-match.js'), 'utf8');
@@ -374,6 +456,7 @@ test('source wiring hooks Asuke_01 only and keeps frozen baselines untouched', (
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.scorePressureCandidate'), 'pilot-ai.js must hook scorePressureCandidate');
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.shouldYieldAlignToTap'), 'pilot-ai.js must hook shouldYieldAlignToTap');
     assert.ok(pilotAi.includes('AirArenaPairDoctrine.computeFox2FrontOffsetStick'), 'pilot-ai.js must hook computeFox2FrontOffsetStick');
+    assert.ok(pilotAi.includes('AirArenaGroundTargets.list()'), 'pilot-ai.js must query AirArenaGroundTargets.list() for strike_cover');
     assert.ok(!rei04.includes('AirArenaPairDoctrine'), 'frozen Rei_04 baseline must NOT reference AirArenaPairDoctrine');
     assert.ok(!rei03.includes('AirArenaPairDoctrine'), 'frozen Rei_03 baseline must NOT reference AirArenaPairDoctrine');
 });

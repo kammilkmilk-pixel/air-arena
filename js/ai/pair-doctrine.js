@@ -1,7 +1,7 @@
 // ============================================================================
 // pair-doctrine.js — Stage C AI-AI Pair Contracts + Asuke_01 Path Pressure
 // Standalone zero-Three-dependency module.
-// Contracts: split | pinch | drag_trap | cover_engaged | pair_reset | solo_pressure
+// Contracts: split | pinch | drag_trap | cover_engaged | strike_cover | pair_reset | solo_pressure
 // Strictly soft-scores safe TAP candidates; NEVER weakens or overrides survival.
 // ============================================================================
 (function initPairDoctrine(root, factory) {
@@ -95,6 +95,50 @@
     function elementKey(a, b) {
         if (!b) return String(a);
         return a < b ? `${a}|${b}` : `${b}|${a}`;
+    }
+
+    function hasLiveA2gStores(unit, liveTeam) {
+        const src = (liveTeam && Array.isArray(liveTeam.pylons)) ? liveTeam : unit;
+        if (!src || !Array.isArray(src.pylons)) return false;
+        for (let i = 0; i < src.pylons.length; i++) {
+            const p = src.pylons[i];
+            if (!p || p.state === 'empty') continue;
+            const wt = String(p.weaponType || '').toLowerCase();
+            if (wt === 'bomb') return true;
+            if (wt === 'rocket') {
+                const ammo = p.ammo != null ? Number(p.ammo) : 1;
+                if (ammo > 0) return true;
+            }
+        }
+        return false;
+    }
+
+    function getLivingHostileGroundTargets(fac, battleState, optTargets) {
+        let list = Array.isArray(optTargets) ? optTargets : null;
+        if (!list && battleState && Array.isArray(battleState.groundTargets)) {
+            list = battleState.groundTargets;
+        }
+        if (!list && typeof AirArenaGroundTargets !== 'undefined') {
+            if (typeof AirArenaGroundTargets.list === 'function') list = AirArenaGroundTargets.list();
+            else if (typeof AirArenaGroundTargets.getTargets === 'function') list = AirArenaGroundTargets.getTargets();
+        }
+        if (!Array.isArray(list) || !list.length) return [];
+        const myFac = String(fac || '').toLowerCase();
+        return list.filter((gt) => {
+            if (!gt || gt.alive === false || gt.destroyed) return false;
+            if (typeof gt.hp === 'number' && gt.hp <= 0) return false;
+            const gx = Number(gt.x != null ? gt.x : (gt.position && gt.position.x));
+            const gz = Number(gt.z != null ? gt.z : (gt.position && gt.position.z));
+            if (!Number.isFinite(gx) || !Number.isFinite(gz)) return false;
+            const gtFac = gt.faction ? String(gt.faction).toLowerCase() : null;
+            if (myFac && gtFac && gtFac === myFac) return false;
+            return true;
+        });
+    }
+
+    function gtPos(gt) {
+        if (gt && gt.position && Number.isFinite(Number(gt.position.x))) return gt.position;
+        return { x: Number(gt && gt.x) || 0, y: Number(gt && gt.y) || 0, z: Number(gt && gt.z) || 0 };
     }
 
     /**
@@ -230,6 +274,7 @@
                 };
                 contractMemory[eKey] = {
                     contract: 'drag_trap',
+                    faction: fac,
                     untilTurn: turnNo + CONTRACT_HOLD_TURNS,
                     byTeam
                 };
@@ -245,24 +290,113 @@
             }
         }
 
+        // 2.6) strike_cover: ONLY when living hostile ground targets exist AND at least one jet in the pair has A2G stores.
+        // Roadmap Stage C rule: never select without ground targets; striker owns A2G corridor, escort intercepts bandit nearest striker.
+        const hostileGrounds = getLivingHostileGroundTargets(fac, battleState, opts.groundTargets);
+        if (hostileGrounds.length > 0) {
+            const liveById = opts.liveTeamsById || null;
+            const selfA2g = opts.selfHasA2g != null
+                ? !!opts.selfHasA2g
+                : hasLiveA2gStores(self, liveById && liveById[teamId]);
+            const partnerA2g = opts.partnerHasA2g != null
+                ? !!opts.partnerHasA2g
+                : hasLiveA2gStores(partner, liveById && liveById[partnerId]);
+
+            if (selfA2g || partnerA2g) {
+                const nearestGtOf = (u) => {
+                    let best = hostileGrounds[0];
+                    let bestD = Infinity;
+                    for (let i = 0; i < hostileGrounds.length; i++) {
+                        const d = dist3(u.position, gtPos(hostileGrounds[i]));
+                        if (d < bestD) {
+                            bestD = d;
+                            best = hostileGrounds[i];
+                        }
+                    }
+                    return { gt: best, dist: bestD };
+                };
+
+                let strikerId;
+                let escortId;
+                if (selfA2g && !partnerA2g) {
+                    strikerId = teamId;
+                    escortId = partnerId;
+                } else if (!selfA2g && partnerA2g) {
+                    strikerId = partnerId;
+                    escortId = teamId;
+                } else {
+                    // Both have A2G stores: deterministically assign element lead (lower id: red/red3/blue/blue3)
+                    // as dedicated striker and wingman as dedicated air-cover escort so they never swap roles
+                    // or overlap in the same strike corridor until the lead expends its A2G ordnance.
+                    strikerId = teamId < partnerId ? teamId : partnerId;
+                    escortId = strikerId === teamId ? partnerId : teamId;
+                }
+
+                const strikerUnit = teamsMap[strikerId];
+                const escortUnit = teamsMap[escortId];
+                const strikerNearHostile = nearestHostileOf(strikerId);
+                const strikerGt = nearestGtOf(strikerUnit);
+
+                // If striker is not knife-pressed (< 70m), run coordinated strike_cover!
+                if (strikerNearHostile.dist >= 70) {
+                    const escortCross = horizCross(escortUnit.position, escortUnit.forward, teamsMap[strikerNearHostile.id].position);
+                    const escortSide = escortCross >= 0 ? 1 : -1;
+                    const byTeam = {
+                        [strikerId]: {
+                            targetId: strikerNearHostile.id,
+                            role: 'strike_run',
+                            flankSide: 0,
+                            strikeTargetId: strikerGt.gt.id || 'gt'
+                        },
+                        [escortId]: {
+                            targetId: strikerNearHostile.id,
+                            role: 'escort_cover',
+                            flankSide: escortSide,
+                            strikeTargetId: strikerGt.gt.id || 'gt'
+                        }
+                    };
+                    contractMemory[eKey] = {
+                        contract: 'strike_cover',
+                        faction: fac,
+                        untilTurn: turnNo + CONTRACT_HOLD_TURNS + 2,
+                        byTeam
+                    };
+                    const mine = byTeam[teamId];
+                    const res = {
+                        contract: 'strike_cover',
+                        partnerId,
+                        targetId: mine.targetId,
+                        role: mine.role,
+                        flankSide: mine.flankSide,
+                        strikeTargetId: mine.strikeTargetId,
+                        held: false
+                    };
+                    return mine.role === 'strike_run' ? res : preserveCommittedTarget(res);
+                }
+            }
+        }
+
         // Check WE-GO hold memory (2 turns) if assigned target is still alive.
         const prev = contractMemory[eKey];
         if (prev && turnNo <= prev.untilTurn && prev.byTeam && prev.byTeam[teamId]) {
             const heldEntry = prev.byTeam[teamId];
             if (heldEntry.targetId && hostiles.includes(heldEntry.targetId)) {
-                return preserveCommittedTarget({
+                const heldRes = {
                     contract: prev.contract,
                     partnerId,
                     targetId: heldEntry.targetId,
                     role: heldEntry.role,
                     flankSide: heldEntry.flankSide,
+                    ...(heldEntry.strikeTargetId ? { strikeTargetId: heldEntry.strikeTargetId } : {}),
                     held: true
-                });
+                };
+                return heldRes.role === 'strike_run' ? heldRes : preserveCommittedTarget(heldRes);
             }
         }
 
         // 3) Multi-hostile decision: split if both hostiles are reasonably in play;
         //    if one hostile is isolated/close (< 130m) and the second is far (> 185m from both), PINCH the close one!
+        //    In 3v3/4v4, deconflict against hostiles already claimed by sibling friendly elements this turn.
         const pairA = teamId < partnerId ? teamId : partnerId;
         const pairB = teamId < partnerId ? partnerId : teamId;
         const unitA = teamsMap[pairA];
@@ -270,8 +404,22 @@
 
         let pinchTargetId = null;
         if (hostiles.length >= 2) {
-            // Pick best 2 hostiles closest to this pair.
-            const scoredHostiles = hostiles.map((hid) => {
+            const siblingClaimed = new Set();
+            if (hostiles.length >= 3) {
+                Object.keys(contractMemory).forEach((k) => {
+                    if (k === eKey) return;
+                    const mem = contractMemory[k];
+                    if (!mem || mem.faction !== fac || turnNo > mem.untilTurn || !mem.byTeam) return;
+                    Object.values(mem.byTeam).forEach((entry) => {
+                        if (entry && entry.targetId) siblingClaimed.add(entry.targetId);
+                    });
+                });
+            }
+            const unclaimed = hostiles.filter((hid) => !siblingClaimed.has(hid));
+            const pool = unclaimed.length >= 2 ? unclaimed : hostiles;
+
+            // Pick best 2 hostiles closest to this pair (preferring sibling-unclaimed targets in 4v4).
+            const scoredHostiles = pool.map((hid) => {
                 const dA = dist3(unitA.position, teamsMap[hid].position);
                 const dB = dist3(unitB.position, teamsMap[hid].position);
                 return { id: hid, dA, dB, dMin: Math.min(dA, dB), dSum: dA + dB };
@@ -297,6 +445,7 @@
                 };
                 contractMemory[eKey] = {
                     contract: 'split',
+                    faction: fac,
                     untilTurn: turnNo + CONTRACT_HOLD_TURNS,
                     byTeam
                 };
@@ -335,6 +484,7 @@
         };
         contractMemory[eKey] = {
             contract: 'pinch',
+            faction: fac,
             untilTurn: turnNo + CONTRACT_HOLD_TURNS,
             byTeam
         };
@@ -428,6 +578,14 @@
                         if (!contract.flankSide || turnSide === contract.flankSide) delta += 10;
                     }
                 }
+            } else if (contract.contract === 'strike_cover') {
+                if (contract.role === 'escort_cover') {
+                    if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 26) {
+                        delta += 14;
+                    } else if ((st === 'tacticalLagPursuit' || st === 'tacticalBeamReposition') && Number.isFinite(startAngle) && Number.isFinite(finalAngle) && finalAngle < startAngle - 6) {
+                        delta += 8;
+                    }
+                }
             } else if (contract.contract === 'cover_engaged') {
                 if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(finalAngle) && finalAngle <= 26) {
                     delta += 12;
@@ -474,6 +632,7 @@
         if (contract) {
             if (contract.contract === 'pinch' && contract.role === 'seek_angle') return true;
             if (contract.contract === 'drag_trap' && (contract.role === 'recommit' || contract.role === 'extend')) return true;
+            if (contract.contract === 'strike_cover' && contract.role === 'escort_cover') return true;
         }
         // Wide-field tangent/offset approaches: let TAP cut a lead-intercept corridor instead of flat alignFirst.
         return dist >= 105 && ang >= 50;

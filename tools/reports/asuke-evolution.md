@@ -104,3 +104,28 @@
 ### 4. 觀察與下一刀（Knife #3）方向
 - **`nyc_theater` 切線僵局正式破冰**：`gunQ` 翻倍（`5 → 10`）、`shot/prep` 從 `0.000` 躍升到 `0.100` 且直接取得 Fox-2 命中，同時 3 場 540 回合全程 `building=0 / ground=0`。
 - **下一刀（Knife #3）建議**：在 **4v4 雙組編隊** 與 **`strike_cover`（階段 C 最後一塊對地護航契約）** 上做整合驗收，讓 4v4 的 Element 1 與 Element 2 能在 `nyc_theater` 同時執行雙機分壓與對地掩護。
+
+---
+
+## 2026-12-13（`Asuke_01` 第三刀落地 · Run 4：`strike_cover` 對地護航＋4v4 雙組編隊整合驗收）
+
+### 1. 改動摘要
+- 完整閉環階段 C **`js/ai/pair-doctrine.js`** 與 **`js/ai/pilot-ai.js`**（凍結基準 `Rei_03` / `Rei_04` 零更動）：
+  - **新增 `strike_cover` 契約**：僅在透過 `AirArenaGroundTargets.list()` 偵測到活著的敵方地面目標且雙機至少一機攜帶 A2G 掛載（`bomb`／`rocket`）時觸發；主機（`#1`/`#3`）專責低空對地走廊（`strike_run`），僚機（`#2`/`#4`）專責防空護航（`escort_cover`，主動攔截威脅攻擊機的敵機，並抑制自動對地避免走廊重疊與友軍誤擊）；當敵機貼近攻擊機 `<70m` 時自動轉回空戰自衛。
+  - **4v4 雙組編隊目標去重**：當敵機數 `≥3` 時，Element 2（`3+4`）優先從 Element 1（`1+2`）尚未認領的敵機中分配 `split`，達成 4 對 4 全面分壓覆蓋。
+- 擴充 **`tools/pair-doctrine-smoke.js`** 至 **13/13 PASS**。
+
+### 2. 硬性安全門
+- `npm run test:ai`：**全部 55 項煙霧測試＋`ai-regression.js`（A–G）100% PASS**（`Overall PASS / Safety PASS / Combat PASS`）。
+
+### 3. 真實瀏覽器 4v4 與 `strike_cover` 整合驗收（`nyc_theater` · `alt=60 / sep=200 / pair / face / T40`）
+
+| 場景 | AI 腦 | 機數 | building | ground | midair | airspace | mslQ | hits | gunQ | illum | shot/prep | kills | 備註 |
+|------|-------|-----:|---------:|-------:|-------:|---------:|-----:|-----:|-----:|------:|----------:|------:|------|
+| **4v4 (`standard`)** | `Rei_04`（凍結） | 8 | 0 | 0 | 0 | 0 | 2 | 1 | 8 | 10 | 2/19 (0.105) | 1 | `dirt=1` |
+| **4v4 (`standard`)** | **`Asuke_01` (K3)** | 8 | **0** | **0** | **0** | **0** | **6** | **3** | **12** | **18** | **6/24 (0.250)** | **2** | **`mslQ` 3×、`shot/prep` 2.4×、Fox-2 2/2 命中、`dirt=0`** |
+| **2v2 (`strike`)** | **`Asuke_01` (K3)** | 4 | **0** | **0** | **0** | **0** | 0 | 0 | 1 | 0 | — | 0 | **`red`/`blue` `wingmanStrike=6`，`red2`/`blue2` 專責防空護航，4 機全生還、零友傷** |
+
+### 4. 階段結論
+- **階段 A（單機空戰）→ 階段 B（對地武器）→ 階段 C（雙機／四機編隊契約）三階段全部落地閉環**。
+- 後續持續演進可交由每日 02:00 的 `asuke-01-daily-evolution` 自動化任務追蹤 `Asuke_01` 對凍結 `Rei_04` 的長期數據表現。

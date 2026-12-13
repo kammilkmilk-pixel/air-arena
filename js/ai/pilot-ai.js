@@ -18825,22 +18825,74 @@ window.AirArenaAI = {
             if (wingmanAction) return wingmanAction;
         }
 
-        // Phase B: 對地攻擊 — explicit strike order OR solo A2G-only loadout (bomb/rocket, no FOX).
-        const autoStrike = !leadId && wingmanOrder !== 'break'
-            && typeof AirArenaA2GStoresDoctrine !== 'undefined'
-            && typeof AirArenaA2GStoresDoctrine.shouldAutoStrikeGround === 'function'
-            && AirArenaA2GStoresDoctrine.shouldAutoStrikeGround(liveSelf, battleState);
-        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || autoStrike)) {
-            const strikeAction = this.tryDecideGate('wingmanStrike', () =>
-                this.decideWingmanStrike(teamId, battleState, leadId) || null
-            );
-            if (strikeAction) return strikeAction;
-        }
-
-        // Attack-my-target: lead lock / nearest living hostile of lead only.
+        // Stage C: evaluate AI-AI pair contract once per turn (supports split / pinch / drag_trap / cover_engaged / strike_cover / 4v4 elements).
         let enemyId = this.getEnemyId(teamId);
         this._activePairContractByTeam = this._activePairContractByTeam || {};
         this._activePairContractByTeam[teamId] = null;
+        const usePairDoctrine = !!(
+            liveSelf &&
+            liveSelf.aiEnabled &&
+            !(leadId && (wingmanOrder === 'attack' || wingmanOrder === 'strike' || wingmanOrder === 'break')) &&
+            typeof AirArenaPairDoctrine !== 'undefined' &&
+            typeof AirArenaPairDoctrine.selectPairContract === 'function'
+        );
+        if (usePairDoctrine) {
+            const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig) ? GameContext.getMatchConfig() : null;
+            const liveMissiles = (typeof GameContext !== 'undefined' && GameContext.state && Array.isArray(GameContext.state.activeMissiles))
+                ? GameContext.state.activeMissiles
+                : [];
+            const hasAirborneFox1 = liveMissiles.some((m) => m && m.ownerTeam === teamId && m.guidance === 'sarh');
+            const isWeaponCommitted = !!(
+                hasAirborneFox1 ||
+                (liveSelf.lockedTargetId && liveSelf.lockedTargetId === enemyId) ||
+                (Number(liveSelf.missilePower) > 0 && enemyId)
+            );
+            const partnerIdHint = (typeof AirArenaPairDoctrine.resolvePartnerId === 'function')
+                ? AirArenaPairDoctrine.resolvePartnerId(teamId, battleState, cfg && cfg.mode)
+                : null;
+            const liveTeamsById = { [teamId]: liveSelf };
+            if (partnerIdHint && typeof GameContext !== 'undefined' && typeof GameContext.getTeam === 'function') {
+                const livePartner = GameContext.getTeam(partnerIdHint);
+                if (livePartner) liveTeamsById[partnerIdHint] = livePartner;
+            }
+            const pc = AirArenaPairDoctrine.selectPairContract(teamId, battleState, {
+                turnNo: (battleState && battleState.turn) || (GameContext.state && GameContext.state.currentTurn) || 1,
+                matchMode: cfg && cfg.mode,
+                currentTargetId: enemyId,
+                isWeaponCommitted,
+                liveTeamsById,
+                groundTargets: (typeof AirArenaGroundTargets !== 'undefined' && typeof AirArenaGroundTargets.list === 'function')
+                    ? AirArenaGroundTargets.list()
+                    : undefined
+            });
+            this._activePairContractByTeam[teamId] = pc || null;
+        }
+        const activePairContract = this._activePairContractByTeam[teamId];
+
+        // Phase B + Stage C strike_cover: explicit strike order OR pair striker OR solo A2G-only autoStrike.
+        // Escort wingman under strike_cover intentionally suppresses autoStrike to provide air cover.
+        const pairStrikeRun = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'strike_run');
+        const pairEscortCover = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'escort_cover');
+        const autoStrike = !leadId && wingmanOrder !== 'break' && !pairEscortCover
+            && typeof AirArenaA2GStoresDoctrine !== 'undefined'
+            && typeof AirArenaA2GStoresDoctrine.shouldAutoStrikeGround === 'function'
+            && AirArenaA2GStoresDoctrine.shouldAutoStrikeGround(liveSelf, battleState);
+        if (liveSelf && liveSelf.aiEnabled && (wingmanOrder === 'strike' || pairStrikeRun || autoStrike)) {
+            const strikeAction = this.tryDecideGate('wingmanStrike', () =>
+                this.decideWingmanStrike(teamId, battleState, leadId) || null
+            );
+            if (strikeAction) {
+                if (pairStrikeRun) {
+                    if (!strikeAction.debug) strikeAction.debug = {};
+                    if (Array.isArray(strikeAction.debug.tree)) {
+                        strikeAction.debug.tree.push(`pairDoctrine: contract=strike_cover role=strike_run gt=${activePairContract.strikeTargetId || 'gt'}`);
+                    }
+                }
+                return strikeAction;
+            }
+        }
+
+        // Attack-my-target: lead lock / nearest living hostile of lead only.
         if (leadId && liveSelf && liveSelf.aiEnabled && wingmanOrder === 'attack') {
             const leadTarget = (GameContext.getTargetId && GameContext.getTargetId(leadId))
                 || (GameContext.getNearestHostileId && GameContext.getNearestHostileId(leadId));
@@ -18861,27 +18913,8 @@ window.AirArenaAI = {
                 if (supportFallback) return supportFallback;
                 enemyId = null;
             }
-        } else if (liveSelf && liveSelf.aiEnabled && typeof AirArenaPairDoctrine !== 'undefined' && typeof AirArenaPairDoctrine.selectPairContract === 'function') {
-            const cfg = (typeof GameContext !== 'undefined' && GameContext.getMatchConfig) ? GameContext.getMatchConfig() : null;
-            const liveMissiles = (typeof GameContext !== 'undefined' && GameContext.state && Array.isArray(GameContext.state.activeMissiles))
-                ? GameContext.state.activeMissiles
-                : [];
-            const hasAirborneFox1 = liveMissiles.some((m) => m && m.ownerTeam === teamId && m.guidance === 'sarh');
-            const isWeaponCommitted = !!(
-                hasAirborneFox1 ||
-                (liveSelf.lockedTargetId && liveSelf.lockedTargetId === enemyId) ||
-                (Number(liveSelf.missilePower) > 0 && enemyId)
-            );
-            const pc = AirArenaPairDoctrine.selectPairContract(teamId, battleState, {
-                turnNo: (battleState && battleState.turn) || (GameContext.state && GameContext.state.currentTurn) || 1,
-                matchMode: cfg && cfg.mode,
-                currentTargetId: enemyId,
-                isWeaponCommitted
-            });
-            this._activePairContractByTeam[teamId] = pc || null;
-            if (pc && pc.targetId && this.isLivingEnemy(pc.targetId, battleState)) {
-                enemyId = pc.targetId;
-            }
+        } else if (activePairContract && activePairContract.targetId && this.isLivingEnemy(activePairContract.targetId, battleState)) {
+            enemyId = activePairContract.targetId;
         }
         // free / 主動進攻: keep enemyId from getEnemyId (own nearest hostile).
 
