@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rubik+Glitch&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=opsring-pylon1">
+    <link rel="stylesheet" href="css/style.css?v=opsring-pylon1-menu2">
 </head>
 <body class="theme-red startup-lock">
     <!-- 1. Boot splash (QR + language + Enter) then catalog / match-setup -->
@@ -96,29 +96,7 @@
                             <button type="button" id="btn-map-delete" class="match-map-btn match-map-btn-danger" data-i18n="catalog.mapDelete" data-i18n-title="catalog.mapDeleteTitle" title="刪除選中的自訂地圖">刪除</button>
                             <input type="file" id="match-map-file" accept="application/json,.json" hidden>
                         </div>
-                        <div class="match-spawn-row">
-                            <label class="match-spawn-field" for="match-spawn-alt">
-                                <span data-i18n="catalog.spawnAlt">起始高度</span>
-                                <select id="match-spawn-alt" data-i18n-aria="catalog.spawnAlt" aria-label="起始高度">
-                                    <option value="28" data-i18n="spawn.alt28">28m 街谷</option>
-                                    <option value="45" selected data-i18n="spawn.alt45">45m 戰鬥帶</option>
-                                    <option value="60" data-i18n="spawn.alt60">60m 高空</option>
-                                    <option value="80" data-i18n="spawn.alt80">80m 屋頂帶</option>
-                                    <option value="92" data-i18n="spawn.alt92">92m 屋頂上</option>
-                                </select>
-                            </label>
-                            <label class="match-spawn-field" for="match-spawn-sep">
-                                <span data-i18n="catalog.spawnSep">相對距離</span>
-                                <select id="match-spawn-sep" data-i18n-aria="catalog.spawnSep" aria-label="相對距離">
-                                    <option value="60" data-i18n="spawn.sep60">60m 近</option>
-                                    <option value="100" selected data-i18n="spawn.sep100">100m 標準</option>
-                                    <option value="140" data-i18n="spawn.sep140">140m 遠</option>
-                                    <option value="200" data-i18n="spawn.sep200">200m 超遠</option>
-                                    <option value="283" data-i18n="spawn.sep283">283m 斜鄰200</option>
-                                </select>
-                            </label>
-                        </div>
-                        <div id="match-map-hint" class="match-setup-hint" data-i18n="catalog.mapHint">內建地圖可直接選用（含預烘焙 AI 摘要）。自訂圖：先用 Map Editor 匯出 JSON，再按「加入」；僅存於本機瀏覽器。起始高度／相對距離在 ENGAGE 時套用雙方起飛位置。</div>
+                        <div id="match-map-hint" class="match-setup-hint" data-i18n="catalog.mapHint">標準空戰提供 City Map／紐約／空域；搶旗攻防限定紐約雙基地。起始位置固定 60m 高度／200m 距離。</div>
                     </div>
                     <div class="match-setup-section match-setup-section-seats">
                         <div class="match-setup-label-row">
@@ -369,17 +347,17 @@
     <label for="arena-spawn-alt">起始高度</label>
     <select id="arena-spawn-alt" aria-label="起始高度">
         <option value="28">28m 街谷</option>
-        <option value="45" selected>45m 戰鬥帶</option>
-        <option value="60">60m 高空</option>
+        <option value="45">45m 戰鬥帶</option>
+        <option value="60" selected>60m 高空</option>
         <option value="80">80m 屋頂帶</option>
         <option value="92">92m 屋頂上</option>
     </select>
     <label for="arena-spawn-sep">相對距離</label>
     <select id="arena-spawn-sep" aria-label="相對距離">
         <option value="60">60m 近</option>
-        <option value="100" selected>100m 標準</option>
+        <option value="100">100m 標準</option>
         <option value="140">140m 遠</option>
-        <option value="200">200m 超遠</option>
+        <option value="200" selected>200m 超遠</option>
         <option value="283">283m 斜鄰200</option>
     </select>
     <button type="button" id="btn-arena-apply-spawn" class="arena-spawn-apply">套用起飛位置</button>
@@ -729,7 +707,7 @@
 
     <!-- 模組化遊戲組件 -->
     <script src="js/core/config.js?v=cat35-rkt1"></script>
-    <script src="js/core/locale.js?v=cat4-a2g2"></script>
+    <script src="js/core/locale.js?v=cat4-a2g2-menu2"></script>
     <script src="js/core/combat-airspace.js"></script>
     <script src="js/core/arena-envelope.js"></script>
     <script src="js/ai/weapon-envelope.js?v=hitrad2"></script>
@@ -744,10 +722,10 @@
     <script src="js/core/map-features.js?v=nyc3"></script>
     <script src="js/core/map-loader.js?v=stut1-cloud2-nyc3"></script>
     <script src="js/core/map-catalog.js"></script>
-    <script src="js/core/context.js?v=asuke3"></script>
+    <script src="js/core/context.js?v=asuke3-menu2"></script>
     <script src="js/core/pilot-roster.js"></script>
     <script src="js/core/radio-cues.js"></script>
-    <script src="js/core/match-challenges.js?v=modes2"></script>
+    <script src="js/core/match-challenges.js?v=modes2-menu2"></script>
     <script src="js/core/turn-log-serialize.js?v=msmoke2"></script>
     <script src="js/core/netplay-protocol.js?v=rkt3"></script>
     <script src="js/core/supabase-config.js"></script>
@@ -842,7 +820,7 @@
     <script src="js/view/replay-hud.js?v=rhud1"></script>
     <script src="js/view/ops-radial-ui.js?v=wr4"></script>
     <script src="js/view/theater-clearance.js?v=clear6"></script>
-    <script src="js/view/ui.js?v=cat4-pylon2-spawn90-assetloss1-asuke3"></script>
+    <script src="js/view/ui.js?v=cat4-pylon2-spawn90-assetloss1-asuke3-menu2"></script>
     <script src="js/view/hover-help.js?v=help2"></script>
     <script src="js/core/batch-ai-run.js?v=asuke3g"></script>
     <script src="js/game.js?v=wakebake-async1-panecam6-cloud1-eng1-rkt1-floor1-spawn90"></script>

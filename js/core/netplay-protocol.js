@@ -234,9 +234,9 @@
         const other = faction === 'red' ? 'blue' : 'red';
         return {
             mode: '1v1',
-            mapId: 'original',
-            spawnAltitude: 45,
-            spawnSeparation: 100,
+            mapId: 'citymap',
+            spawnAltitude: 60,
+            spawnSeparation: 200,
             playerFaction: faction,
             challengeId: 'skirmish',
             seats: {

@@ -41,6 +41,8 @@ function testMarkup() {
     assert.ok(/js\/view\/ui\.js\?v=cat4-pylon2/.test(html), 'ui cache-bust cat4-pylon2');
     assert.ok(/data-catalog-build="cat4-pylon2"/.test(html), 'catalog build marker');
     assert.ok(!/match-crew-a2g-hint/.test(html), 'crew A2G hint removed');
+    assert.ok(!/id="match-spawn-alt"/.test(html), 'catalog spawn altitude picker removed');
+    assert.ok(!/id="match-spawn-sep"/.test(html), 'catalog spawn separation picker removed');
     assert.ok(/js\/core\/match-challenges\.js\?v=modes2/.test(html), 'challenges cache-bust modes2');
 }
 
@@ -104,6 +106,12 @@ function testUiAndCss() {
     assert.ok(/function uiCatalogVisibleSeatDefs/.test(ui), 'PVP/PVE seat filter exists');
     assert.ok(/function uiMirrorPveEnemyLoadout/.test(ui), 'PVE enemy loadout mirror exists');
     assert.ok(/function uiIsCoopCatalog/.test(ui), 'co-op catalog helper exists');
+    assert.ok(/function uiAllowedCatalogMapIds/.test(ui), 'catalog map rule filter exists');
+    assert.ok(/'citymap',\s*'nyc_theater',\s*'open-sky'/.test(ui), 'standard combat keeps only citymap/nyc_theater/open-sky');
+    assert.ok(/const showControlSelect = true;/.test(ui), 'AI/Human control select enabled across all catalog modes');
+    assert.ok(/spawnAltitude:\s*60/.test(ui) && /spawnSeparation:\s*200/.test(ui), 'catalog default spawn fixed to 60m / 200m');
+    const ctx = read('js/core/context.js');
+    assert.ok(/spawnAltitude:\s*60/.test(ctx) && /spawnSeparation:\s*200/.test(ctx), 'context default spawn fixed to 60m / 200m');
     assert.ok(/function uiCoopCatalogExposed/.test(ui), 'co-op catalog exposure gate');
     assert.ok(/data-coop-catalog-exposed/.test(css), 'co-op tab hidden via CSS when not exposed');
     assert.ok(/listForPlayMode/.test(ui), 'challenge select filters by play mode');

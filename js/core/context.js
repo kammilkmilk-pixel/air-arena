@@ -190,13 +190,13 @@ window.GameContext = {
     sanitizeSpawnAltitude(alt) {
         const n = Math.round(Number(alt));
         const allowed = [28, 45, 60, 80, 92];
-        return allowed.includes(n) ? n : 45;
+        return allowed.includes(n) ? n : 60;
     },
 
     sanitizeSpawnSeparation(sep) {
         const n = Math.round(Number(sep));
         const allowed = [60, 100, 140, 200, 283];
-        return allowed.includes(n) ? n : 100;
+        return allowed.includes(n) ? n : 200;
     },
 
     createDefaultMatchConfig(mode = '1v1') {
@@ -205,8 +205,8 @@ window.GameContext = {
         const defaultPylons = this.sanitizePylonLoadout(null);
         return {
             mode: matchMode,
-            spawnAltitude: 45,
-            spawnSeparation: 100,
+            spawnAltitude: 60,
+            spawnSeparation: 200,
             spawnFormation: 'pair',
             spawnFacing: 'face',
             playerFaction: 'red',
@@ -214,13 +214,13 @@ window.GameContext = {
             gameRule: 'standard',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red', pilotId: 'nori' },
-                'red-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: perSide < 2, pilotId: 'hawk' },
-                'red-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red3', deferred: perSide < 3, pilotId: 'viper' },
-                'red-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red4', deferred: perSide < 4, pilotId: 'nova' },
-                'blue-1': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue', pilotId: 'fox' },
-                'blue-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue2', deferred: perSide < 2, pilotId: 'kite' },
-                'blue-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue3', deferred: perSide < 3, pilotId: 'echo' },
-                'blue-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue4', deferred: perSide < 4, pilotId: 'apex' }
+                'red-2': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red2', deferred: perSide < 2, pilotId: 'hawk' },
+                'red-3': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red3', deferred: perSide < 3, pilotId: 'viper' },
+                'red-4': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'red4', deferred: perSide < 4, pilotId: 'nova' },
+                'blue-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue', pilotId: 'fox' },
+                'blue-2': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue2', deferred: perSide < 2, pilotId: 'kite' },
+                'blue-3': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue3', deferred: perSide < 3, pilotId: 'echo' },
+                'blue-4': { control: 'human', aiModel: null, loadout: 'standard', pylons: defaultPylons.slice(), teamId: 'blue4', deferred: perSide < 4, pilotId: 'apex' }
             }
         };
     },

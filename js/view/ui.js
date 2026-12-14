@@ -242,9 +242,9 @@ window.uiHideComputingOverlay = uiHideComputingOverlay;
 window.uiRunPendingAIAndMaybeResolve = uiRunPendingAIAndMaybeResolve;
 let uiMatchSetupState = {
     mode: '1v1',
-    mapId: 'original',
-    spawnAltitude: 45,
-    spawnSeparation: 100,
+    mapId: 'citymap',
+    spawnAltitude: 60,
+    spawnSeparation: 200,
     playerFaction: 'red',
     playMode: 'pve',
     coopLayout: 'wing',
@@ -254,13 +254,13 @@ let uiMatchSetupState = {
     lastCoopChallengeId: 'coop-2v2',
     seats: {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
-        'red-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
-        'red-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
-        'red-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
-        'blue-1': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
-        'blue-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
-        'blue-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
-        'blue-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
+        'red-2': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
+        'red-3': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
+        'red-4': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
+        'blue-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
+        'blue-2': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
+        'blue-3': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
+        'blue-4': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
     }
 };
 let uiMatchSetupBound = false;
@@ -268,13 +268,13 @@ let uiMatchSetupBound = false;
 function uiSanitizeSpawnAltitude(alt) {
     if (GameContext && GameContext.sanitizeSpawnAltitude) return GameContext.sanitizeSpawnAltitude(alt);
     const n = Math.round(Number(alt));
-    return [28, 45, 60, 80, 92].includes(n) ? n : 45;
+    return [28, 45, 60, 80, 92].includes(n) ? n : 60;
 }
 
 function uiSanitizeSpawnSeparation(sep) {
     if (GameContext && GameContext.sanitizeSpawnSeparation) return GameContext.sanitizeSpawnSeparation(sep);
     const n = Math.round(Number(sep));
-    return [60, 100, 140, 200].includes(n) ? n : 100;
+    return [60, 100, 140, 200].includes(n) ? n : 200;
 }
 
 function uiSyncSpawnSelects(altitude, separation) {
@@ -372,35 +372,8 @@ function uiMirrorPveEnemyLoadout(seats, mode, playerFaction) {
 function uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, labCatalog) {
     const pm = uiSanitizePlayMode(playMode);
     if (labCatalog) return;
-    const fac = playerFaction === 'blue' ? 'blue' : 'red';
-    uiMatchSeatDefs(mode).forEach((def) => {
-        const seat = seats[def.id];
-        if (!seat) return;
-        if (pm === 'pvp') {
-            seat.control = 'human';
-            seat.aiModel = null;
-            return;
-        }
-        if (pm === 'pve') {
-            if (def.faction === fac) {
-                const isLead = def.id.endsWith('-1');
-                seat.control = isLead ? 'human' : 'ai';
-                seat.aiModel = isLead ? null : 'Asuke_03';
-            }
-        }
-        if (pm === 'coop') {
-            const layout = uiMatchSetupState.coopLayout === 'duo' ? 'duo' : 'wing';
-            if (layout === 'wing') {
-                if (def.faction === fac) {
-                    seat.control = 'human';
-                    seat.aiModel = null;
-                }
-            } else if (def.id === 'red-1' || def.id === 'blue-1') {
-                seat.control = 'human';
-                seat.aiModel = null;
-            }
-        }
-    });
+    // Preserve per-seat Human / AI choices on player-visible seats (defaulting to Human across PVP & PVE).
+    // In PVE / Co-op, enemy-side seats still mirror loadout and run Asuke_03 AI.
     if (pm === 'pve') uiMirrorPveEnemyLoadout(seats, mode, playerFaction);
     if (pm === 'coop') {
         const layout = uiMatchSetupState.coopLayout === 'duo' ? 'duo' : 'wing';
@@ -503,6 +476,7 @@ function uiSetCatalogPlayMode(next) {
     }
     uiApplyCatalogPlayMode();
     uiRefreshChallengeSelect();
+    uiRefreshMapSelect();
     uiApplyCatalogChrome();
     uiSyncCoopLayoutButtons();
     uiRenderMatchSeatList();
@@ -650,14 +624,6 @@ function uiApplyPlayerFaction(faction) {
             seats[other].control = tmp.control === 'human' ? 'ai' : tmp.control;
             seats[other].aiModel = tmp.aiModel || 'test_01';
         }
-    } else if (!uiIsLabCatalog()) {
-        uiFinalizeCatalogSeatControls(
-            seats,
-            uiMatchSetupState.mode,
-            uiMatchSetupState.playMode,
-            fac,
-            false
-        );
     }
     uiSyncFactionButtons();
     uiAssignCatalogPilotsIfNeeded();
@@ -684,12 +650,36 @@ function uiRandomizePilots() {
     uiRenderMatchSeatList();
 }
 
+function uiAllowedCatalogMapIds(gameRule) {
+    return gameRule === 'base-flags'
+        ? ['nyc_theater']
+        : ['citymap', 'nyc_theater', 'open-sky'];
+}
+
 function uiRefreshMapSelect() {
     const select = document.getElementById('match-map-select');
     if (!select || !window.MapCatalog) return;
     const paint = () => {
-        const selected = window.MapCatalog.getSelectedId();
-        const items = window.MapCatalog.list();
+        const ruleBtn = document.querySelector('.match-rule-btn.is-active');
+        const gameRule = ruleBtn
+            ? (ruleBtn.getAttribute('data-game-rule') === 'base-flags' ? 'base-flags' : 'standard')
+            : (uiMatchSetupState.gameRule === 'base-flags' ? 'base-flags' : 'standard');
+        const allowedBuiltins = uiAllowedCatalogMapIds(gameRule);
+        const selected = uiMatchSetupState.mapId || window.MapCatalog.getSelectedId();
+        const allItems = window.MapCatalog.list();
+        const items = allItems.filter((item) => {
+            if (gameRule === 'base-flags') return item.id === 'nyc_theater';
+            return allowedBuiltins.includes(item.id) || item.kind === 'custom';
+        });
+        // Preserve canonical order: citymap -> nyc_theater -> open-sky -> custom
+        items.sort((a, b) => {
+            const ia = allowedBuiltins.indexOf(a.id);
+            const ib = allowedBuiltins.indexOf(b.id);
+            if (ia >= 0 && ib >= 0) return ia - ib;
+            if (ia >= 0) return -1;
+            if (ib >= 0) return 1;
+            return 0;
+        });
         select.innerHTML = '';
         items.forEach((item) => {
             const opt = document.createElement('option');
@@ -699,8 +689,14 @@ function uiRefreshMapSelect() {
             select.appendChild(opt);
         });
         const exists = items.some((i) => i.id === selected);
-        select.value = exists ? selected : window.MapCatalog.ORIGINAL_ID;
+        const fallbackId = gameRule === 'base-flags'
+            ? 'nyc_theater'
+            : (items.length ? items[0].id : 'citymap');
+        select.value = exists ? selected : fallbackId;
         uiMatchSetupState.mapId = select.value;
+        if (window.MapCatalog.setSelectedId && select.value) {
+            window.MapCatalog.setSelectedId(select.value);
+        }
         uiUpdateMapDeleteButton();
     };
     paint();
@@ -717,15 +713,31 @@ function uiUpdateMapDeleteButton() {
     btn.disabled = !(item && item.removable);
 }
 
+function uiCloneSeatMap(seats) {
+    const out = {};
+    Object.keys(seats || {}).forEach((id) => {
+        const s = seats[id] || {};
+        out[id] = Object.assign({}, s, {
+            pylons: Array.isArray(s.pylons) ? s.pylons.slice() : ['fox1', 'fox2', 'fox2', 'fox1']
+        });
+    });
+    return out;
+}
+
 function uiReadMatchSetupFromDom() {
     const modeBtn = document.querySelector('.match-mode-btn.is-active');
     let mode = uiSanitizeMatchMode(modeBtn ? modeBtn.getAttribute('data-mode') : uiMatchSetupState.mode);
+    const ruleBtn = document.querySelector('.match-rule-btn.is-active');
+    const gameRule = ruleBtn
+        ? (ruleBtn.getAttribute('data-game-rule') === 'base-flags' ? 'base-flags' : 'standard')
+        : (uiMatchSetupState.gameRule === 'base-flags' ? 'base-flags' : 'standard');
     const mapSelect = document.getElementById('match-map-select');
-    const mapId = (mapSelect && mapSelect.value) || (window.MapCatalog && window.MapCatalog.ORIGINAL_ID) || 'original';
+    const rawMapId = (mapSelect && mapSelect.value) || uiMatchSetupState.mapId || 'citymap';
+    const mapId = gameRule === 'base-flags' ? 'nyc_theater' : rawMapId;
     const altEl = document.getElementById('match-spawn-alt');
     const sepEl = document.getElementById('match-spawn-sep');
-    const spawnAltitude = uiSanitizeSpawnAltitude(altEl ? altEl.value : uiMatchSetupState.spawnAltitude);
-    const spawnSeparation = uiSanitizeSpawnSeparation(sepEl ? sepEl.value : uiMatchSetupState.spawnSeparation);
+    const spawnAltitude = altEl ? uiSanitizeSpawnAltitude(altEl.value) : 60;
+    const spawnSeparation = sepEl ? uiSanitizeSpawnSeparation(sepEl.value) : 200;
     const playBtn = document.querySelector('.catalog-play-mode-btn.is-active');
     const playMode = uiSanitizePlayMode((playBtn && playBtn.getAttribute('data-play-mode')) || uiMatchSetupState.playMode);
     const challengeEl = document.getElementById('match-challenge-select');
@@ -741,19 +753,15 @@ function uiReadMatchSetupFromDom() {
     else if (challengeId === 'lab') challengeId = uiMatchSetupState.lastPveChallengeId || 'skirmish';
     const facBtn = document.querySelector('.match-faction-btn.is-active');
     const playerFaction = (facBtn && facBtn.getAttribute('data-faction') === 'blue') ? 'blue' : 'red';
-    const ruleBtn = document.querySelector('.match-rule-btn.is-active');
-    const gameRule = (ruleBtn && ruleBtn.getAttribute('data-game-rule') === 'base-flags')
-        ? 'base-flags'
-        : (uiMatchSetupState.gameRule === 'base-flags' ? 'base-flags' : 'standard');
     const seats = {
         'red-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nori' },
-        'red-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
-        'red-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
-        'red-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
-        'blue-1': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
-        'blue-2': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
-        'blue-3': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
-        'blue-4': { control: 'ai', aiModel: 'Asuke_03', loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
+        'red-2': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'hawk' },
+        'red-3': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'viper' },
+        'red-4': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'nova' },
+        'blue-1': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'fox' },
+        'blue-2': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'kite' },
+        'blue-3': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'echo' },
+        'blue-4': { control: 'human', aiModel: null, loadout: 'standard', pylons: ['fox1', 'fox2', 'fox2', 'fox1'], pilotId: 'apex' }
     };
     const labCatalog = playMode === 'lab' || (typeof AirArenaChallenges !== 'undefined'
         && AirArenaChallenges.isLab && AirArenaChallenges.isLab(challengeId));
@@ -768,11 +776,12 @@ function uiReadMatchSetupFromDom() {
         }
         const controlEl = document.getElementById(`match-control-${def.id}`);
         const loadoutEl = document.getElementById(`match-loadout-${def.id}`);
-        const parsed = (labCatalog && window.AirArenaAIRegistry && window.AirArenaAIRegistry.normalizeControlValue)
-            ? window.AirArenaAIRegistry.normalizeControlValue(controlEl && controlEl.value)
+        const rawCtrl = controlEl ? controlEl.value : (prev.control === 'ai' ? (prev.aiModel || 'Asuke_03') : 'human');
+        const parsed = (window.AirArenaAIRegistry && window.AirArenaAIRegistry.normalizeControlValue)
+            ? window.AirArenaAIRegistry.normalizeControlValue(rawCtrl)
             : {
-                control: (controlEl && controlEl.value === 'ai') ? 'ai' : 'human',
-                aiModel: (controlEl && controlEl.value === 'ai') ? 'test_01' : null
+                control: (rawCtrl && rawCtrl !== 'human') ? 'ai' : 'human',
+                aiModel: (rawCtrl && rawCtrl !== 'human') ? 'Asuke_03' : null
             };
         seats[def.id] = (function () {
             let pyl = [1, 2, 3, 4].map((n) => {
@@ -797,7 +806,13 @@ function uiReadMatchSetupFromDom() {
         }());
     });
     uiMatchSetupState.coopLayout = coopLayout;
-    uiFinalizeCatalogSeatControls(seats, mode, playMode, playerFaction, labCatalog);
+    if (typeof AirArenaChallenges === 'undefined' || !AirArenaChallenges.isLab || !AirArenaChallenges.isLab(challengeId)) {
+        if (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.assignCatalogPilots) {
+            AirArenaPilotRoster.assignCatalogPilots(seats, uiMatchSeatDefs(mode).map((d) => d.id));
+        }
+    }
+    // Keep uiMatchSetupState.seats clean (user choices only, defaulting to Human) so
+    // PvE opponent AI mirroring does not overwrite hidden seats if the user switches faction/tab.
     uiMatchSetupState = {
         mode,
         mapId,
@@ -817,13 +832,10 @@ function uiReadMatchSetupFromDom() {
             : (uiMatchSetupState.lastCoopChallengeId || 'coop-2v2'),
         seats
     };
-    if (typeof AirArenaChallenges === 'undefined' || !AirArenaChallenges.isLab || !AirArenaChallenges.isLab(challengeId)) {
-        if (typeof AirArenaPilotRoster !== 'undefined' && AirArenaPilotRoster.assignCatalogPilots) {
-            AirArenaPilotRoster.assignCatalogPilots(seats, uiMatchSeatDefs(mode).map((d) => d.id));
-        }
-    }
+    const draftSeats = uiCloneSeatMap(seats);
+    uiFinalizeCatalogSeatControls(draftSeats, mode, playMode, playerFaction, labCatalog);
     uiSyncSpawnSelects(spawnAltitude, spawnSeparation);
-    return uiMatchSetupState;
+    return Object.assign({}, uiMatchSetupState, { seats: draftSeats });
 }
 
 function seatPylonsHaveRocket(pylons) {
@@ -874,12 +886,12 @@ function uiRenderMatchSeatList() {
     const lab = uiIsLabCatalog();
     const playMode = uiSanitizePlayMode(uiMatchSetupState.playMode);
     const defs = uiCatalogVisibleSeatDefs(mode, playMode, lab);
-    const showControlSelect = lab;
+    const showControlSelect = true;
     let lastElementKey = '';
     list.innerHTML = defs.map((def) => {
         const seat = uiMatchSetupState.seats[def.id] || {
-            control: 'ai',
-            aiModel: 'Asuke_03',
+            control: 'human',
+            aiModel: null,
             loadout: 'standard',
             pylons: ['fox1', 'fox2', 'fox2', 'fox1'],
             pilotId: 'random'
@@ -893,15 +905,22 @@ function uiRenderMatchSeatList() {
             ? window.AirArenaAIRegistry.controlSelectValue(seat)
             : (seat.control === 'ai' ? (seat.aiModel || 'Asuke_03') : 'human');
         const humanLabel = uiT('seat.human');
+        const aiLabel = uiT('seat.ai');
+        const isAiSelected = controlValue !== 'human';
         const controlSelect = showControlSelect
-            ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
-                    <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
-                    <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
-                    <option value="Rei_04"${controlValue === 'Rei_04' ? ' selected' : ''}>Rei_04</option>
-                    <option value="Asuke_01"${controlValue === 'Asuke_01' ? ' selected' : ''}>Asuke_01</option>
-                    <option value="Asuke_02"${controlValue === 'Asuke_02' ? ' selected' : ''}>Asuke_02</option>
-                    <option value="Asuke_03"${controlValue === 'Asuke_03' ? ' selected' : ''}>Asuke_03</option>
-                </select>`
+            ? (lab
+                ? `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
+                        <option value="human"${controlValue === 'human' ? ' selected' : ''}>${humanLabel}</option>
+                        <option value="Rei_03"${controlValue === 'Rei_03' ? ' selected' : ''}>Rei_03</option>
+                        <option value="Rei_04"${controlValue === 'Rei_04' ? ' selected' : ''}>Rei_04</option>
+                        <option value="Asuke_01"${controlValue === 'Asuke_01' ? ' selected' : ''}>Asuke_01</option>
+                        <option value="Asuke_02"${controlValue === 'Asuke_02' ? ' selected' : ''}>Asuke_02</option>
+                        <option value="Asuke_03"${controlValue === 'Asuke_03' ? ' selected' : ''}>Asuke_03</option>
+                    </select>`
+                : `<select id="match-control-${def.id}" class="match-control-select" aria-label="${def.label} control"${def.live ? '' : ' disabled'}>
+                        <option value="human"${!isAiSelected ? ' selected' : ''}>${humanLabel}</option>
+                        <option value="Asuke_03"${isAiSelected ? ' selected' : ''}>${aiLabel}</option>
+                    </select>`)
             : '';
         const pilotSelect = '';
         let elementHdr = '';
@@ -1018,7 +1037,10 @@ function uiBindMatchSetupOnce() {
                     });
                 }
                 if (ch && ch.mapId && window.MapCatalog) {
-                    window.MapCatalog.setSelectedId(ch.mapId);
+                    if (uiMatchSetupState.gameRule !== 'base-flags') {
+                        uiMatchSetupState.mapId = ch.mapId;
+                        window.MapCatalog.setSelectedId(ch.mapId);
+                    }
                     uiRefreshMapSelect();
                 }
                 uiApplyCatalogChrome();
@@ -1502,18 +1524,22 @@ function uiShowMatchSetup() {
     if (!uiMatchSetupState.seats) {
         uiMatchSetupState = {
             mode: '1v1',
-            mapId: (window.MapCatalog && window.MapCatalog.getSelectedId()) || 'original',
-            spawnAltitude: 45,
-            spawnSeparation: 100,
+            mapId: 'citymap',
+            spawnAltitude: 60,
+            spawnSeparation: 200,
             playerFaction: 'red',
             playMode: uiMatchSetupState.playMode || 'pve',
             challengeId: uiMatchSetupState.challengeId || 'skirmish',
             lastPveChallengeId: uiMatchSetupState.lastPveChallengeId || 'skirmish',
             seats: {
                 'red-1': { control: 'human', aiModel: null, loadout: 'standard' },
-                'red-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard' },
-                'blue-1': { control: 'ai', aiModel: 'test_01', loadout: 'standard' },
-                'blue-2': { control: 'ai', aiModel: 'test_01', loadout: 'standard' }
+                'red-2': { control: 'human', aiModel: null, loadout: 'standard' },
+                'red-3': { control: 'human', aiModel: null, loadout: 'standard' },
+                'red-4': { control: 'human', aiModel: null, loadout: 'standard' },
+                'blue-1': { control: 'human', aiModel: null, loadout: 'standard' },
+                'blue-2': { control: 'human', aiModel: null, loadout: 'standard' },
+                'blue-3': { control: 'human', aiModel: null, loadout: 'standard' },
+                'blue-4': { control: 'human', aiModel: null, loadout: 'standard' }
             }
         };
     }
@@ -3665,8 +3691,8 @@ function uiApplyArenaSpawnFromPanel() {
     }
     const altEl = document.getElementById('arena-spawn-alt');
     const sepEl = document.getElementById('arena-spawn-sep');
-    const altitude = uiSanitizeSpawnAltitude(altEl ? altEl.value : 45);
-    const separation = uiSanitizeSpawnSeparation(sepEl ? sepEl.value : 100);
+    const altitude = uiSanitizeSpawnAltitude(altEl ? altEl.value : 60);
+    const separation = uiSanitizeSpawnSeparation(sepEl ? sepEl.value : 200);
     uiMatchSetupState.spawnAltitude = altitude;
     uiMatchSetupState.spawnSeparation = separation;
     uiSyncSpawnSelects(altitude, separation);
@@ -5164,19 +5190,18 @@ window.AirArenaAIDebug = {
             btn.addEventListener('click', () => {
                 const rule = btn.getAttribute('data-game-rule') === 'base-flags' ? 'base-flags' : 'standard';
                 document.querySelectorAll('.match-rule-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
-                if (typeof uiMatchSetupState !== 'undefined') uiMatchSetupState.gameRule = rule;
+                if (typeof uiMatchSetupState !== 'undefined') {
+                    uiMatchSetupState.gameRule = rule;
+                    if (rule === 'base-flags') uiMatchSetupState.mapId = 'nyc_theater';
+                }
                 const hint = document.getElementById('match-rule-hint');
                 if (hint) {
                     hint.textContent = rule === 'base-flags'
-                        ? '⚑ 搶旗攻防：雙方在己方基地上空出生，跑道兩端與中段共 3 面旗幟；降落任一己方旗幟即可重選與補給武器，己方 3 旗全毀即戰敗！基地兩端設有防空機關砲。'
+                        ? '⚑ 搶旗攻防：限定紐約雙基地地圖，雙方在己方基地上空出生，跑道兩端與中段共 3 面旗幟；降落任一己方旗幟即可重選與補給武器，己方 3 旗全毀即戰敗！'
                         : '標準空戰：擊墜敵方全部戰機獲勝。切換「搶旗攻防」可在己方基地上空出生、降落跑道 3 檢查點重選補給武器，3 旗全毀則戰敗。';
                 }
-                if (rule === 'base-flags') {
-                    const mapSel = document.getElementById('match-map-select');
-                    if (mapSel && Array.from(mapSel.options).some((o) => o.value === 'nyc_theater')) {
-                        mapSel.value = 'nyc_theater';
-                        mapSel.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
+                if (typeof uiRefreshMapSelect === 'function') {
+                    uiRefreshMapSelect();
                 }
             });
         });

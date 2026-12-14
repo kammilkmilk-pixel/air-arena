@@ -27,8 +27,8 @@
         {
             id: 'city-1v1',
             name: '城區單挑',
-            hint: '1v1 · 原版／城區圖 · 擊墜對方。',
-            mapId: 'original',
+            hint: '1v1 · City Map 城區圖 · 擊墜對方。',
+            mapId: 'citymap',
             mode: '1v1',
             win: 'faction-wipe'
         },

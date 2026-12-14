@@ -30,10 +30,10 @@ window.StateMachineMatchApi = {
         const cfg = GameContext.getMatchConfig ? GameContext.getMatchConfig() : {};
         const altitude = (GameContext.sanitizeSpawnAltitude
             ? GameContext.sanitizeSpawnAltitude(opts.altitude != null ? opts.altitude : cfg.spawnAltitude)
-            : Number(opts.altitude || cfg.spawnAltitude || 45));
+            : Number(opts.altitude || cfg.spawnAltitude || 60));
         const separation = (GameContext.sanitizeSpawnSeparation
             ? GameContext.sanitizeSpawnSeparation(opts.separation != null ? opts.separation : cfg.spawnSeparation)
-            : Number(opts.separation || cfg.spawnSeparation || 100));
+            : Number(opts.separation || cfg.spawnSeparation || 200));
         const formation = (opts.formation === 'cross' || cfg.spawnFormation === 'cross')
             ? 'cross'
             : 'pair';
