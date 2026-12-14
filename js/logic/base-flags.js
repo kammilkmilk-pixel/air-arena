@@ -17,17 +17,74 @@
         range: 125,
         maxAlt: 95,
         roundsPerTurn: 14,
-        // Slightly reduced damage per hit (-25%) + mandatory fire-1-turn / pause-1-turn cycle.
+        // Slightly reduced damage per hit (-25%), mandatory fire-1-turn / pause-1-turn cycle,
+        // and manual hand-cranked turret slew capped at 15 deg/turn!
         damagePerHit: 6,
         maxHitsPerGunPerTurn: 4,
         fireOneCoolOne: true,
-        // Accurate lead tracking & tight autocannon cone (bounded by 125m range + 1-on/1-off thermal cycle).
+        slewMaxDegPerTurn: 15,
+        fireAlignMaxDeg: 12,
+        // Accurate lead tracking & tight autocannon cone once turret barrel catches up.
         leadFactor: 0.95,
         spreadRad: 0.024, // ~1.38 deg tight flak cone
         hitRadius: 2.0,
         muzzleHeight: 2.4,
         muzzleSpeed: 195
     });
+
+    function defaultAaaAimDir(faction) {
+        const zDir = String(faction || '').toLowerCase() === 'blue' ? -1 : 1;
+        const elev = 25 * Math.PI / 180;
+        return { x: 0, y: Math.sin(elev), z: zDir * Math.cos(elev) };
+    }
+
+    function normVec3(v, fallback) {
+        const x = Number(v && v.x) || 0;
+        const y = Number(v && v.y) || 0;
+        const z = Number(v && v.z) || 0;
+        const l = Math.hypot(x, y, z);
+        if (l > 1e-6) return { x: x / l, y: y / l, z: z / l };
+        return fallback ? { x: fallback.x, y: fallback.y, z: fallback.z } : { x: 0, y: 0.4226, z: 0.9063 };
+    }
+
+    /**
+     * Slew unit vector `cur` toward unit vector `dst` by at most `maxRad` radians (spherical lerp).
+     */
+    function slewUnitVec3(cur, dst, maxRad) {
+        const c = normVec3(cur);
+        const d = normVec3(dst, c);
+        const dot = Math.max(-1, Math.min(1, c.x * d.x + c.y * d.y + c.z * d.z));
+        const ang = Math.acos(dot);
+        if (!Number.isFinite(ang) || ang <= 1e-6 || maxRad >= ang) {
+            return { dir: d, movedRad: Number.isFinite(ang) ? ang : 0, remainingRad: 0 };
+        }
+        if (maxRad <= 0) {
+            return { dir: c, movedRad: 0, remainingRad: ang };
+        }
+        if (ang > Math.PI - 1e-4) {
+            // Exact antipodal: rotate around an orthogonal axis (prefer horizontal turn)
+            let ax = -c.z, ay = 0, az = c.x;
+            const al = Math.hypot(ax, ay, az);
+            if (al < 1e-4) { ax = 1; ay = 0; az = 0; }
+            else { ax /= al; az /= al; }
+            const cs = Math.cos(maxRad);
+            const sn = Math.sin(maxRad);
+            return {
+                dir: normVec3({ x: c.x * cs + ax * sn, y: c.y * cs + ay * sn, z: c.z * cs + az * sn }, c),
+                movedRad: maxRad,
+                remainingRad: ang - maxRad
+            };
+        }
+        const t = maxRad / ang;
+        const sinA = Math.sin(ang);
+        const w0 = Math.sin((1 - t) * ang) / sinA;
+        const w1 = Math.sin(t * ang) / sinA;
+        return {
+            dir: normVec3({ x: c.x * w0 + d.x * w1, y: c.y * w0 + d.y * w1, z: c.z * w0 + d.z * w1 }, c),
+            movedRad: maxRad,
+            remainingRad: ang - maxRad
+        };
+    }
 
     function getAaaGunHeatConfig() {
         const gun = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.weapons && CONFIG.weapons.gun)
@@ -638,18 +695,16 @@
         const shots = [];
         const hitsByTeam = {};
         const aaaHeatById = {};
+        const aaaAimDirById = {};
+        const maxSlewRad = (Number(AAA_CONFIG.slewMaxDegPerTurn) || 15) * Math.PI / 180;
+        const fireAlignMaxRad = (Number(AAA_CONFIG.fireAlignMaxDeg) || 12) * Math.PI / 180;
 
         for (let ai = 0; ai < aaas.length; ai++) {
             const aaa = aaas[ai];
             const aaaFac = String(aaa.faction || '').toLowerCase();
             if (!aaaFac) continue;
 
-            // Enforce aircraft-identical gun barrel heat capacity & overheat cooldown.
-            if (isAaaOverheated(aaa)) {
-                aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, false);
-                continue;
-            }
-
+            let curDir = aaa.aimDir ? normVec3(aaa.aimDir, defaultAaaAimDir(aaaFac)) : defaultAaaAimDir(aaaFac);
             const origin = {
                 x: Number(aaa.x) || 0,
                 y: (Number(aaa.y) || 0) + AAA_CONFIG.muzzleHeight,
@@ -671,38 +726,66 @@
                     target = ac;
                 }
             }
+
+            // During mandatory cooldown/overheat turn, gunner still manually cranks turret (<=15 deg/turn) while cooling!
+            if (isAaaOverheated(aaa)) {
+                if (target) {
+                    const pMid = target.samplePos(0.5);
+                    if (pMid) {
+                        const des = normVec3({ x: pMid.x - origin.x, y: pMid.y - origin.y, z: pMid.z - origin.z }, curDir);
+                        curDir = slewUnitVec3(curDir, des, maxSlewRad).dir;
+                    }
+                }
+                aaa.aimDir = curDir;
+                aaaAimDirById[aaa.id] = curDir;
+                aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, false);
+                continue;
+            }
+
             if (!target) {
+                aaa.aimDir = curDir;
+                aaaAimDirById[aaa.id] = curDir;
                 aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, false);
                 continue;
             }
 
             let gunHits = 0;
             let firedAny = false;
+            let prevRatio = 0;
             const nRounds = AAA_CONFIG.roundsPerTurn;
             for (let r = 0; r < nRounds; r++) {
                 const ratio = (r + 0.5) / nRounds;
+                const dRatio = Math.max(0, ratio - prevRatio);
+                prevRatio = ratio;
                 const step = Math.max(1, Math.min(steps - 1, Math.round(ratio * steps)));
                 const pNow = target.samplePos(ratio);
                 if (!pNow || pNow.y > AAA_CONFIG.maxAlt) continue;
                 const distNow = Math.hypot(pNow.x - origin.x, pNow.y - origin.y, pNow.z - origin.z);
                 if (distNow > AAA_CONFIG.range + 10) continue;
                 if (isLosBlocked && isLosBlocked(origin, pNow)) continue;
-                firedAny = true;
 
-                // Accurate lead prediction + tight autocannon dispersion cone.
+                // Desired lead aim direction, slewed manually at <= 15 deg/turn.
                 const flightRatio = Math.min(0.25, (distNow / AAA_CONFIG.muzzleSpeed) * 0.45);
                 const pFuture = target.samplePos(Math.min(1, ratio + flightRatio));
                 const aimX = pNow.x + (pFuture.x - pNow.x) * AAA_CONFIG.leadFactor;
                 const aimY = pNow.y + (pFuture.y - pNow.y) * AAA_CONFIG.leadFactor;
                 const aimZ = pNow.z + (pFuture.z - pNow.z) * AAA_CONFIG.leadFactor;
+                const desiredDir = normVec3({ x: aimX - origin.x, y: aimY - origin.y, z: aimZ - origin.z }, curDir);
+                const slewed = slewUnitVec3(curDir, desiredDir, maxSlewRad * dRatio);
+                curDir = slewed.dir;
 
-                let dx = aimX - origin.x;
-                let dy = aimY - origin.y;
-                let dz = aimZ - origin.z;
-                const dl = Math.hypot(dx, dy, dz) || 1;
-                dx /= dl; dy /= dl; dz /= dl;
+                // Gunner only pulls trigger once manually cranked barrel is within fireAlignMaxDeg (12 deg).
+                if (slewed.remainingRad > fireAlignMaxRad) {
+                    continue;
+                }
+                firedAny = true;
 
-                // Orthonormal basis perpendicular to aim ray
+                // Fire along ACTUAL slewed barrel vector (so fast crossing targets out-turn the manual turret!).
+                const dx = curDir.x;
+                const dy = curDir.y;
+                const dz = curDir.z;
+
+                // Orthonormal basis perpendicular to barrel ray
                 let rx = dz, ry = 0, rz = -dx;
                 let rl = Math.hypot(rx, ry, rz);
                 if (rl < 1e-4) { rx = 1; ry = 0; rz = 0; rl = 1; }
@@ -777,10 +860,20 @@
                     damage
                 });
             }
+            // Apply remaining fractional slew budget from last round to end-of-turn (ratio -> 1.0).
+            if (prevRatio < 1 && target) {
+                const pEnd = target.samplePos(1);
+                if (pEnd) {
+                    const desEnd = normVec3({ x: pEnd.x - origin.x, y: pEnd.y - origin.y, z: pEnd.z - origin.z }, curDir);
+                    curDir = slewUnitVec3(curDir, desEnd, maxSlewRad * (1 - prevRatio)).dir;
+                }
+            }
+            aaa.aimDir = curDir;
+            aaaAimDirById[aaa.id] = curDir;
             aaaHeatById[aaa.id] = settleAaaGunHeat(aaa, firedAny);
         }
 
-        return { shots, hitsByTeam, aaaHeatById };
+        return { shots, hitsByTeam, aaaHeatById, aaaAimDirById };
     }
 
     /**
@@ -870,6 +963,8 @@
         isAaaOverheated,
         settleAaaGunHeat,
         planAaaFireForTurn,
+        slewUnitVec3,
+        defaultAaaAimDir,
         rearmTeamPylons
     };
 });

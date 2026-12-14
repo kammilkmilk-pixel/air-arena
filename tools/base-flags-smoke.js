@@ -237,6 +237,38 @@ test('planAaaFireForTurn uses 125m range, slightly reduced 6-dmg hits, and manda
     assert.strictEqual(blocked.shots.length, 0, 'LOS-blocked AAA must not fire through skyscrapers');
 });
 
+test('AAA manual turret slew rate is capped at 15 deg/turn (blind-side flank delays fire; high crossing speed evades)', () => {
+    assert.strictEqual(BaseFlags.AAA_CONFIG.slewMaxDegPerTurn, 15, 'AAA slewMaxDegPerTurn must be 15');
+
+    // 1) Blind-side flank target (~85 deg East of Red West AAA initial South-facing bore):
+    //    AAA must crank 15 deg/turn with 0 shots on Turns 1..4 before finally aligning & firing around Turn 5-6!
+    const gts = nycDoc.groundTargets.map((g) => Object.assign({}, g, { gunHeat: 0, cooldownTurns: 0, aimDir: null }));
+    const flankAc = [{ id: 'blue', faction: 'blue', alive: true, samplePos: () => ({ x: -96 + 60, y: 25, z: -205 }) }];
+    const redWest = gts.find((g) => g.id === 'gt_red_aaa');
+    let firstFireTurn = null;
+    for (let t = 1; t <= 8; t++) {
+        const before = redWest.aimDir ? Object.assign({}, redWest.aimDir) : BaseFlags.defaultAaaAimDir('red');
+        const res = BaseFlags.planAaaFireForTurn({ turnNo: t, stepsPerTurn: 100, groundTargets: gts, aircrafts: flankAc });
+        const after = redWest.aimDir;
+        const dot = Math.max(-1, Math.min(1, before.x * after.x + before.y * after.y + before.z * after.z));
+        const movedDeg = Math.acos(dot) * 180 / Math.PI;
+        assert.ok(movedDeg <= 15.05, `Turn ${t} AAA slew ${movedDeg.toFixed(2)} deg must not exceed 15 deg/turn`);
+        const fired = res.shots.some((s) => s.aaaId === 'gt_red_aaa');
+        if (fired && firstFireTurn == null) firstFireTurn = t;
+    }
+    assert.ok(firstFireTurn >= 5 && firstFireTurn <= 7, `90-deg blind-side target should take 5-7 turns of 15 deg/turn cranking before first fire (got T${firstFireTurn})`);
+
+    // 2) Fast crossing fighter right overhead/beam (~35 deg/turn angular speed > 15 deg/turn slew) evades hits!
+    const fastGts = nycDoc.groundTargets.map((g) => Object.assign({}, g, { gunHeat: 0, cooldownTurns: 0, aimDir: null }));
+    const crossingAc = [{
+        id: 'blue', faction: 'blue', alive: true,
+        samplePos: (r) => ({ x: -96 - 18 + r * 36, y: 22, z: -175 }) // ~55 deg angular sweep across 1 turn!
+    }];
+    const resFast = BaseFlags.planAaaFireForTurn({ turnNo: 1, stepsPerTurn: 100, groundTargets: fastGts, aircrafts: crossingAc });
+    const fastHits = (resFast.hitsByTeam.blue || []).length;
+    assert.strictEqual(fastHits, 0, `fast crossing jet (~55 deg/turn) must out-turn 15 deg/turn manual AAA (got ${fastHits} hits)`);
+});
+
 test('resolveGunsForStep strafing enemy ground flag executes cleanly with no TDZ ReferenceError', () => {
     const vm = require('vm');
     class Vec3 {
