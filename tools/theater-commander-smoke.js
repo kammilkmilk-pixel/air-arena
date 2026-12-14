@@ -379,4 +379,36 @@ test('Asuke_03 dual playbooks: BASE_RAID commits bomb striker at tight 56m/36m w
     assert.strictEqual(autoOdd.playbook, 'BASE_RAID');
 });
 
+test('Asuke_03 2-ship Bait & Flank SEAD splits element into flank_striker + bait and defers RTB inside 165m final drop', () => {
+    Cmd.resetMemory();
+    const gts = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
+    const raidState = {
+        turn: 28,
+        teams: {
+            red:   makeUnit(-30, 55, -80,  { faction: 'red', hp: 100, pylons: A2A }),
+            red2:  makeUnit(30,  55, -80,  { faction: 'red', hp: 100, pylons: A2A }),
+            red3:  makeUnit(-110, 65, 110, { faction: 'red', hp: 38,  pylons: BOMB }), // wounded inside 165m of Blue West flag/AAA!
+            red4:  makeUnit(-40,  55, 120, { faction: 'red', hp: 85,  pylons: RKT }),
+            blue:  makeUnit(-20, 55, -70,  { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: makeUnit(20,  55, -60,  { faction: 'blue', hp: 100, pylons: A2A }),
+            blue3: makeUnit(150, 55, -30,  { faction: 'blue', hp: 100, pylons: BOMB }),
+            blue4: makeUnit(160, 55, -20,  { faction: 'blue', hp: 100, pylons: RKT })
+        }
+    };
+    const striker = Cmd.getUnitOrder('red3', raidState, {
+        turnNo: 28, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'base-raid'
+    });
+    const bait = Cmd.getUnitOrder('red4', raidState, {
+        turnNo: 28, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'base-raid'
+    });
+    assert.strictEqual(striker.priorityMode, 'ground', 'flank_striker at 38 HP inside 165m defers RTB to complete drop');
+    assert.strictEqual(striker.seadRole, 'flank_striker', 'bomb carrier assigned flank_striker');
+    assert.strictEqual(striker.seadPartnerId, 'red4');
+    assert.ok(striker.guardAaaId && striker.guardAaaId.includes('blue_aaa'), `guardAaaId populated (${striker.guardAaaId})`);
+    assert.strictEqual(bait.priorityMode, 'ground', 'partner executes Wild Weasel bait when no enemy within 95m');
+    assert.strictEqual(bait.seadRole, 'bait', 'partner assigned Wild Weasel bait');
+    assert.strictEqual(bait.seadPartnerId, 'red3');
+    assert.strictEqual(bait.guardAaaId, striker.guardAaaId);
+});
+
 console.log(`theater-commander-smoke: ${passed} passed, 0 failed`);

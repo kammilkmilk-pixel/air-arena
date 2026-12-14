@@ -343,6 +343,45 @@
     }
 
     /**
+     * Asuke_03 2-Ship Bait & Flank SEAD role allocator (counters 15 deg/turn manual AAA + 1-on/1-off cooldown):
+     * - Flank Striker (heavier A2G / bomb carrier): flanks 90 deg off AAA bore to destroy 50-HP AAA/Flags with 0 damage.
+     * - Wild Weasel Bait (partner): enters closer from the front sector at AB beam speed to pull AAA aggro & trigger cooldown.
+     */
+    function assignSeadPairRoles(elementIds, teamsMap, liveById, targetGt, enemyGrounds) {
+        if (!Array.isArray(elementIds) || elementIds.length < 2 || !targetGt || !isLivingGt(targetGt)) {
+            return null;
+        }
+        const livingAaas = (enemyGrounds || []).filter((g) => isLivingGt(g) && g.kind === 'aaa');
+        if (!livingAaas.length) return null;
+
+        let guardAaa = targetGt.kind === 'aaa' ? targetGt : null;
+        if (!guardAaa) {
+            let bestD = Infinity;
+            for (let i = 0; i < livingAaas.length; i++) {
+                const d = distXZ(gtPos(livingAaas[i]), gtPos(targetGt));
+                if (d <= 135 && d < bestD) {
+                    bestD = d;
+                    guardAaa = livingAaas[i];
+                }
+            }
+        }
+        if (!guardAaa) return null;
+
+        const idA = elementIds[0];
+        const idB = elementIds[1];
+        const stA = inspectStores(teamsMap[idA], liveById && liveById[idA]);
+        const stB = inspectStores(teamsMap[idB], liveById && liveById[idB]);
+        const scoreStriker = (st) => (st.bomb * 10) + (st.rocket * 3) + st.a2g;
+        const flankStrikerId = scoreStriker(stB) > scoreStriker(stA) ? idB : idA;
+        const baitId = flankStrikerId === idA ? idB : idA;
+        return {
+            flankStrikerId,
+            baitId,
+            guardAaaId: guardAaa.id
+        };
+    }
+
+    /**
      * Decide ground target priority: SEAD (destroy enemy AAA first) vs STRIKE_FLAGS (destroy enemy flags directly).
      */
     function selectGroundObjective(elementIds, teamsMap, liveById, enemyGrounds) {
@@ -605,11 +644,16 @@
                     why: ownFlagsAlive.length === 1 ? 'last_flag_defense' : 'intercept_base_intruder'
                 };
                 if (offHasStrike && offGround) {
+                    const seadPair = assetLossDoctrine
+                        ? assignSeadPairRoles(offIds, teamsMap, liveById, offGround.target, enemyGrounds)
+                        : null;
                     elements[offEl] = {
                         mission: offGround.mission,
                         preferredAirTargetId: rankHostilesForCap(offIds)[0].id,
                         groundTargetId: offGround.target.id,
                         groundTargetKind: offGround.targetKind,
+                        guardedByAaa: !!offGround.guardedByAaa,
+                        seadPair,
                         why: `counter_${offGround.why}`
                     };
                 } else {
@@ -640,12 +684,16 @@
                     why: 'element_cap_air_superiority'
                 };
                 if (groundObj) {
+                    const seadPair = assetLossDoctrine
+                        ? assignSeadPairRoles(strikeIds, teamsMap, liveById, groundObj.target, enemyGrounds)
+                        : null;
                     elements[strikeEl] = {
                         mission: groundObj.mission,
                         preferredAirTargetId: rankHostilesForCap(strikeIds)[0].id,
                         groundTargetId: groundObj.target.id,
                         groundTargetKind: groundObj.targetKind,
                         guardedByAaa: !!groundObj.guardedByAaa,
+                        seadPair,
                         why: groundObj.why
                     };
                 } else {
@@ -698,12 +746,16 @@
                     why: ownFlagsAlive.length === 1 ? 'last_flag_defense' : 'intercept_base_intruder'
                 };
             } else if ((hasA2g || pressAssetsSingle || (isBaseFlags && enemyFlagsAlive.length === 1)) && groundObj) {
+                const seadPair = assetLossDoctrine
+                    ? assignSeadPairRoles(ids, teamsMap, liveById, groundObj.target, enemyGrounds)
+                    : null;
                 elements[activeEl] = {
                     mission: groundObj.mission,
                     preferredAirTargetId: rankHostilesForCap(ids)[0].id,
                     groundTargetId: groundObj.target.id,
                     groundTargetKind: groundObj.targetKind,
                     guardedByAaa: !!groundObj.guardedByAaa,
+                    seadPair,
                     why: groundObj.why
                 };
             } else {
@@ -781,9 +833,43 @@
             (hp <= 34 && stores.a2a === 0)
         ));
 
+        // Resolve 2-ship Bait & Flank SEAD role and distance to assigned ground target upfront
+        let distToAssignedGt = Infinity;
+        if (elOrder.groundTargetId) {
+            const gtObj = getGroundTargetsSnapshot(opts, battleState).find((g) => g && g.id === elOrder.groundTargetId);
+            if (gtObj) distToAssignedGt = distXZ(self.position, gtPos(gtObj));
+        }
+        let seadRole = null;
+        let guardAaaId = null;
+        let seadPartnerId = null;
+        if (
+            assetLossDoctrine &&
+            elOrder.seadPair &&
+            (elOrder.mission === 'SEAD' || elOrder.mission === 'STRIKE_FLAGS') &&
+            elOrder.groundTargetId
+        ) {
+            if (teamId === elOrder.seadPair.flankStrikerId) {
+                seadRole = 'flank_striker';
+                seadPartnerId = elOrder.seadPair.baitId;
+                guardAaaId = elOrder.seadPair.guardAaaId;
+            } else if (teamId === elOrder.seadPair.baitId) {
+                seadRole = 'bait';
+                seadPartnerId = elOrder.seadPair.flankStrikerId;
+                guardAaaId = elOrder.seadPair.guardAaaId;
+            }
+        }
+        const strikerFinalCommit = !!(
+            seadRole === 'flank_striker' &&
+            stores.a2g > 0 &&
+            hp >= 24 &&
+            Number.isFinite(distToAssignedGt) &&
+            distToAssignedGt <= 165
+        );
+
         // 1) Check RTB_REARM eligibility in base-flags mode:
-        //    Asuke_03 sends dry or heavily wounded jets home when airspace is clear to heal to 100 HP & rearm!
-        if (plan.isBaseFlags && plan.ownFlagsAlive > 0 && !underMissileThreat) {
+        //    Asuke_03 sends dry or heavily wounded jets home when airspace is clear to heal to 100 HP & rearm,
+        //    except a flank_striker already within 165m of its ground objective finishes its drop first!
+        if (plan.isBaseFlags && plan.ownFlagsAlive > 0 && !underMissileThreat && !strikerFinalCommit) {
             const hpThresh = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 54 : 46) : 45;
             const rtbAirClear = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 100 : 110) : 125;
             const needsRearm = (stores.total === 0) || (hp < hpThresh);
@@ -813,13 +899,8 @@
 
         // 2) Simultaneous Air vs Ground Threat Arbitration:
         //    - AIR_FIRST: 135m during transit / 78m on final run.
-        //    - BASE_RAID bomber (carrying stand-off bombs): tight 56m transit / 36m final-run commit so high-alt bomb
-        //      raiders punch through to drop 80-dmg CCIP bombs on 50-HP flags while Element 1 + escort wingman fight CAP!
-        let distToAssignedGt = Infinity;
-        if (elOrder.groundTargetId) {
-            const gtObj = getGroundTargetsSnapshot(opts, battleState).find((g) => g && g.id === elOrder.groundTargetId);
-            if (gtObj) distToAssignedGt = distXZ(self.position, gtPos(gtObj));
-        }
+        //    - BASE_RAID bomber / SEAD flank_striker: tight 56m transit / 36m final-run commit so high-alt bomb/rocket
+        //      strikers punch through while Wild Weasel bait (95m air-override) pulls AAA aggro & peels interceptors!
         const isRaidBomber = !!(
             assetLossDoctrine &&
             plan.playbook === 'BASE_RAID' &&
@@ -833,11 +914,13 @@
             stores.bomb === 0 &&
             (elOrder.mission === 'STRIKE_FLAGS' || elOrder.mission === 'SEAD')
         );
-        const inFinalAttackWindow = Number.isFinite(distToAssignedGt) && distToAssignedGt < (isRaidBomber ? 130 : 105);
+        const isSeadBait = seadRole === 'bait';
+        const isSeadFlanker = seadRole === 'flank_striker';
+        const inFinalAttackWindow = Number.isFinite(distToAssignedGt) && distToAssignedGt < ((isRaidBomber || isSeadFlanker) ? 140 : 105);
         const airOverrideDist = assetLossDoctrine
-            ? (isRaidBomber
+            ? ((isRaidBomber || (isSeadFlanker && plan.playbook === 'BASE_RAID'))
                 ? (inFinalAttackWindow ? 36 : 56)
-                : (isRaidEscort ? 110 : (inFinalAttackWindow ? 78 : 135)))
+                : (isSeadBait ? 95 : (isRaidEscort ? 110 : (inFinalAttackWindow ? 78 : 135))))
             : 85;
         if (underMissileThreat || nearAirDist < airOverrideDist) {
             return {
@@ -870,9 +953,10 @@
                 !elOrder.guardedByAaa &&
                 posture !== 'PROTECT_LEAD'
             );
-            const woundedIntoAaa = !!(assetLossDoctrine && hp < 58 && elOrder.guardedByAaa && stores.bomb === 0);
+            const woundedIntoAaa = !!(assetLossDoctrine && hp < 58 && elOrder.guardedByAaa && stores.bomb === 0 && !isSeadBait);
             const canAttackGround = !woundedIntoAaa && (
                 stores.a2g > 0 ||
+                isSeadBait ||
                 safeGunStrafeV3 ||
                 (elOrder.mission === 'STRIKE_FLAGS' && plan.enemyFlagsAlive === 1 && nearAirDist > 110)
             );
@@ -884,6 +968,9 @@
                     assetLossDoctrine,
                     playbook: plan.playbook,
                     bomberCommit: isRaidBomber,
+                    seadRole,
+                    guardAaaId,
+                    seadPartnerId,
                     posture,
                     preserveAirframe: false,
                     allowGunStrafe: safeGunStrafeV3 || stores.a2g === 0,
@@ -892,8 +979,8 @@
                     preferredGroundTargetId: elOrder.groundTargetId,
                     groundTargetKind: elOrder.groundTargetKind,
                     rearmPylons: chooseRearmPylons(elOrder.mission),
-                    why: safeGunStrafeV3 && stores.a2g === 0 ? `gun_strafe_${elOrder.why}` : elOrder.why,
-                    note: `theaterCmd: el=${elId} pb=${plan.playbook} mission=${elOrder.mission} mode=ground gt=${elOrder.groundTargetId} posture=${posture || '-'} why=${elOrder.why}`
+                    why: seadRole ? `sead_${seadRole}_${elOrder.why}` : (safeGunStrafeV3 && stores.a2g === 0 ? `gun_strafe_${elOrder.why}` : elOrder.why),
+                    note: `theaterCmd: el=${elId} pb=${plan.playbook} mission=${elOrder.mission} mode=ground gt=${elOrder.groundTargetId}${seadRole ? ` sead=${seadRole}` : ''} posture=${posture || '-'} why=${elOrder.why}`
                 };
             }
         }

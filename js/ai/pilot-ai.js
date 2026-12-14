@@ -9007,32 +9007,151 @@ window.AirArenaAI = {
         let aimPos;
         let throttle;
         let diveCue = 0;
+        const activeTcForStrike = this._activeTheaterOrderByTeam && this._activeTheaterOrderByTeam[teamId];
+        const seadRole = (this.enableAssetLossDoctrine && activeTcForStrike && activeTcForStrike.seadRole) || null;
+        let seadStatusOverride = null;
+        let seadTreeNote = null;
+        let seadGuardAaa = null;
+        if (seadRole && activeTcForStrike.guardAaaId && typeof AirArenaGroundTargets.list === 'function') {
+            seadGuardAaa = AirArenaGroundTargets.list().find((g) => g && g.id === activeTcForStrike.guardAaaId && !g.destroyed) || null;
+        }
+        const seadPartnerSnap = (seadRole && activeTcForStrike.seadPartnerId && battleState && battleState.teams)
+            ? battleState.teams[activeTcForStrike.seadPartnerId]
+            : null;
+        const seadPartnerPos = (seadPartnerSnap && !seadPartnerSnap.isDestroyed && seadPartnerSnap.position)
+            ? seadPartnerSnap.position
+            : null;
+
         if (plan && plan.aimPos) {
             aimPos = new THREE.Vector3(plan.aimPos.x, plan.aimPos.y, plan.aimPos.z);
             throttle = plan.throttle;
             diveCue = Number(plan.diveCue) || 0;
-            // Asuke_03 high-altitude fast transit, stand-off CCIP level bombing, & safe attack-run pull-up floor:
-            // - Bomb carrier: fly above 61m Manhattan skyline during transit, then hold level stand-off bombing
-            //   altitude (36..44m, throttle 4) straight over the ground flag so CCIP bomb drops hit cleanly!
-            // - Rocket/gun striker: keep pull-up floor safe inside 36m so safety checks never abort firing.
             const hasLiveBombV3 = !!(
                 this.enableAssetLossDoctrine &&
                 typeof AirArenaA2GStoresDoctrine !== 'undefined' &&
                 typeof AirArenaA2GStoresDoctrine.teamBombReady === 'function' &&
                 AirArenaA2GStoresDoctrine.teamBombReady(liveSelf)
             );
-            const activeTcForStrike = this._activeTheaterOrderByTeam && this._activeTheaterOrderByTeam[teamId];
             const isBaseRaidBomber = !!(hasLiveBombV3 && activeTcForStrike && activeTcForStrike.playbook === 'BASE_RAID');
-            if (this.enableAssetLossDoctrine) {
+            const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
+            const roofNeedBase = Math.max(66, (Number(plan.maxRoofAhead) || 0) + 12);
+
+            if (this.enableAssetLossDoctrine && seadRole === 'bait' && seadGuardAaa) {
+                // 2-Ship SEAD Wild Weasel Bait:
+                // 1) Approach closer than Flank Striker from the AAA's front sector to pull nearest-target aggro.
+                // 2) Inside 112m, sweep tangentially at AB 5 (16-18 m/turn > 15 deg/turn manual AAA slew!)
+                //    so Bait survives with minimal/zero damage while Flank Striker kills AAA/Flag from 90 deg blind side!
+                const ax = Number(seadGuardAaa.x) || 0;
+                const az = Number(seadGuardAaa.z) || 0;
+                const horizAaa = Math.hypot(selfPos.x - ax, selfPos.z - az);
+                const bore = (seadGuardAaa.aimDir && Number.isFinite(Number(seadGuardAaa.aimDir.x)))
+                    ? seadGuardAaa.aimDir
+                    : ((typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.defaultAaaAimDir === 'function')
+                        ? AirArenaBaseFlags.defaultAaaAimDir(seadGuardAaa.faction)
+                        : { x: 0, y: 0.42, z: seadGuardAaa.faction === 'blue' ? -0.9 : 0.9 });
+                const bl = Math.hypot(Number(bore.x) || 0, Number(bore.z) || 0) || 1;
+                const bx = (Number(bore.x) || 0) / bl;
+                const bz = (Number(bore.z) || 0) / bl;
+
+                if (horizAaa > 112) {
+                    aimPos.x = ax + bx * 76;
+                    aimPos.z = az + bz * 76;
+                    aimPos.y = Math.min(82, roofNeedBase);
+                    throttle = heat < 215 ? 5 : 4;
+                    diveCue = 0;
+                    seadStatusOverride = `NPC: SEAD 誘餌進場｜${seadGuardAaa.name || seadGuardAaa.id}`;
+                    seadTreeNote = `seadPair: role=bait phase=approach aaa=${seadGuardAaa.id} d=${horizAaa.toFixed(1)}`;
+                } else {
+                    // Tangential high-speed AB beam sweep at ~74m radius!
+                    const rx = (selfPos.x - ax) / Math.max(1, horizAaa);
+                    const rz = (selfPos.z - az) / Math.max(1, horizAaa);
+                    let tx = -rz;
+                    let tz = rx;
+                    // Keep smooth forward heading (no stall reversal); if neutral, sweep away from partner to widen pincer!
+                    const dotFwd = tx * selfForward.x + tz * selfForward.z;
+                    if (dotFwd < -0.15) {
+                        tx = -tx;
+                        tz = -tz;
+                    } else if (Math.abs(dotFwd) <= 0.15 && seadPartnerPos) {
+                        const px = seadPartnerPos.x - ax;
+                        const pz = seadPartnerPos.z - az;
+                        if (tx * px + tz * pz > 0) { tx = -tx; tz = -tz; }
+                    }
+                    const desiredR = 74;
+                    aimPos.x = ax + rx * desiredR + tx * 78;
+                    aimPos.z = az + rz * desiredR + tz * 78;
+                    aimPos.y = Math.min(58, Math.max(42, (Number(plan.maxRoofAhead) || 0) + 10));
+                    throttle = heat < 228 ? 5 : 4;
+                    diveCue = 0;
+                    seadStatusOverride = `NPC: SEAD 誘餌橫切｜${seadGuardAaa.name || seadGuardAaa.id}`;
+                    seadTreeNote = `seadPair: role=bait phase=beamSweep aaa=${seadGuardAaa.id} d=${horizAaa.toFixed(1)} thr=${throttle}`;
+                }
+            } else if (this.enableAssetLossDoctrine && seadRole === 'flank_striker' && seadGuardAaa) {
+                // 2-Ship SEAD Blind-Side Flank Striker:
+                // Approach from 90 deg perpendicular to AAA bore (opposite side from Bait) to exploit 15 deg/turn slew lag,
+                // then sprint straight onto the 50-HP AAA/Flag for a 0-damage kill!
+                const ax = Number(seadGuardAaa.x) || 0;
+                const az = Number(seadGuardAaa.z) || 0;
+                const bore = (seadGuardAaa.aimDir && Number.isFinite(Number(seadGuardAaa.aimDir.x)))
+                    ? seadGuardAaa.aimDir
+                    : ((typeof AirArenaBaseFlags !== 'undefined' && typeof AirArenaBaseFlags.defaultAaaAimDir === 'function')
+                        ? AirArenaBaseFlags.defaultAaaAimDir(seadGuardAaa.faction)
+                        : { x: 0, y: 0.42, z: seadGuardAaa.faction === 'blue' ? -0.9 : 0.9 });
+                const bl = Math.hypot(Number(bore.x) || 0, Number(bore.z) || 0) || 1;
+                const bx = (Number(bore.x) || 0) / bl;
+                const bz = (Number(bore.z) || 0) / bl;
+                // Perpendicular blind-side unit vector (choose side opposite to Bait partner!)
+                let fx = -bz;
+                let fz = bx;
+                if (seadPartnerPos) {
+                    const px = seadPartnerPos.x - ax;
+                    const pz = seadPartnerPos.z - az;
+                    if (fx * px + fz * pz > 0) { fx = -fx; fz = -fz; }
+                } else {
+                    const sx = selfPos.x - ax;
+                    const sz = selfPos.z - az;
+                    if (fx * sx + fz * sz < 0) { fx = -fx; fz = -fz; }
+                }
+                const horizAaa = Math.hypot(selfPos.x - ax, selfPos.z - az);
+                const onBlindSide = Math.abs(((selfPos.x - ax) / Math.max(1, horizAaa)) * bx + ((selfPos.z - az) / Math.max(1, horizAaa)) * bz) < 0.55;
+
+                if (horiz > 118 && !onBlindSide) {
+                    // Swing cleanly out to 90 deg blind-side flank point (115m abeam of AAA)
+                    aimPos.x = ax + fx * 115;
+                    aimPos.z = az + fz * 115;
+                    aimPos.y = Math.min(82, Math.max(68, roofNeedBase));
+                    throttle = heat < 215 ? 5 : 4;
+                    diveCue = 0;
+                    seadStatusOverride = `NPC: SEAD 側翼繞盲區｜${gt.name || gt.id}`;
+                    seadTreeNote = `seadPair: role=flank_striker phase=flank gt=${gt.id} aaa=${seadGuardAaa.id} h=${horiz.toFixed(1)}`;
+                } else if (hasLiveBombV3 && horiz <= 145) {
+                    const roofClear = Math.max(36, (Number(plan.maxRoofAhead) || 0) + 10);
+                    aimPos.x = gt.x;
+                    aimPos.z = gt.z;
+                    aimPos.y = Math.min(48, roofClear);
+                    throttle = 4;
+                    diveCue = 0;
+                    seadStatusOverride = `NPC: SEAD 盲區投彈｜${gt.name || gt.id}`;
+                    seadTreeNote = `seadPair: role=flank_striker phase=bombRun gt=${gt.id} h=${horiz.toFixed(1)}`;
+                } else {
+                    // Rocket / AB gun sprint directly onto target from blind side!
+                    aimPos.x = gt.x;
+                    aimPos.z = gt.z;
+                    aimPos.y = horiz > 36 ? Math.max((Number(gt.y) || 0) + 12, 24) : Math.max((Number(gt.y) || 0) + 16, 20);
+                    throttle = (horiz <= 125 && heat < 225) ? 5 : 4;
+                    diveCue = (horiz > 38 && selfPos.y > aimPos.y + 12) ? -0.16 : 0;
+                    seadStatusOverride = `NPC: SEAD 側翼突擊｜${gt.name || gt.id}`;
+                    seadTreeNote = `seadPair: role=flank_striker phase=strikeRun gt=${gt.id} h=${horiz.toFixed(1)} thr=${throttle}`;
+                }
+            } else if (this.enableAssetLossDoctrine) {
                 if (isBaseRaidBomber && horiz > 145) {
-                    // Wide high-altitude flank bypass (x = ±175m) so BASE_RAID bombers slip around the central
+                    // Wide high-altitude flank bypass (x = ±115m) so BASE_RAID bombers slip around the central
                     // Manhattan furball instead of flying straight through 4 enemy interceptors!
                     const facStr = (liveSelf && liveSelf.faction) || (String(teamId).startsWith('blue') ? 'blue' : 'red');
                     const sideMult = String(teamId).endsWith('4') ? -1 : 1;
                     const flankX = sideMult * (facStr === 'red' ? -115 : 115);
                     const dzRem = gt.z - selfPos.z;
                     const roofNeed = Math.max(70, (Number(plan.maxRoofAhead) || 0) + 12);
-                    const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
                     throttle = heat < 210 ? 5 : 4;
                     if (Math.abs(dzRem) > 145) {
                         aimPos.x = flankX;
@@ -9047,7 +9166,6 @@ window.AirArenaAI = {
                 } else if (plan.phase === 'transit' && horiz > 125) {
                     const roofNeed = Math.max(68, (Number(plan.maxRoofAhead) || 0) + 12);
                     aimPos.y = Math.min(84, Math.max(aimPos.y, roofNeed));
-                    const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
                     throttle = heat < 210 ? 5 : 4;
                 } else if (hasLiveBombV3 && horiz <= 145) {
                     const roofClear = Math.max(36, (Number(plan.maxRoofAhead) || 0) + 10);
@@ -9095,10 +9213,11 @@ window.AirArenaAI = {
                 : (phaseLabel === 'egress' ? '脫離拉起' : '走廊進場'));
         const treeLines = [`wingman: order=strike gt=${gt.id} horiz=${horiz.toFixed(1)}`];
         if (plan && plan.needle) treeLines.push(plan.needle);
+        if (seadTreeNote) treeLines.push(seadTreeNote);
 
         const action = this.withDebug({
             state: 'wingmanStrike',
-            statusText: `NPC: 對地(${phaseTag})｜${gt.name || gt.id}`,
+            statusText: seadStatusOverride || `NPC: 對地(${phaseTag})｜${gt.name || gt.id}`,
             throttle,
             joyX: steer.joyX,
             joyY: steer.joyY,
@@ -9108,12 +9227,13 @@ window.AirArenaAI = {
             queueAction: 'none',
             powerPylons: false,
             ready: true,
-            reason: `Strike ${phaseLabel} ${gt.id} horiz=${horiz.toFixed(1)}`
+            reason: seadTreeNote ? `${seadTreeNote} | Strike ${phaseLabel} ${gt.id} horiz=${horiz.toFixed(1)}` : `Strike ${phaseLabel} ${gt.id} horiz=${horiz.toFixed(1)}`
         }, {
             wingmanOrder: 'strike',
             leadId: leadId || null,
             groundTargetId: gt.id,
             groundTargetName: gt.name,
+            seadRole: seadRole || null,
             a2gPhase: phaseLabel,
             a2gCorridor: plan ? plan.corridorSource : 'geom-ip',
             distance: Number(horiz.toFixed(1))
@@ -19131,10 +19251,10 @@ window.AirArenaAI = {
         const activePairContract = this._activePairContractByTeam[teamId];
         const activeTheaterOrder = this._activeTheaterOrderByTeam[teamId];
 
-        // Phase B + Stage C strike_cover + Theater Commander SEAD/STRIKE_FLAGS
+        // Phase B + Stage C strike_cover + Theater Commander SEAD/STRIKE_FLAGS (incl. Asuke_03 2-ship Bait & Flank)
         const pairStrikeRun = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'strike_run');
         const pairEscortCover = !!(activePairContract && activePairContract.contract === 'strike_cover' && activePairContract.role === 'escort_cover');
-        const commanderGroundRun = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'ground' && !pairEscortCover);
+        const commanderGroundRun = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'ground' && (!pairEscortCover || activeTheaterOrder.seadRole === 'bait'));
         const commanderAirHold = !!(activeTheaterOrder && activeTheaterOrder.priorityMode === 'air' && (activeTheaterOrder.mission === 'CAP_SWEEP' || activeTheaterOrder.mission === 'DEFEND_BASE' || activeTheaterOrder.mission === 'FLANK_SWEEP'));
         // Asuke_03: Theater Commander air/rtb authority overrides pairStrikeRun & autoStrike so 100pt fighters
         // never stay tunnel-visioned on ground transit while enemy fighters are engaging!
