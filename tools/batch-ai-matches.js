@@ -44,6 +44,9 @@ function parseArgs(argv) {
         session: null,
         redBrain: null,
         blueBrain: null,
+        playbook: null,
+        redPlaybook: null,
+        bluePlaybook: null,
         rule: null
     };
     for (let i = 0; i < argv.length; i++) {
@@ -89,6 +92,9 @@ function parseArgs(argv) {
         }
         else if (a === '--red-brain') { out.redBrain = next; i++; }
         else if (a === '--blue-brain') { out.blueBrain = next; i++; }
+        else if (a === '--playbook') { out.playbook = next; i++; }
+        else if (a === '--red-playbook') { out.redPlaybook = next; i++; }
+        else if (a === '--blue-playbook') { out.bluePlaybook = next; i++; }
         else if (a === '--rule') { out.rule = next; i++; }
     }
     return out;
@@ -277,6 +283,9 @@ function buildUrl(opts, brains, session) {
     }
     if (opts.redBrain) q.set('redBrain', opts.redBrain);
     if (opts.blueBrain) q.set('blueBrain', opts.blueBrain);
+    if (opts.playbook) q.set('playbook', opts.playbook);
+    if (opts.redPlaybook) q.set('redPlaybook', opts.redPlaybook);
+    if (opts.bluePlaybook) q.set('bluePlaybook', opts.bluePlaybook);
     if (opts.rule) q.set('rule', opts.rule);
     if (opts.loadout && opts.loadout !== 'standard') q.set('loadout', opts.loadout);
     return `http://127.0.0.1:${opts.port}/?${q.toString()}`;

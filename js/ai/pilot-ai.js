@@ -9011,15 +9011,51 @@ window.AirArenaAI = {
             aimPos = new THREE.Vector3(plan.aimPos.x, plan.aimPos.y, plan.aimPos.z);
             throttle = plan.throttle;
             diveCue = Number(plan.diveCue) || 0;
-            // Asuke_03 high-altitude fast transit & safe attack-run pull-up floor:
-            // Fly cleanly ABOVE 61m Midtown skyscrapers during transit, and keep pull-up floor safe inside 36m
-            // so evaluateActionSafety (minAltitude < 7) never aborts a lined-up rocket/gun strafing run!
+            // Asuke_03 high-altitude fast transit, stand-off CCIP level bombing, & safe attack-run pull-up floor:
+            // - Bomb carrier: fly above 61m Manhattan skyline during transit, then hold level stand-off bombing
+            //   altitude (36..44m, throttle 4) straight over the ground flag so CCIP bomb drops hit cleanly!
+            // - Rocket/gun striker: keep pull-up floor safe inside 36m so safety checks never abort firing.
+            const hasLiveBombV3 = !!(
+                this.enableAssetLossDoctrine &&
+                typeof AirArenaA2GStoresDoctrine !== 'undefined' &&
+                typeof AirArenaA2GStoresDoctrine.teamBombReady === 'function' &&
+                AirArenaA2GStoresDoctrine.teamBombReady(liveSelf)
+            );
+            const activeTcForStrike = this._activeTheaterOrderByTeam && this._activeTheaterOrderByTeam[teamId];
+            const isBaseRaidBomber = !!(hasLiveBombV3 && activeTcForStrike && activeTcForStrike.playbook === 'BASE_RAID');
             if (this.enableAssetLossDoctrine) {
-                if (plan.phase === 'transit' && horiz > 110) {
+                if (isBaseRaidBomber && horiz > 145) {
+                    // Wide high-altitude flank bypass (x = ±175m) so BASE_RAID bombers slip around the central
+                    // Manhattan furball instead of flying straight through 4 enemy interceptors!
+                    const facStr = (liveSelf && liveSelf.faction) || (String(teamId).startsWith('blue') ? 'blue' : 'red');
+                    const sideMult = String(teamId).endsWith('4') ? -1 : 1;
+                    const flankX = sideMult * (facStr === 'red' ? -115 : 115);
+                    const dzRem = gt.z - selfPos.z;
+                    const roofNeed = Math.max(70, (Number(plan.maxRoofAhead) || 0) + 12);
+                    const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
+                    throttle = heat < 210 ? 5 : 4;
+                    if (Math.abs(dzRem) > 145) {
+                        aimPos.x = flankX;
+                        aimPos.z = selfPos.z + Math.sign(dzRem || 1) * 110;
+                        aimPos.y = Math.min(84, roofNeed);
+                    } else {
+                        aimPos.x = gt.x;
+                        aimPos.z = gt.z;
+                        aimPos.y = Math.min(72, Math.max(46, roofNeed));
+                    }
+                    diveCue = 0;
+                } else if (plan.phase === 'transit' && horiz > 125) {
                     const roofNeed = Math.max(68, (Number(plan.maxRoofAhead) || 0) + 12);
                     aimPos.y = Math.min(84, Math.max(aimPos.y, roofNeed));
                     const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
                     throttle = heat < 210 ? 5 : 4;
+                } else if (hasLiveBombV3 && horiz <= 145) {
+                    const roofClear = Math.max(36, (Number(plan.maxRoofAhead) || 0) + 10);
+                    aimPos.x = gt.x;
+                    aimPos.z = gt.z;
+                    aimPos.y = Math.min(48, roofClear);
+                    throttle = 4;
+                    diveCue = 0;
                 } else if (plan.phase === 'attack_run' || horiz <= 65) {
                     aimPos.x = gt.x;
                     aimPos.z = gt.z;
@@ -9104,7 +9140,38 @@ window.AirArenaAI = {
                 committedStore = true;
             }
         }
-        // Asuke_03 asset-loss doctrine: reliably fire Impact rockets or autocannon strafing on lined-up 50-HP ground objectives!
+        // Asuke_03 asset-loss doctrine: check widened CCIP bomb blast-kill envelope (10m blast + 6m target radius)
+        // before falling back to Impact rockets or autocannon strafing on 50-HP ground objectives!
+        if (!committedStore && this.enableAssetLossDoctrine) {
+            const hasBombNow = (typeof AirArenaA2GStoresDoctrine !== 'undefined' && typeof AirArenaA2GStoresDoctrine.teamBombReady === 'function')
+                ? AirArenaA2GStoresDoctrine.teamBombReady(liveSelf)
+                : false;
+            if (hasBombNow && typeof AirArenaBomb !== 'undefined' && typeof AirArenaBomb.estimateReleaseState === 'function' && typeof AirArenaBomb.computeBallisticPath === 'function') {
+                const plannedForBomb = this.buildPlannedTeamForStores(liveSelf, action, true);
+                const bPods = typeof AirArenaBomb.teamBombPylons === 'function'
+                    ? AirArenaBomb.teamBombPylons(plannedForBomb)
+                    : (plannedForBomb.pylons || []).filter((p) => p && p.weaponType === 'bomb' && p.state !== 'empty');
+                const bPod = bPods[0];
+                if (bPod) {
+                    const rel = AirArenaBomb.estimateReleaseState(plannedForBomb, bPod);
+                    const bPath = AirArenaBomb.computeBallisticPath(rel.pos, rel.vel, {});
+                    if (bPath && bPath.hitGround && bPath.impact) {
+                        const bMiss = Math.hypot((Number(bPath.impact.x) || 0) - (Number(gt.x) || 0), (Number(bPath.impact.z) || 0) - (Number(gt.z) || 0));
+                        const lethalRadius = 10 + (Number(gt.radius) || 6) * 0.75; // 80-dmg bomb vs 50-HP target!
+                        if (bMiss <= lethalRadius) {
+                            action.weapon = 'bomb';
+                            action.queueAction = 'bomb';
+                            action.state = 'bombAttack';
+                            action.statusText = `NPC: 高空投彈｜${gt.name || gt.id}`;
+                            committedStore = true;
+                            if (action.debug && Array.isArray(action.debug.tree)) {
+                                action.debug.tree.push(`asuke03: ccipBomb gt=${gt.id} miss=${bMiss.toFixed(1)}m <= ${lethalRadius.toFixed(1)}m`);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (!committedStore && this.enableAssetLossDoctrine) {
             const angleToGtDeg = Number(steer.local && Math.acos(this.clamp(steer.local.z, -1, 1)) * 180 / Math.PI);
             const rktAmmo = (typeof AirArenaA2GStoresDoctrine !== 'undefined' && typeof AirArenaA2GStoresDoctrine.teamRocketAmmo === 'function')
@@ -18938,8 +19005,13 @@ window.AirArenaAI = {
                 typeof AirArenaTheaterCommander.getUnitOrder === 'function'
             ) {
                 const inboundAny = liveMissiles.some((m) => m && m.targetTeam === teamId && !m.exploded);
-                const batchMaxTurns = (typeof window !== 'undefined' && window.AirArenaBatchRun && typeof window.AirArenaBatchRun.readQuery === 'function')
-                    ? window.AirArenaBatchRun.readQuery().maxTurns
+                const batchQuery = (typeof window !== 'undefined' && window.AirArenaBatchRun && typeof window.AirArenaBatchRun.readQuery === 'function')
+                    ? window.AirArenaBatchRun.readQuery()
+                    : null;
+                const batchMaxTurns = batchQuery ? batchQuery.maxTurns : null;
+                const myFacForPb = (liveSelf && liveSelf.faction) || (String(teamId).startsWith('blue') ? 'blue' : 'red');
+                const batchPlaybook = batchQuery
+                    ? ((myFacForPb === 'blue' ? batchQuery.bluePlaybook : batchQuery.redPlaybook) || batchQuery.playbook || null)
                     : null;
                 const maxTurnsNow = (batchMaxTurns != null && batchMaxTurns > 0)
                     ? batchMaxTurns
@@ -18954,7 +19026,8 @@ window.AirArenaAI = {
                     liveTeamsById,
                     groundTargets: gtSnap,
                     underMissileThreat: inboundAny,
-                    assetLossDoctrine: !!this.enableAssetLossDoctrine
+                    assetLossDoctrine: !!this.enableAssetLossDoctrine,
+                    playbook: batchPlaybook || (cfg && cfg.aiPlaybook) || 'auto'
                 });
                 this._activeTheaterOrderByTeam[teamId] = theaterOrder || null;
                 if (theaterOrder && theaterOrder.priorityMode === 'ground' && theaterOrder.preferredGroundTargetId) {

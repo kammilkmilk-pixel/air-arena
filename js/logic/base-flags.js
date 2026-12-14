@@ -17,9 +17,11 @@
         range: 125,
         maxAlt: 95,
         roundsPerTurn: 14,
-        damagePerHit: 8,
+        // Slightly reduced damage per hit (-25%) + mandatory fire-1-turn / pause-1-turn cycle.
+        damagePerHit: 6,
         maxHitsPerGunPerTurn: 4,
-        // Accurate lead tracking & tight autocannon cone (bounded by shorter 125m range + barrel heat capacity).
+        fireOneCoolOne: true,
+        // Accurate lead tracking & tight autocannon cone (bounded by 125m range + 1-on/1-off thermal cycle).
         leadFactor: 0.95,
         spreadRad: 0.024, // ~1.38 deg tight flak cone
         hitRadius: 2.0,
@@ -38,12 +40,26 @@
     }
 
     function isAaaOverheated(aaa) {
+        if (AAA_CONFIG.fireOneCoolOne && Number(aaa && aaa.cooldownTurns) > 0) {
+            return true;
+        }
         const cfg = getAaaGunHeatConfig();
         return Math.max(0, Math.min(1, Number(aaa && aaa.gunHeat) || 0)) >= cfg.overheatAt - 1e-6;
     }
 
     function settleAaaGunHeat(aaa, fired) {
         if (!aaa) return 0;
+        if (AAA_CONFIG.fireOneCoolOne) {
+            if (fired) {
+                aaa.cooldownTurns = 1;
+                aaa.gunHeat = 1;
+                return aaa.gunHeat;
+            }
+            const nextCd = Math.max(0, (Number(aaa.cooldownTurns) || 0) - 1);
+            aaa.cooldownTurns = nextCd;
+            aaa.gunHeat = nextCd > 0 ? 1 : 0;
+            return aaa.gunHeat;
+        }
         const cfg = getAaaGunHeatConfig();
         let next = Math.max(0, Math.min(1, Number(aaa.gunHeat) || 0));
         if (fired) next += cfg.heatPerShot;

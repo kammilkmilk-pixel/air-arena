@@ -27,6 +27,13 @@
         const brains = sanitizeBrain(q.get('brains') || q.get('brain'));
         const redBrain = q.get('redBrain') ? sanitizeBrain(q.get('redBrain')) : null;
         const blueBrain = q.get('blueBrain') ? sanitizeBrain(q.get('blueBrain')) : null;
+        const sanitizePb = (v) => {
+            const s = String(v || '').trim().toLowerCase().replace(/_/g, '-');
+            return (s === 'air-first' || s === 'base-raid' || s === 'auto') ? s : null;
+        };
+        const playbook = sanitizePb(q.get('playbook'));
+        const redPlaybook = sanitizePb(q.get('redPlaybook'));
+        const bluePlaybook = sanitizePb(q.get('bluePlaybook'));
         const rawRule = String(q.get('rule') || q.get('gameRule') || '').trim().toLowerCase();
         const gameRule = (rawRule === 'base-flags' || rawRule === 'ctf' || rawRule === 'flags') ? 'base-flags' : 'standard';
         const batchN = clampInt(q.get('batch'), 1, 40, 1);
@@ -76,6 +83,9 @@
             brains,
             redBrain,
             blueBrain,
+            playbook,
+            redPlaybook,
+            bluePlaybook,
             gameRule,
             autoExport: flag('autoExport') || !!ingest || hasBatchHint,
             ingest,
@@ -96,7 +106,7 @@
         };
     }
 
-    const LOADOUTS = Object.freeze(['standard', 'gun-priority', 'fox2-priority', 'fox1-priority', 'fox2-rocket', 'strike', 'mixed']);
+    const LOADOUTS = Object.freeze(['standard', 'gun-priority', 'fox2-priority', 'fox1-priority', 'fox2-rocket', 'strike', 'mixed', 'bomb-raid']);
 
     function sanitizeLoadout(raw) {
         const id = String(raw || 'standard').trim().toLowerCase();
@@ -273,6 +283,8 @@
             let seatLoadout = loadout;
             if (loadout === 'mixed') {
                 seatLoadout = slotNum >= 3 ? (slotNum === 3 ? 'strike' : 'fox2-rocket') : 'standard';
+            } else if (loadout === 'bomb-raid') {
+                seatLoadout = slotNum >= 3 ? 'strike' : 'standard';
             }
             const seatPylons = pylonsForLoadout(seatLoadout);
             cfg.seats[seatId] = Object.assign({}, prev, {

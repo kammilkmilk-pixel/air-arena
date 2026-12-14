@@ -327,4 +327,56 @@ test('Asuke_03 long-match tuning keeps mid-match lethality, unlocks rocket SEAD/
     assert.strictEqual(endOrder.preserveAirframe, true, 'endgame PROTECT_LEAD wounded jet preserves 100pt airframe');
 });
 
+test('Asuke_03 dual playbooks: BASE_RAID commits bomb striker at tight 56m/36m while AIR_FIRST holds 4v4 air superiority', () => {
+    Cmd.resetMemory();
+    const gts = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
+    const parity4v4 = {
+        turn: 12,
+        teams: {
+            red:   makeUnit(-20, 55, -110, { faction: 'red', hp: 100, pylons: A2A }),
+            red2:  makeUnit(15,  55, -105, { faction: 'red', hp: 100, pylons: A2A }),
+            red3:  makeUnit(-5,  72, 10,   { faction: 'red', hp: 100, pylons: BOMB }),
+            red4:  makeUnit(20,  68, 5,    { faction: 'red', hp: 100, pylons: RKT }),
+            blue:  makeUnit(-25, 55, 85,   { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: makeUnit(25,  55, 95,   { faction: 'blue', hp: 100, pylons: A2A }),
+            blue3: makeUnit(-15, 55, 160,  { faction: 'blue', hp: 100, pylons: BOMB }),
+            blue4: makeUnit(20,  55, 165,  { faction: 'blue', hp: 100, pylons: RKT })
+        }
+    };
+
+    // Explicit AIR_FIRST holds red3 in air superiority at 4v4 parity
+    const afOrder = Cmd.getUnitOrder('red3', parity4v4, {
+        turnNo: 12, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'air-first'
+    });
+    assert.strictEqual(afOrder.playbook, 'AIR_FIRST');
+    assert.strictEqual(afOrder.priorityMode, 'air', 'AIR_FIRST holds bomb striker in air combat at 4v4 parity');
+
+    // Explicit BASE_RAID commits bomb-carrying red3 straight to STRIKE_FLAGS even with enemy 79m away (>56m transit threshold),
+    // while non-bomb escort red4 switches to air cover (79m < 110m escort threshold)!
+    Cmd.resetMemory();
+    const brBomber = Cmd.getUnitOrder('red3', parity4v4, {
+        turnNo: 12, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'base-raid'
+    });
+    const brEscort = Cmd.getUnitOrder('red4', parity4v4, {
+        turnNo: 12, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'base-raid'
+    });
+    assert.strictEqual(brBomber.playbook, 'BASE_RAID');
+    assert.strictEqual(brBomber.priorityMode, 'ground', 'BASE_RAID commits bomb carrier past 79m bandit toward enemy flag');
+    assert.strictEqual(brBomber.bomberCommit, true);
+    assert.strictEqual(brBomber.groundTargetKind, 'flag');
+    assert.strictEqual(brEscort.priorityMode, 'air', 'BASE_RAID escort wingman peels off bandit at 79m (<110m)');
+
+    // Auto playbook deterministically mixes AIR_FIRST (even seed) and BASE_RAID (odd seed) on Turn 1
+    Cmd.resetMemory();
+    const autoEven = Cmd.getUnitOrder('red3', parity4v4, {
+        turnNo: 1, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'auto', playbookSeed: 2
+    });
+    Cmd.resetMemory();
+    const autoOdd = Cmd.getUnitOrder('red3', parity4v4, {
+        turnNo: 1, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true, playbook: 'auto', playbookSeed: 3
+    });
+    assert.strictEqual(autoEven.playbook, 'AIR_FIRST');
+    assert.strictEqual(autoOdd.playbook, 'BASE_RAID');
+});
+
 console.log(`theater-commander-smoke: ${passed} passed, 0 failed`);

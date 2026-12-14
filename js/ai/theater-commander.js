@@ -25,10 +25,40 @@
         'RTB_REARM'
     ]);
 
+    const PLAYBOOKS = Object.freeze(['AIR_FIRST', 'BASE_RAID']);
     const factionMemory = {};
+    const matchPlaybookByFaction = {};
 
     function resetMemory() {
         Object.keys(factionMemory).forEach((k) => { delete factionMemory[k]; });
+        Object.keys(matchPlaybookByFaction).forEach((k) => { delete matchPlaybookByFaction[k]; });
+    }
+
+    function normalizePlaybook(raw) {
+        const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+        if (s === 'base-raid' || s === 'baseraid' || s === 'raid' || s === 'bomb-raid') return 'BASE_RAID';
+        if (s === 'air-first' || s === 'airfirst' || s === 'air') return 'AIR_FIRST';
+        return 'AUTO';
+    }
+
+    function resolvePlaybook(fac, assetLossDoctrine, isBaseFlags, hasAnyBomb, friendliesCount, turnNo, opts = {}) {
+        if (!assetLossDoctrine) return 'AIR_FIRST';
+        const explicit = normalizePlaybook(opts.playbook);
+        if (explicit === 'AIR_FIRST' || explicit === 'BASE_RAID') {
+            matchPlaybookByFaction[fac] = explicit;
+            return explicit;
+        }
+        // Reset per-match auto playbook on turn 1 so each new match gets fresh tactical variety against humans!
+        if (turnNo <= 1 || !matchPlaybookByFaction[fac]) {
+            if (isBaseFlags && hasAnyBomb && friendliesCount >= 2) {
+                const seed = opts.playbookSeed != null ? Number(opts.playbookSeed) : null;
+                const pickRaid = Number.isFinite(seed) ? ((Math.abs(Math.floor(seed)) % 2) === 1) : (Math.random() < 0.5);
+                matchPlaybookByFaction[fac] = pickRaid ? 'BASE_RAID' : 'AIR_FIRST';
+            } else {
+                matchPlaybookByFaction[fac] = 'AIR_FIRST';
+            }
+        }
+        return matchPlaybookByFaction[fac];
     }
 
     function factionOf(id, teamsMap) {
@@ -510,6 +540,10 @@
         };
 
         const elemA2gCount = (ids) => ids.reduce((acc, id) => acc + inspectStores(teamsMap[id], liveById && liveById[id]).a2g, 0);
+        const elemBombCount = (ids) => ids.reduce((acc, id) => acc + inspectStores(teamsMap[id], liveById && liveById[id]).bomb, 0);
+        const totalBombs = elemBombCount(el1) + elemBombCount(el2);
+        const playbook = resolvePlaybook(fac, assetLossDoctrine, isBaseFlags, totalBombs > 0, friendlies.length, turnNo, opts);
+        const isBaseRaid = !!(assetLossDoctrine && playbook === 'BASE_RAID');
         const elemAvgDistToBase = (ids) => {
             if (!baseCenter || !ids.length) return Infinity;
             return ids.reduce((acc, id) => acc + distXZ(teamsMap[id].position, baseCenter), 0) / ids.length;
@@ -521,6 +555,8 @@
         if (hasTwoElements) {
             const a2g1 = elemA2gCount(el1);
             const a2g2 = elemA2gCount(el2);
+            const bomb1 = elemBombCount(el1);
+            const bomb2 = elemBombCount(el2);
             const airAdvantageNow = friendlies.length > hostiles.length;
             const groundObj1 = assetLossDoctrine
                 ? selectGroundObjectiveAssetAware(el1, teamsMap, liveById, enemyGrounds, assetState, { airAdvantage: airAdvantageNow })
@@ -528,13 +564,13 @@
             const groundObj2 = assetLossDoctrine
                 ? selectGroundObjectiveAssetAware(el2, teamsMap, liveById, enemyGrounds, assetState, { airAdvantage: airAdvantageNow })
                 : selectGroundObjective(el2, teamsMap, liveById, enemyGrounds);
-            // Asuke_03 Air-First Asset-Loss Discipline:
-            // Do NOT send Element 2 away on blind T1-T22 ground transit at 4v4 parity (it collides mid-map before reaching the base!).
-            // Win numerical air superiority FIRST (4v3 advantage vs Asuke_02), THEN exploit air advantage to harvest 50-HP AAA & 60-pt Flags!
+            // Asuke_03 Dual Playbook Discipline:
+            // - AIR_FIRST: win numerical air superiority first (4v3 vs Asuke_02), then exploit air advantage on ground assets.
+            // - BASE_RAID: bomb-armed Element 2 immediately runs high-altitude stand-off bomb raid on 60pt Flags while Element 1 pins enemy CAP!
             let v3GroundLaneClear = true;
             if (assetLossDoctrine) {
                 const lastFlagKill = isBaseFlags && enemyFlagsAlive.length === 1;
-                const strikeIdsTmp = (a2g1 > a2g2) ? el1 : el2;
+                const strikeIdsTmp = (bomb1 > bomb2 || (bomb1 === bomb2 && a2g1 > a2g2)) ? el1 : el2;
                 let minHostileToStrike = Infinity;
                 strikeIdsTmp.forEach((sid) => {
                     hostiles.forEach((hid) => {
@@ -542,7 +578,9 @@
                         if (d < minHostileToStrike) minHostileToStrike = d;
                     });
                 });
+                const raidBombReady = isBaseRaid && (bomb1 > 0 || bomb2 > 0);
                 v3GroundLaneClear = lastFlagKill ||
+                    raidBombReady ||
                     (airAdvantageNow && minHostileToStrike > 95) ||
                     (minHostileToStrike > 235 && assetState && assetState.posture === 'PRESS_ASSETS' && friendlies.length < 4);
             }
@@ -685,6 +723,7 @@
             untilTurn: turnNo + PLAN_HOLD_TURNS,
             isBaseFlags,
             assetLossDoctrine,
+            playbook,
             posture: assetState ? assetState.posture : null,
             assetState,
             ownFlagsAlive: ownFlagsAlive.length,
@@ -773,16 +812,32 @@
         }
 
         // 2) Simultaneous Air vs Ground Threat Arbitration:
-        //    Asuke_03 widens air-override buffer: 135m during long ground transit (so strikers aren't ambushed mid-map
-        //    for a -100pt loss), tightening to 78m only when already in final attack run (< 105m from enemy ground target).
+        //    - AIR_FIRST: 135m during transit / 78m on final run.
+        //    - BASE_RAID bomber (carrying stand-off bombs): tight 56m transit / 36m final-run commit so high-alt bomb
+        //      raiders punch through to drop 80-dmg CCIP bombs on 50-HP flags while Element 1 + escort wingman fight CAP!
         let distToAssignedGt = Infinity;
         if (elOrder.groundTargetId) {
             const gtObj = getGroundTargetsSnapshot(opts, battleState).find((g) => g && g.id === elOrder.groundTargetId);
             if (gtObj) distToAssignedGt = distXZ(self.position, gtPos(gtObj));
         }
-        const inFinalAttackWindow = Number.isFinite(distToAssignedGt) && distToAssignedGt < 105;
+        const isRaidBomber = !!(
+            assetLossDoctrine &&
+            plan.playbook === 'BASE_RAID' &&
+            stores.bomb > 0 &&
+            (elOrder.mission === 'STRIKE_FLAGS' || elOrder.mission === 'SEAD') &&
+            elOrder.groundTargetId
+        );
+        const isRaidEscort = !!(
+            assetLossDoctrine &&
+            plan.playbook === 'BASE_RAID' &&
+            stores.bomb === 0 &&
+            (elOrder.mission === 'STRIKE_FLAGS' || elOrder.mission === 'SEAD')
+        );
+        const inFinalAttackWindow = Number.isFinite(distToAssignedGt) && distToAssignedGt < (isRaidBomber ? 130 : 105);
         const airOverrideDist = assetLossDoctrine
-            ? (inFinalAttackWindow ? 78 : 135)
+            ? (isRaidBomber
+                ? (inFinalAttackWindow ? 36 : 56)
+                : (isRaidEscort ? 110 : (inFinalAttackWindow ? 78 : 135)))
             : 85;
         if (underMissileThreat || nearAirDist < airOverrideDist) {
             return {
@@ -790,6 +845,7 @@
                 elementId: elId,
                 mission: elOrder.mission,
                 assetLossDoctrine,
+                playbook: plan.playbook,
                 posture,
                 preserveAirframe,
                 priorityMode: 'air',
@@ -798,7 +854,7 @@
                 groundTargetKind: null,
                 rearmPylons: chooseRearmPylons(elOrder.mission),
                 why: underMissileThreat ? 'air_override_missile' : 'air_override_close_bandit',
-                note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=air air=${nearAirId || '-'} posture=${posture || '-'} why=close_air_threat`
+                note: `theaterCmd: el=${elId} pb=${plan.playbook} mission=${elOrder.mission} mode=air air=${nearAirId || '-'} posture=${posture || '-'} why=close_air_threat`
             };
         }
 
@@ -826,6 +882,8 @@
                     elementId: elId,
                     mission: elOrder.mission,
                     assetLossDoctrine,
+                    playbook: plan.playbook,
+                    bomberCommit: isRaidBomber,
                     posture,
                     preserveAirframe: false,
                     allowGunStrafe: safeGunStrafeV3 || stores.a2g === 0,
@@ -835,7 +893,7 @@
                     groundTargetKind: elOrder.groundTargetKind,
                     rearmPylons: chooseRearmPylons(elOrder.mission),
                     why: safeGunStrafeV3 && stores.a2g === 0 ? `gun_strafe_${elOrder.why}` : elOrder.why,
-                    note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=ground gt=${elOrder.groundTargetId} posture=${posture || '-'} why=${elOrder.why}`
+                    note: `theaterCmd: el=${elId} pb=${plan.playbook} mission=${elOrder.mission} mode=ground gt=${elOrder.groundTargetId} posture=${posture || '-'} why=${elOrder.why}`
                 };
             }
         }
@@ -850,6 +908,7 @@
             elementId: elId,
             mission: elOrder.mission,
             assetLossDoctrine,
+            playbook: plan.playbook,
             posture,
             preserveAirframe,
             targetWounded: assetLossDoctrine && airTargetHp <= 55,
@@ -859,15 +918,17 @@
             groundTargetKind: null,
             rearmPylons: chooseRearmPylons(elOrder.mission),
             why: preserveAirframe ? `preserve_${elOrder.why}` : elOrder.why,
-            note: `theaterCmd: el=${elId} mission=${elOrder.mission} mode=air air=${airTarget || '-'} posture=${posture || '-'}${preserveAirframe ? ' preserve=1' : ''} why=${elOrder.why}`
+            note: `theaterCmd: el=${elId} pb=${plan.playbook} mission=${elOrder.mission} mode=air air=${airTarget || '-'} posture=${posture || '-'}${preserveAirframe ? ' preserve=1' : ''} why=${elOrder.why}`
         };
     }
 
     return {
         PLAN_HOLD_TURNS,
         MISSIONS,
+        PLAYBOOKS,
         ASSET_VALUES,
         resetMemory,
+        normalizePlaybook,
         resolveElements,
         computeAssetScoreDelta,
         selectGroundObjective,
