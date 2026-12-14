@@ -335,6 +335,9 @@ function selectTeam(teamId) {
     } else if (typeof updateDashboardUI === 'function' && active && !active.aiEnabled) {
         updateDashboardUI(active);
     }
+    if (window.AirArenaOpsRadial && typeof window.AirArenaOpsRadial.syncActiveTeam === 'function') {
+        window.AirArenaOpsRadial.syncActiveTeam(teamId);
+    }
 }
 
 function zoomToAircraft(teamId) {

@@ -162,9 +162,16 @@
         return Number(t.roll) || 0;
     }
 
+    function resolveOpsTeamId(explicitId) {
+        if (explicitId) return explicitId;
+        const live = (typeof uiCurrentTeamId === 'function') ? uiCurrentTeamId() : null;
+        if (OpsRadial.open && OpsRadial.teamId) return OpsRadial.teamId;
+        return live || OpsRadial.teamId || null;
+    }
+
     function canPilotTeam(teamId) {
         if (typeof GameContext === 'undefined' || typeof teams === 'undefined') return null;
-        const id = teamId || OpsRadial.teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null);
+        const id = resolveOpsTeamId(teamId);
         const t = id ? teams[id] : null;
         if (!t || t.aiEnabled || t.isDestroyed || GameContext.isAnimating() || t.ready) return null;
         if (GameContext.isReplayMode && GameContext.isReplayMode()) return null;
@@ -573,7 +580,8 @@
     }
 
     function ghostSteerShouldShow(team) {
-        const t = team || canPilotTeam() || (teams && teams[OpsRadial.teamId]);
+        const id = resolveOpsTeamId();
+        const t = team || canPilotTeam(id) || (teams && teams[id]);
         if (!t || t.isDestroyed || t.matchActive === false) return false;
         if (GameContext.isReplayMode && GameContext.isReplayMode()) return false;
         if (GameContext.isAnimating && GameContext.isAnimating()) return false;
@@ -615,8 +623,8 @@
     function syncGhostSteerHud(team) {
         const hud = $('ghost-steer-hud');
         if (!hud) return;
-        const id = OpsRadial.teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null);
-        const t = team || canPilotTeam() || (teams && teams[id]);
+        const id = resolveOpsTeamId();
+        const t = team || canPilotTeam(id) || (teams && teams[id]);
         // Persistent while the forward ghost is on screen (not only when ops radial is open).
         const show = ghostSteerShouldShow(t);
         if (!show) {
@@ -686,7 +694,7 @@
     function ensureGhostSteerTrack() {
         if (OpsRadial._raf) return;
         const tick = () => {
-            const id = OpsRadial.teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null);
+            const id = resolveOpsTeamId();
             const team = teams && teams[id];
             const needGhost = ghostSteerShouldShow(team);
             if (!OpsRadial.open && !needGhost) {
@@ -767,8 +775,10 @@
 
     function setOpen(open, focus, teamId) {
         OpsRadial.open = !!open;
-        OpsRadial.focus = focus || null;
-        OpsRadial.teamId = teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null);
+        OpsRadial.focus = OpsRadial.open ? (focus || null) : null;
+        OpsRadial.teamId = OpsRadial.open
+            ? (teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null))
+            : null;
         const root = $('ops-radial-root');
         if (root) {
             root.hidden = !OpsRadial.open;
@@ -956,7 +966,7 @@
     }
 
     function refresh(teamObj) {
-        const id = OpsRadial.teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null);
+        const id = resolveOpsTeamId(teamObj && teamObj.id);
         const team = teamObj || (teams && teams[id]);
         if (!OpsRadial.open || !team) return;
 
@@ -1579,6 +1589,26 @@
         toggleForTeam(teamId, focus || 'aircraft');
     }
 
+    function syncActiveTeam(teamId) {
+        const id = teamId || (typeof uiCurrentTeamId === 'function' ? uiCurrentTeamId() : null);
+        if (GhostSteer.mode) endGhostSteer();
+        if (OpsRadial.open) {
+            const t = id && teams ? teams[id] : null;
+            if (!t || t.isDestroyed || t.matchActive === false) {
+                setOpen(false);
+            } else if (OpsRadial.teamId !== id) {
+                OpsRadial.teamId = id;
+                hideWeaponDetail();
+                refresh(t);
+            }
+        } else {
+            OpsRadial.teamId = null;
+        }
+        const liveTeam = id && teams ? teams[id] : null;
+        syncGhostSteerHud(liveTeam);
+        if (liveTeam) ensureGhostSteerTrack();
+    }
+
     function init() {
         initCollapseToggle();
         bindActions();
@@ -1591,7 +1621,8 @@
             state: OpsRadial,
             onPick: onAircraftOrGhostPicked,
             setClassicCollapsed,
-            syncGhostSteer: syncGhostSteerHud
+            syncGhostSteer: syncGhostSteerHud,
+            syncActiveTeam
         };
     }
 

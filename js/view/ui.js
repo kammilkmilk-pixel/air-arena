@@ -70,6 +70,23 @@ function uiHideComputingOverlay() {
     }
 }
 
+function uiRestorePlanningUiAfterCompute() {
+    uiHideComputingOverlay();
+    if (!GameContext.isAnimating() && !GameContext.isReplayMode()) {
+        const dashboard = document.getElementById('ui-dashboard');
+        if (dashboard) {
+            dashboard.style.pointerEvents = 'auto';
+            dashboard.style.opacity = '1.0';
+        }
+        const repStatus = document.getElementById('replay-status');
+        if (repStatus && repStatus.innerText === '狀態: 運算中') {
+            repStatus.innerText = '狀態: 戰術規劃中';
+            repStatus.style.color = '#aaa';
+        }
+        if (typeof uiSyncSelectionChrome === 'function') uiSyncSelectionChrome(uiCurrentTeamId());
+    }
+}
+
 function uiGetLivingHumanTeamIds() {
     const living = (GameContext.getLivingTeamIds && GameContext.getLivingTeamIds())
         || (typeof uiLivingTeamIds === 'function' ? uiLivingTeamIds() : []);
@@ -124,6 +141,11 @@ function uiForceHumanControlView() {
     }
     // Guarantee panel even if selectTeam no-op'd (replay/matchActive edge cases).
     if (!GameContext.isAnimating() && !GameContext.isReplayMode()) {
+        const dashboard = document.getElementById('ui-dashboard');
+        if (dashboard) {
+            dashboard.style.pointerEvents = 'auto';
+            dashboard.style.opacity = '1.0';
+        }
         uiSetControlsVisible(true);
         const t = teams[next];
         if (t && typeof updateDashboardUI === 'function') updateDashboardUI(t);
@@ -154,6 +176,12 @@ async function uiRunPendingAIAndMaybeResolve() {
     let handedToTurnExec = false;
     try {
         const living = uiLivingTeamIds();
+        const pendingHumans = living.filter((id) => {
+            const t = teams[id];
+            return !!(t && !t.aiEnabled && !t.ready && !t.isDestroyed && t.matchActive !== false);
+        });
+        // Wait until all living human seats have submitted before computing AI or locking the HUD.
+        if (pendingHumans.length > 0) return false;
         const pendingAi = living.filter((id) => {
             const t = teams[id];
             return !!(t && t.aiEnabled && !t.ready && !t.isDestroyed && t.matchActive !== false);
@@ -223,11 +251,11 @@ async function uiRunPendingAIAndMaybeResolve() {
             if (window.executeTurnSimultaneously) window.executeTurnSimultaneously();
             return true;
         }
-        uiHideComputingOverlay();
+        uiRestorePlanningUiAfterCompute();
         return false;
     } catch (err) {
         console.error('回合提交運算失敗：', err);
-        uiHideComputingOverlay();
+        uiRestorePlanningUiAfterCompute();
         return false;
     } finally {
         if (!handedToTurnExec) uiTurnComputeBusy = false;
@@ -1639,20 +1667,25 @@ function uiConfirmMatchSetup() {
         uiRefreshAIDebugPanel();
         if (typeof window.uiUpdateBaseFlagsHud === 'function') window.uiUpdateBaseFlagsHud();
 
-        let activeId = 'red';
+        let activeId = cfg.playerFaction === 'blue' ? 'blue' : 'red';
         if (netActive && net.getLocalSeatId) {
             activeId = net.getLocalSeatId() || activeId;
         } else {
-            const seatPick = [
+            const redSeats = [
                 ['red-1', 'red'],
                 ['red-2', 'red2'],
                 ['red-3', 'red3'],
-                ['red-4', 'red4'],
+                ['red-4', 'red4']
+            ];
+            const blueSeats = [
                 ['blue-1', 'blue'],
                 ['blue-2', 'blue2'],
                 ['blue-3', 'blue3'],
                 ['blue-4', 'blue4']
             ];
+            const seatPick = cfg.playerFaction === 'blue'
+                ? blueSeats.concat(redSeats)
+                : redSeats.concat(blueSeats);
             for (let i = 0; i < seatPick.length; i++) {
                 const seatId = seatPick[i][0];
                 const teamId = seatPick[i][1];
@@ -1666,6 +1699,11 @@ function uiConfirmMatchSetup() {
                 const human = living.find((id) => teams[id] && !teams[id].aiEnabled);
                 if (human) activeId = human;
             }
+        }
+        const dashboardEl = document.getElementById('ui-dashboard');
+        if (dashboardEl) {
+            dashboardEl.style.pointerEvents = 'auto';
+            dashboardEl.style.opacity = '1.0';
         }
 
         if (typeof window.selectTeam === 'function') window.selectTeam(activeId);
