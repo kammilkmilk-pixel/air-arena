@@ -223,7 +223,7 @@
      * Prefers high pts/HP targets (Flag 60pt, Radar/Depot 50pt > AAA 40pt), finishing damaged targets,
      * and avoiding unshielded dives into live enemy AAA when damaged or protecting a lead.
      */
-    function selectGroundObjectiveAssetAware(elementIds, teamsMap, liveById, enemyGrounds, assetState) {
+    function selectGroundObjectiveAssetAware(elementIds, teamsMap, liveById, enemyGrounds, assetState, opts = {}) {
         const livingAll = enemyGrounds.filter((g) => isLivingGt(g));
         if (!livingAll.length) return null;
         const livingFlags = livingAll.filter((g) => g.kind === 'flag');
@@ -247,6 +247,7 @@
         const avgHp = n > 0 ? hpSum / n : 100;
         const hasA2g = hasBomb || hasRocket;
         const posture = (assetState && assetState.posture) || 'BALANCED';
+        const airAdvantage = !!(opts && opts.airAdvantage);
 
         // 1) Last-flag instant complete victory always wins!
         if (livingFlags.length === 1) {
@@ -271,22 +272,25 @@
             const guarded = livingAaas.some((a) => a.id !== g.id && distXZ(gtPos(a), gtPos(g)) <= 125);
             const isAaa = g.kind === 'aaa';
 
-            // Never dive a 100pt fighter into active 125m AAA unless carrying stand-off bombs (or finishing last flag)
-            if ((guarded || isAaa) && !hasBomb) {
+            // Avoid diving wounded jets or gun-only fighters into active 125m AAA unless holding clear air superiority (healthy >= 68 HP) or carrying bombs/rockets
+            const canGunSead = airAdvantage && avgHp >= 68 && (!assetState || !assetState.endgame);
+            if ((guarded || isAaa) && !hasA2g && !canGunSead) {
                 continue;
             }
-            if ((guarded || isAaa) && (avgHp < 65 || posture === 'PROTECT_LEAD')) {
+            if ((guarded || isAaa) && !hasBomb && (avgHp < 62 || (posture === 'PROTECT_LEAD' && assetState && assetState.endgame))) {
                 continue;
             }
 
             let score = val * 1.45;                    // 60pt flag=87, 50pt radar/depot=72.5, 40pt aaa=58
             score += dmgFrac * 42;                     // strongly prioritize finishing wounded ground targets!
             score -= d * 0.11;                         // prefer closer high-value assets
-            if (guarded) {
-                score -= hasBomb ? 10 : (hasA2g ? 26 : 44);
+            if (!guarded && !isAaa) {
+                score += 24;                           // strong bonus for unguarded high-EV facilities
+            } else if (guarded) {
+                score -= hasBomb ? 10 : (hasRocket ? 18 : 44);
             }
-            if (isAaa && !hasA2g) {
-                score -= 22;                           // gun-strafing active AAA is poor EV for a 100pt jet
+            if (isAaa && hasRocket && !hasBomb && livingFlags.length >= 2) {
+                score += 22;                           // SEAD 50-HP AAA with rockets opens the entire runway for flags!
             }
             if (posture === 'PRESS_ASSETS' && g.kind === 'flag') {
                 score += 12;                           // flags give 60pt + threaten complete victory
@@ -517,21 +521,19 @@
         if (hasTwoElements) {
             const a2g1 = elemA2gCount(el1);
             const a2g2 = elemA2gCount(el2);
+            const airAdvantageNow = friendlies.length > hostiles.length;
             const groundObj1 = assetLossDoctrine
-                ? selectGroundObjectiveAssetAware(el1, teamsMap, liveById, enemyGrounds, assetState)
+                ? selectGroundObjectiveAssetAware(el1, teamsMap, liveById, enemyGrounds, assetState, { airAdvantage: airAdvantageNow })
                 : selectGroundObjective(el1, teamsMap, liveById, enemyGrounds);
             const groundObj2 = assetLossDoctrine
-                ? selectGroundObjectiveAssetAware(el2, teamsMap, liveById, enemyGrounds, assetState)
+                ? selectGroundObjectiveAssetAware(el2, teamsMap, liveById, enemyGrounds, assetState, { airAdvantage: airAdvantageNow })
                 : selectGroundObjective(el2, teamsMap, liveById, enemyGrounds);
             // Asuke_03 Air-First Asset-Loss Discipline:
-            // A 100pt fighter is worth 1.67x a Flag (60pt) and 2.5x an AAA (40pt).
-            // Do NOT send Element 2 away on slow ground transit while enemy fighters are at full parity and within 220m!
-            // Hold 4v4 air superiority (CAP + FLANK_SWEEP) until we hold numeric air advantage, enemy is far (>220m),
-            // or enemy is down to 1 last flag (instant win)!
+            // Do NOT send Element 2 away on blind T1-T22 ground transit at 4v4 parity (it collides mid-map before reaching the base!).
+            // Win numerical air superiority FIRST (4v3 advantage vs Asuke_02), THEN exploit air advantage to harvest 50-HP AAA & 60-pt Flags!
             let v3GroundLaneClear = true;
             if (assetLossDoctrine) {
                 const lastFlagKill = isBaseFlags && enemyFlagsAlive.length === 1;
-                const airAdvantage = friendlies.length > hostiles.length;
                 const strikeIdsTmp = (a2g1 > a2g2) ? el1 : el2;
                 let minHostileToStrike = Infinity;
                 strikeIdsTmp.forEach((sid) => {
@@ -540,9 +542,11 @@
                         if (d < minHostileToStrike) minHostileToStrike = d;
                     });
                 });
-                v3GroundLaneClear = lastFlagKill || (airAdvantage && minHostileToStrike > 145) || (minHostileToStrike > 230 && (a2g1 > 0 || a2g2 > 0) && assetState && assetState.posture === 'PRESS_ASSETS');
+                v3GroundLaneClear = lastFlagKill ||
+                    (airAdvantageNow && minHostileToStrike > 95) ||
+                    (minHostileToStrike > 235 && assetState && assetState.posture === 'PRESS_ASSETS' && friendlies.length < 4);
             }
-            const canHarvestAssetsV3 = !!(assetLossDoctrine && v3GroundLaneClear && assetState && assetState.posture !== 'PROTECT_LEAD' && (groundObj1 || groundObj2));
+            const canHarvestAssetsV3 = !!(assetLossDoctrine && v3GroundLaneClear && (groundObj1 || groundObj2));
             const canRunGroundOp = assetLossDoctrine
                 ? (v3GroundLaneClear && !!(groundObj1 || groundObj2) && (a2g1 > 0 || a2g2 > 0 || canHarvestAssetsV3))
                 : (!!(isBaseFlags || a2g1 > 0 || a2g2 > 0) && !!(groundObj1 || groundObj2));
@@ -732,17 +736,17 @@
         const underMissileThreat = !!opts.underMissileThreat;
         const assetLossDoctrine = !!opts.assetLossDoctrine;
         const posture = (plan.assetState && plan.assetState.posture) || null;
+        const endgame = !!(plan.assetState && plan.assetState.endgame);
         const preserveAirframe = !!(assetLossDoctrine && (
-            (posture === 'PROTECT_LEAD' && hp <= 62) ||
-            (hp <= 42)
+            (posture === 'PROTECT_LEAD' && endgame && hp <= 60) ||
+            (hp <= 34 && stores.a2a === 0)
         ));
 
         // 1) Check RTB_REARM eligibility in base-flags mode:
-        //    Asuke_03 triggers earlier wounded preservation (hp <= 66 when protecting lead, <= 56 otherwise)
-        //    to save the 100pt airframe and heal back to 100 HP on a friendly runway!
+        //    Asuke_03 sends dry or heavily wounded jets home when airspace is clear to heal to 100 HP & rearm!
         if (plan.isBaseFlags && plan.ownFlagsAlive > 0 && !underMissileThreat) {
-            const hpThresh = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 66 : 56) : 45;
-            const rtbAirClear = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 95 : 105) : 125;
+            const hpThresh = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 54 : 46) : 45;
+            const rtbAirClear = assetLossDoctrine ? (posture === 'PROTECT_LEAD' ? 100 : 110) : 125;
             const needsRearm = (stores.total === 0) || (hp < hpThresh);
             const safeToRtb = nearAirDist > rtbAirClear;
             if (needsRearm && safeToRtb) {

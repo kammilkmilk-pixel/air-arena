@@ -616,21 +616,20 @@
             delta += 6;
         }
         if (tOrder && tOrder.assetLossDoctrine) {
-            // Skyline energy discipline: climb smoothly over 61m skyscrapers during long-range transit (>120m)
-            // instead of getting trapped in urban facade canyons!
+            // Skyline energy discipline: only climb over 61m skyscrapers during pure long-range transit (>180m)
+            // so we NEVER interfere with 120-180m FOX-1 / FOX-2 nose alignment and launch envelopes!
             const curAlt = Number(ctx.altitude);
             const joyY = Number(candidate.joyY) || 0;
-            if (Number.isFinite(ctx.distance) && ctx.distance > 120) {
-                if (Number.isFinite(curAlt) && curAlt < 68) {
-                    if (joyY >= 0.08 && joyY <= 0.55 && (!Number.isFinite(minAlt) || minAlt >= curAlt - 2)) {
-                        delta += 14;
-                    } else if (joyY < -0.05) {
-                        delta -= 12;
+            if (Number.isFinite(ctx.distance) && ctx.distance > 180) {
+                if (Number.isFinite(curAlt) && curAlt < 66) {
+                    if (joyY >= 0.08 && joyY <= 0.48 && (!Number.isFinite(minAlt) || minAlt >= curAlt - 2)) {
+                        delta += 10;
+                    } else if (joyY < -0.08) {
+                        delta -= 6;
                     }
                 }
-                if (Number.isFinite(minAlt)) {
-                    if (minAlt >= 64 && minAlt <= 86) delta += 10;
-                    else if (minAlt < 48) delta -= 8;
+                if (Number.isFinite(minAlt) && minAlt >= 64 && minAlt <= 86) {
+                    delta += 6;
                 }
             }
             // Kill-conversion focus: convert wounded 100pt enemy fighters aggressively in clear airspace!
@@ -639,11 +638,12 @@
             }
         }
         if (tOrder && tOrder.preserveAirframe) {
-            // Wounded 100pt airframe preservation: prefer stand-off cruise/beam over close-range merge trades!
-            if (st === 'tacticalEnergyCruise' || st === 'tacticalBeamReposition' || st === 'tacticalLagPursuit') {
-                delta += 14;
-            } else if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(ctx.distance) && ctx.distance < 85) {
-                delta -= 12;
+            // Endgame / dry wounded airframe preservation: gentle stand-off bias at knife range (<55m) only,
+            // never starving mid-range (60-180m) offensive shots!
+            if (st === 'tacticalEnergyCruise' || st === 'tacticalLagPursuit') {
+                delta += 8;
+            } else if ((st === 'tacticalLeadIntercept' || st === 'tacticalCorridorCut') && Number.isFinite(ctx.distance) && ctx.distance < 55) {
+                delta -= 6;
             }
         }
 

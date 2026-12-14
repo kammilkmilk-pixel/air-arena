@@ -9011,13 +9011,21 @@ window.AirArenaAI = {
             aimPos = new THREE.Vector3(plan.aimPos.x, plan.aimPos.y, plan.aimPos.z);
             throttle = plan.throttle;
             diveCue = Number(plan.diveCue) || 0;
-            // Asuke_03 high-altitude fast transit: fly cleanly ABOVE 61m Midtown skyscrapers during long transit
-            // (avoiding 10+ turns of urban safetyLevelOut interruptions) and sprint at MIL/AB when heat permits!
-            if (this.enableAssetLossDoctrine && plan.phase === 'transit' && horiz > 110) {
-                const roofNeed = Math.max(68, (Number(plan.maxRoofAhead) || 0) + 12);
-                aimPos.y = Math.min(84, Math.max(aimPos.y, roofNeed));
-                const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
-                throttle = heat < 210 ? 5 : 4;
+            // Asuke_03 high-altitude fast transit & safe attack-run pull-up floor:
+            // Fly cleanly ABOVE 61m Midtown skyscrapers during transit, and keep pull-up floor safe inside 36m
+            // so evaluateActionSafety (minAltitude < 7) never aborts a lined-up rocket/gun strafing run!
+            if (this.enableAssetLossDoctrine) {
+                if (plan.phase === 'transit' && horiz > 110) {
+                    const roofNeed = Math.max(68, (Number(plan.maxRoofAhead) || 0) + 12);
+                    aimPos.y = Math.min(84, Math.max(aimPos.y, roofNeed));
+                    const heat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
+                    throttle = heat < 210 ? 5 : 4;
+                } else if (plan.phase === 'attack_run' || horiz <= 65) {
+                    aimPos.x = gt.x;
+                    aimPos.z = gt.z;
+                    aimPos.y = horiz > 36 ? Math.max((Number(gt.y) || 0) + 4, 9) : Math.max((Number(gt.y) || 0) + 14, 18);
+                    diveCue = (horiz > 36 && selfPos.y > aimPos.y + 10) ? -0.18 : (horiz <= 32 ? 0.14 : 0);
+                }
             }
         } else {
             const toGt = new THREE.Vector3(gt.x - selfPos.x, 0, gt.z - selfPos.z);
@@ -9096,14 +9104,26 @@ window.AirArenaAI = {
                 committedStore = true;
             }
         }
-        // Asuke_03 asset-loss doctrine: when no bomb/rocket committed on a ground run, use autocannon strafing inside gun envelope!
+        // Asuke_03 asset-loss doctrine: reliably fire Impact rockets or autocannon strafing on lined-up 50-HP ground objectives!
         if (!committedStore && this.enableAssetLossDoctrine) {
             const angleToGtDeg = Number(steer.local && Math.acos(this.clamp(steer.local.z, -1, 1)) * 180 / Math.PI);
-            if (horiz <= 98 && (!Number.isFinite(angleToGtDeg) || angleToGtDeg <= 28)) {
+            const rktAmmo = (typeof AirArenaA2GStoresDoctrine !== 'undefined' && typeof AirArenaA2GStoresDoctrine.teamRocketAmmo === 'function')
+                ? AirArenaA2GStoresDoctrine.teamRocketAmmo(liveSelf)
+                : 0;
+            if (rktAmmo > 0 && horiz >= 22 && horiz <= 108 && Number.isFinite(angleToGtDeg) && angleToGtDeg <= 15) {
+                action.weapon = 'rocket';
+                action.rocketFuze = 'impact';
+                action.queueAction = 'rocket';
+                action.statusText = `NPC: 對地火箭齊射｜${gt.name || gt.id}`;
+                if (action.debug && Array.isArray(action.debug.tree)) {
+                    action.debug.tree.push(`asuke03: impactRocket gt=${gt.id} horiz=${horiz.toFixed(1)} ang=${angleToGtDeg.toFixed(1)}`);
+                }
+            } else if (horiz <= 105 && (!Number.isFinite(angleToGtDeg) || angleToGtDeg <= 24)) {
                 action.weapon = 'gun';
+                action.queueAction = 'gun';
                 action.statusText = `NPC: 機砲掃射地面｜${gt.name || gt.id}`;
                 if (action.debug && Array.isArray(action.debug.tree)) {
-                    action.debug.tree.push(`asuke03: gunStrafe gt=${gt.id} horiz=${horiz.toFixed(1)}`);
+                    action.debug.tree.push(`asuke03: gunStrafe gt=${gt.id} horiz=${horiz.toFixed(1)} ang=${Number.isFinite(angleToGtDeg) ? angleToGtDeg.toFixed(1) : '-'}`);
                 }
             }
         }
@@ -18940,7 +18960,7 @@ window.AirArenaAI = {
                 if (theaterOrder && theaterOrder.priorityMode === 'ground' && theaterOrder.preferredGroundTargetId) {
                     liveSelf.designatedGroundTargetId = theaterOrder.preferredGroundTargetId;
                 }
-                // RTB_REARM: if near friendly runway and safe, arm guided final approach to land & rearm!
+                // RTB_REARM: guided final approach when near friendly runway, plus Asuke_03 long-range RTB transit home!
                 if (
                     theaterOrder &&
                     theaterOrder.priorityMode === 'rtb' &&
@@ -18953,21 +18973,71 @@ window.AirArenaAI = {
                         AirArenaBaseFlags.teamFaction(teamId),
                         gtSnap || []
                     );
-                    if (nearCp && nearCp.distXZ <= AirArenaBaseFlags.LANDING_CONFIG.assistRange && liveSelf.wrapper.position.y <= AirArenaBaseFlags.LANDING_CONFIG.assistMaxAlt) {
-                        liveSelf.landingArmed = true;
-                        return {
-                            state: 'rtbLandingApproach',
-                            statusText: `NPC: 返航降落補給 (${Math.round(nearCp.distXZ)}m)`,
-                            throttle: 1.8,
-                            joyX: 0,
-                            joyY: -0.3,
-                            roll: 0,
-                            weapon: 'gun',
-                            queueAction: 'none',
-                            ready: true,
-                            reason: theaterOrder.note || 'Theater Commander: RTB landing approach',
-                            debug: { tree: [theaterOrder.note || 'theaterCmd: RTB_REARM'] }
-                        };
+                    if (nearCp && nearCp.checkpoint) {
+                        const cp = nearCp.checkpoint;
+                        const cpPos = new THREE.Vector3(Number(cp.x) || 0, Math.max(1.5, Number(cp.y) || 0), Number(cp.z) || 0);
+                        const safeApproachRange = this.enableAssetLossDoctrine
+                            ? Math.min(AirArenaBaseFlags.LANDING_CONFIG.assistRange, 125)
+                            : AirArenaBaseFlags.LANDING_CONFIG.assistRange;
+                        const safeApproachAlt = this.enableAssetLossDoctrine
+                            ? Math.min(AirArenaBaseFlags.LANDING_CONFIG.assistMaxAlt, 55)
+                            : AirArenaBaseFlags.LANDING_CONFIG.assistMaxAlt;
+                        const losBlockedToRunway = this.enableAssetLossDoctrine && typeof this.hasObstacleBetween === 'function'
+                            ? this.hasObstacleBetween(liveSelf.wrapper.position, new THREE.Vector3(cpPos.x, cpPos.y + 8, cpPos.z))
+                            : false;
+
+                        if (nearCp.distXZ <= safeApproachRange && liveSelf.wrapper.position.y <= safeApproachAlt && !losBlockedToRunway) {
+                            liveSelf.landingArmed = true;
+                            const approachSteer = (this.enableAssetLossDoctrine && typeof this.steerTowardWorldPoint === 'function')
+                                ? this.steerTowardWorldPoint(liveSelf.wrapper.position, liveSelf.wrapper.quaternion, cpPos)
+                                : { joyX: 0, joyY: -0.3, roll: 0 };
+                            return {
+                                state: 'rtbLandingApproach',
+                                statusText: `NPC: 返航降落補給 (${Math.round(nearCp.distXZ)}m)`,
+                                throttle: 2,
+                                joyX: this.clamp(approachSteer.joyX || 0, -0.55, 0.55),
+                                joyY: -0.3,
+                                roll: this.clamp(approachSteer.roll || 0, -0.45, 0.45),
+                                weapon: 'gun',
+                                queueAction: 'none',
+                                ready: true,
+                                reason: theaterOrder.note || 'Theater Commander: RTB landing approach',
+                                debug: { tree: [theaterOrder.note || 'theaterCmd: RTB_REARM'] }
+                            };
+                        } else if (this.enableAssetLossDoctrine && typeof this.steerTowardWorldPoint === 'function') {
+                            // Long-range RTB transit: use integer throttle (5/4/3) so flight speed stays full (~20m/turn)
+                            // while climbing cleanly over 61m Manhattan towers and descending toward the runway apron!
+                            const aiMapRtb = (typeof GameContext !== 'undefined' && GameContext.three) ? GameContext.three.aiMap : null;
+                            const localRoof = (aiMapRtb && typeof AirArenaAiMap !== 'undefined' && typeof AirArenaAiMap.queryRoofMaxInRadius === 'function')
+                                ? (Number(AirArenaAiMap.queryRoofMaxInRadius(aiMapRtb, liveSelf.wrapper.position.x, liveSelf.wrapper.position.z, 26)) || 0)
+                                : 0;
+                            const transitAlt = nearCp.distXZ > 180
+                                ? Math.max(66, localRoof + 12)
+                                : (nearCp.distXZ > 125 ? Math.max(42, localRoof + 10) : 32);
+                            const rtbAim = new THREE.Vector3(cpPos.x, Math.min(82, transitAlt), cpPos.z);
+                            const rtbSteer = this.steerTowardWorldPoint(liveSelf.wrapper.position, liveSelf.wrapper.quaternion, rtbAim);
+                            const rtbHeat = Number(liveSelf.heat != null ? liveSelf.heat : 150);
+                            const rtbThr = nearCp.distXZ > 170 ? (rtbHeat < 210 ? 5 : 4) : (nearCp.distXZ > 125 ? 4 : 3);
+                            const rtbAction = {
+                                state: 'rtbTransit',
+                                statusText: `NPC: 返航歸建 (${Math.round(nearCp.distXZ)}m)`,
+                                throttle: rtbThr,
+                                joyX: this.clamp(rtbSteer.joyX || 0, -0.65, 0.65),
+                                joyY: this.clamp(rtbSteer.joyY || 0, -0.4, 0.48),
+                                roll: this.clamp(rtbSteer.roll || 0, -0.6, 0.6),
+                                weapon: 'gun',
+                                queueAction: 'none',
+                                ready: true,
+                                reason: theaterOrder.note || 'Theater Commander: RTB transit to friendly runway',
+                                debug: { tree: [theaterOrder.note || 'theaterCmd: RTB_REARM', `rtbTransit: dist=${Math.round(nearCp.distXZ)} alt=${Math.round(transitAlt)}`] }
+                            };
+                            const rtbSafe = typeof this.evaluateActionSafety === 'function'
+                                ? this.evaluateActionSafety(teamId, rtbAction)
+                                : null;
+                            if (!rtbSafe || (!rtbSafe.buildingHit && !rtbSafe.twoTurnBuildingHit && (rtbSafe.minAltitude == null || rtbSafe.minAltitude >= 12))) {
+                                return rtbAction;
+                            }
+                        }
                     }
                 }
             }

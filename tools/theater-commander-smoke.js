@@ -218,12 +218,12 @@ test('Asuke_03 asset-loss doctrine shifts posture (PROTECT_LEAD vs PRESS_ASSETS)
     Cmd.resetMemory();
     const gts = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
 
-    // Case A: Red leads by +100 (Blue lost blue2) -> PROTECT_LEAD: wounded red2 (hp=60) triggers RTB_REARM early & preserveAirframe
+    // Case A: Red leads by +100 (Blue lost blue2) -> PROTECT_LEAD: wounded red2 (hp=50) triggers RTB_REARM early
     const leadState = {
         turn: 20,
         teams: {
             red:   makeUnit(-10, 55, -170, { faction: 'red', hp: 100, pylons: A2A }),
-            red2:  makeUnit(10,  55, -170, { faction: 'red', hp: 60,  pylons: A2A }),
+            red2:  makeUnit(10,  55, -170, { faction: 'red', hp: 50,  pylons: A2A }),
             blue:  makeUnit(0,   55, 140,  { faction: 'blue', hp: 100, pylons: A2A }),
             blue2: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } }
         }
@@ -232,8 +232,8 @@ test('Asuke_03 asset-loss doctrine shifts posture (PROTECT_LEAD vs PRESS_ASSETS)
         turnNo: 20, maxTurns: 60, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true
     });
     assert.strictEqual(rtbLead.posture, 'PROTECT_LEAD');
-    assert.strictEqual(rtbLead.mission, 'RTB_REARM', 'wounded jet (60 HP) preserves 100pt airframe via early RTB when protecting lead');
-    // Same scenario under Asuke_02 (assetLossDoctrine: false) does NOT RTB at 60 HP
+    assert.strictEqual(rtbLead.mission, 'RTB_REARM', 'wounded jet (50 HP) preserves 100pt airframe via early RTB when protecting lead');
+    // Same scenario under Asuke_02 (assetLossDoctrine: false) does NOT RTB at 50 HP
     const v2Order = Cmd.getUnitOrder('red2', leadState, {
         turnNo: 20, maxTurns: 60, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: false
     });
@@ -267,6 +267,64 @@ test('Asuke_03 asset-loss doctrine shifts posture (PROTECT_LEAD vs PRESS_ASSETS)
     assert.strictEqual(strikeOrder.priorityMode, 'ground', 'Asuke_03 Element 2 harvests unguarded damaged 60pt flag via safe gun strafe');
     assert.strictEqual(strikeOrder.preferredGroundTargetId, blueFlag.id);
     assert.strictEqual(strikeOrder.allowGunStrafe, true);
+});
+
+test('Asuke_03 long-match tuning keeps mid-match lethality, unlocks rocket SEAD/strike with air advantage, and preserves airframes in endgame', () => {
+    Cmd.resetMemory();
+    const gts = BaseFlags.buildCombinedGroundTargets(nycDoc, 'base-flags').map((g) => ({ ...g, hpMax: g.hp, destroyed: false }));
+
+    // Mid-match wounded jet with A2A stores stays lethal (preserveAirframe === false)
+    const midState = {
+        turn: 40,
+        teams: {
+            red:   makeUnit(-10, 55, -20, { faction: 'red', hp: 100, pylons: A2A }),
+            red2:  makeUnit(10,  55, -10, { faction: 'red', hp: 48,  pylons: A2A }),
+            red3:  makeUnit(30,  55, 110, { faction: 'red', hp: 90,  pylons: RKT }),
+            blue:  makeUnit(-20, 55, -60, { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } },
+            blue3: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } }
+        }
+    };
+    const midRed2 = Cmd.getUnitOrder('red2', midState, {
+        turnNo: 40, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true
+    });
+    assert.strictEqual(midRed2.preserveAirframe, false, 'mid-match wounded jet with missiles must not turn passive');
+
+    // Healthy rocket Element 2 with air advantage (3v1) runs ground SEAD/STRIKE instead of staying idle
+    const advState = {
+        turn: 50,
+        teams: {
+            red:   makeUnit(-10, 55, -80, { faction: 'red', hp: 100, pylons: A2A }),
+            red2:  makeUnit(10,  55, -70, { faction: 'red', hp: 100, pylons: A2A }),
+            red3:  makeUnit(10,  55, 120, { faction: 'red', hp: 90,  pylons: RKT }),
+            red4:  makeUnit(25,  55, 125, { faction: 'red', hp: 90,  pylons: RKT }),
+            blue:  makeUnit(-20, 55, -120, { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } },
+            blue3: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } },
+            blue4: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } }
+        }
+    };
+    Cmd.resetMemory();
+    const seadOrder = Cmd.getUnitOrder('red3', advState, {
+        turnNo: 50, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true
+    });
+    assert.strictEqual(seadOrder.priorityMode, 'ground', 'Asuke_03 healthy rocket element conducts SEAD/strike once air advantage + clear lane opens');
+
+    // Endgame PROTECT_LEAD wounded jet activates preserveAirframe
+    Cmd.resetMemory();
+    const endgameState = {
+        turn: 135,
+        teams: {
+            red:   makeUnit(-10, 55, -10, { faction: 'red', hp: 55,  pylons: A2A }),
+            blue:  makeUnit(20,  55, 20,  { faction: 'blue', hp: 100, pylons: A2A }),
+            blue2: { faction: 'blue', isDestroyed: true, hp: 0, matchActive: true, position: { x: 0, y: 0, z: 0 } }
+        }
+    };
+    const endOrder = Cmd.getUnitOrder('red', endgameState, {
+        turnNo: 135, maxTurns: 150, gameRule: 'base-flags', groundTargets: gts, assetLossDoctrine: true
+    });
+    assert.strictEqual(endOrder.posture, 'PROTECT_LEAD');
+    assert.strictEqual(endOrder.preserveAirframe, true, 'endgame PROTECT_LEAD wounded jet preserves 100pt airframe');
 });
 
 console.log(`theater-commander-smoke: ${passed} passed, 0 failed`);
