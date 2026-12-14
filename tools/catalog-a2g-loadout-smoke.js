@@ -13,7 +13,7 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const smMatch = fs.readFileSync(path.join(ROOT, 'js/core/state-machine-match.js'), 'utf8');
 const sm = fs.readFileSync(path.join(ROOT, 'js/core/state-machine.js'), 'utf8');
 
-const BUILD = 'cat4-pylon2';
+const BUILD = 'asuke3-ops';
 
 assert.ok(/function uiLoadoutPresetForPylons/.test(ui), 'loadout derives from pylons');
 assert.ok(/function seatPylonsHaveRocket/.test(ui), 'rocket detection on pylons');

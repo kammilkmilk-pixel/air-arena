@@ -493,7 +493,7 @@ function uiSyncCoopLayoutButtons() {
     }
 }
 
-const UI_CATALOG_UI_BUILD = 'cat4-pylon2';
+const UI_CATALOG_UI_BUILD = 'asuke3-ops';
 
 function uiCatalogBuildLabel() {
     const panel = document.getElementById('match-setup-panel');
@@ -510,7 +510,7 @@ function uiCatalogDisplayVersion() {
         if (m) return m[1] + '.' + m[2];
         return String(CONFIG.version);
     }
-    return '3.5';
+    return '3.8';
 }
 
 function uiApplyCatalogVersion() {
